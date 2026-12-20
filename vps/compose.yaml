@@ -1,0 +1,148 @@
+# Aquatech Service VPS: one Laravel site + one WordPress site + MariaDB, published only through a Cloudflare tunnel.
+# Run through the scripts in vps/scripts (they pass --env-file and the project name); no ports are published on the host.
+name: aquatechservice
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: ['no-new-privileges:true']
+  cap_drop: [ALL]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: '5' }
+
+services:
+  db:
+    <<: *hardening
+    image: mariadb:${MARIADB_VERSION:-11.4}
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/db_root_password
+      MARIADB_AUTO_UPGRADE: '1'
+      TZ: ${TZ:-Europe/Amsterdam}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_520_ci
+      - --max-allowed-packet=256M
+      - --innodb-buffer-pool-size=${DB_BUFFER_POOL:-256M}
+    secrets: [db_root_password]
+    volumes: [db:/var/lib/mysql]
+    networks: [data]
+    shm_size: 128m
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  laravel:
+    <<: *hardening
+    build:
+      context: ./docker/laravel
+      args: { PHP_VERSION: '${PHP_VERSION:-8.3}' }
+    image: aquatechservice-laravel:local
+    cap_add: [SETUID, SETGID]
+    read_only: true
+    tmpfs: ['/tmp']
+    environment: { TZ: '${TZ:-Europe/Amsterdam}', COMPOSER_HOME: /tmp }
+    volumes:
+      - ${SITES_DIR}/laravel:/var/www/html
+      - ./docker/php/aquatech.ini:/usr/local/etc/php/conf.d/zz-aquatech.ini:ro
+    depends_on: { db: { condition: service_healthy } }
+    networks: [data, fpm, edge]
+    mem_limit: 768m
+
+  laravel-web:
+    <<: *hardening
+    image: nginxinc/nginx-unprivileged:${NGINX_VERSION:-1.27-alpine}
+    read_only: true
+    tmpfs: ['/tmp']
+    volumes:
+      - ${SITES_DIR}/laravel:/var/www/html:ro
+      - ./docker/nginx/laravel.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [laravel]
+    networks: [fpm, edge]
+    mem_limit: 128m
+
+  # Scheduler for Laravel (schedule:work); only with COMPOSE_PROFILES=cron.
+  laravel-cron:
+    <<: *hardening
+    profiles: [cron]
+    image: aquatechservice-laravel:local
+    command: ['php', 'artisan', 'schedule:work']
+    cap_add: [SETUID, SETGID]
+    read_only: true
+    tmpfs: ['/tmp']
+    environment: { TZ: '${TZ:-Europe/Amsterdam}' }
+    volumes:
+      - ${SITES_DIR}/laravel:/var/www/html
+      - ./docker/php/aquatech.ini:/usr/local/etc/php/conf.d/zz-aquatech.ini:ro
+    user: '33:33'
+    depends_on: { db: { condition: service_healthy } }
+    networks: [data, edge]
+    mem_limit: 256m
+
+  wordpress:
+    <<: *hardening
+    image: wordpress:${WORDPRESS_VERSION:-6-php8.3-apache}
+    # Apache starts as root and drops to www-data; it needs these to bind :80 and drop privileges.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID, NET_BIND_SERVICE]
+    environment:
+      TZ: ${TZ:-Europe/Amsterdam}
+      # Only used when the site has no wp-config.php yet; an imported wp-config.php is patched by 0005.
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: ${WP_DB_NAME:-wordpress}
+      WORDPRESS_DB_USER: ${WP_DB_USER:-wordpress}
+      WORDPRESS_DB_PASSWORD_FILE: /run/secrets/db_wordpress_password
+    secrets: [db_wordpress_password]
+    volumes:
+      - ${SITES_DIR}/wordpress:/var/www/html
+      - ./docker/php/aquatech.ini:/usr/local/etc/php/conf.d/zz-aquatech.ini:ro
+      - ./docker/wordpress/proxy.conf:/etc/apache2/conf-enabled/aq-proxy.conf:ro
+    depends_on: { db: { condition: service_healthy } }
+    networks: [data, edge]
+    mem_limit: 768m
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -sS -o /dev/null -H "X-Forwarded-Proto: https" --fail http://127.0.0.1/ || exit 1']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
+  # `wp` for search-replace and checks: dc run --rm wpcli wp ... (profile tools, started by 0005 only).
+  wpcli:
+    profiles: [tools]
+    image: wordpress:cli-php8.3
+    user: '33:33'
+    environment: { HOME: /tmp }
+    read_only: true
+    tmpfs: ['/tmp']
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+    volumes: ['${SITES_DIR}/wordpress:/var/www/html']
+    networks: [data]
+
+  # Hostnames are routed in the Cloudflare dashboard (Zero Trust > Tunnels > Public hostnames):
+  #   Laravel site    -> http://laravel-web:8080
+  #   WordPress site  -> http://wordpress:80
+  cloudflared:
+    <<: *hardening
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-latest}
+    command: ['tunnel', '--no-autoupdate', 'run', '--token-file', '/run/secrets/tunnel_token']
+    secrets: [tunnel_token]
+    read_only: true
+    networks: [edge]
+    mem_limit: 128m
+
+networks:
+  data: { internal: true }   # db <-> apps, no internet
+  fpm: { internal: true }    # laravel-web <-> php-fpm only
+  edge: {}                   # tunnel, web, apps (outgoing mail/API calls)
+
+volumes:
+  db:
+
+secrets:
+  db_root_password: { file: '${SECRETS_DIR}/db_root_password' }
+  db_wordpress_password: { file: '${SECRETS_DIR}/db_wordpress_password' }
+  tunnel_token: { file: '${SECRETS_DIR}/tunnel_token' }
