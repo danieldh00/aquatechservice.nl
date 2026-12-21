@@ -1,6 +1,6 @@
 # Not restored (no HTTP 200 capture in the Wayback Machine)
 
-Source: web.archive.org captures of hvtberegening.nl (aquatechservice.nl only holds 301 captures redirecting there). Each file is the latest 200 capture per URL; captures span 2024-05 to 2025-07, so pages are from different dates.
+Source: web.archive.org captures of hvtberegening.nl (aquatechservice.nl only holds 301 captures redirecting there). Domain references in the restored files were changed from hvtberegening.nl to aquatechservice.nl. Each file is the latest 200 capture per URL; captures span 2024-05 to 2025-07, so pages are from different dates.
 
 ## Pages (links to them 404 locally)
 - /projecten/
