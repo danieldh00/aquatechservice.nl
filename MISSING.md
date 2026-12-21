@@ -16,7 +16,12 @@ Source: web.archive.org captures of hvtberegening.nl (aquatechservice.nl only ho
 - /project/beregeningsproject-in-zwolle/
 
 ## Assets
-- /img/about.png (18 older pages reference it; only /img/about.jpg is archived)
+- /img/about.png
+- /storage/images/1701673909_Justin met leidingen.jpg
+- /storage/images/1701675904_Justin met leidingen.jpg
+- /storage/images/1703871225_close up pop up sproeier.jpg
+- /storage/images/1703871640_druppelslang close up.jpg
+- /storage/images/1703871795_DSC_1046.webp
 - /storage/images/1704913414_PE koppelingen, druppelslang ankers.jpg
 - /storage/images/1705153226_rol druppelslang.webp
 - /storage/images/1705153226_technische materialen 1.webp
@@ -24,8 +29,15 @@ Source: web.archive.org captures of hvtberegening.nl (aquatechservice.nl only ho
 - /storage/images/1706380852_PE koppelingen, druppelslang ankers.webp
 - /storage/images/1706380865_rol druppelslang.webp
 - /storage/images/1706380878_technische materialen 1.webp
+- /storage/images/1706380932_DSC_1059.webp
+- /storage/images/1706380943_DSC_1066.webp
+- /storage/images/1706380981_Kettingfrees actie 1.webp
 
 ## Notes
 - Only one stylesheet version is archived (css/style.css); all pages use it.
 - Third-party resources (Google Fonts, cdnjs: jquery, slick, font-awesome, animate.css, tinymce, reCAPTCHA) are still loaded from their CDNs, not archived locally.
 - Forms (contact, quotation, login) need the original PHP backend and do not work in this static copy.
+
+## Removed on purpose
+- Contact/quote forms replaced by a phone/e-mail paragraph (backend no longer exists); /login/ and the form-submit result page /bedankt/... removed.
+- 18 pages were first restored from bot-challenge ("Please wait while your request is being verified") captures; they were replaced with the newest real-content capture (2024-05 / 2025-01).
