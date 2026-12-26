@@ -1,7 +1,15 @@
 # aquatechservice.nl
 
-## Extern zoeken en research: Firecrawl
-- Gebruik standaard de Firecrawl-connector voor externe data en research: zoeken op het web, pagina's lezen, gestructureerde data (Alexandria), developer-docs, papers en wetgeving. Dus niet WebSearch, WebFetch of de `web-fetch`-agent.
-- Zijn de Firecrawl-tools deferred, laad ze eerst met ToolSearch (zoekterm `firecrawl`). Geef subagents die extern zoeken dezelfde instructie mee.
-- Alleen terugvallen op andere webtools als Firecrawl ontbreekt, faalt of niet geschikt is (pagina achter een login, lokale pagina). Meld dat in één regel.
-- Zet nooit klantnamen, persoonsgegevens, interne hostnamen of secrets in zoekopdrachten of in `objective`.
+Static copy of the old company site, plus `vps/`: Docker setup and numbered scripts to run the old sites on a VPS (`vps/README.md`).
+`MISSING.md` lists what could not be recovered. The site itself is in Dutch; keep its texts Dutch.
+
+- Work in English internally (code comments, commits, notes); reply to Daniël in Dutch, tersely.
+- Server work goes in a script in `vps/scripts/` (numbered, safe to run twice, `--dry-run`), never as a loose command in chat.
+- No secrets, customer names or personal data in the repo.
+
+## External search: Firecrawl
+- For external data (web search, reading pages, structured data, developer docs, papers, legislation) use the Firecrawl connector, not
+  WebSearch, WebFetch or the `web-fetch` agent. If its tools are deferred, load them with ToolSearch (query `firecrawl`). Tell subagents
+  that search externally the same.
+- Use another web tool only when Firecrawl is missing, fails or does not fit (page behind a login, local page), and say so in one line.
+- Never put customer names, personal data, internal hostnames or secrets in a query or in `objective`.
