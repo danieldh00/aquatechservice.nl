@@ -16,7 +16,7 @@ Cloudflare DNS -> own tunnel -> VM aquatechservice01 -> tunnel (cloudflared) -> 
 - **A VM of its own, not apps01.** apps01 runs the Hub; building images and a full disk there would hit the Hub. The VM gets
   2 GB of memory, 30 GB of disk and a firewall that keeps it away from the home network (only works with the cluster firewall on).
 - **PostgreSQL has its own container** in that VM, on a network without a way out.
-- **Before the first run**, in Cloudflare Zero Trust > Networks > Tunnels: a new tunnel (not the one of apps01) with the public
+- **Before the first run**, in the Cloudflare dashboard, Networking > Tunnels: a new tunnel (not the one of apps01) with the public
   hostname of the site -> `http://web:8080`. The script asks for its token, hidden; it goes to the VM over stdin and is only
   stored there. A token of a tunnel with other addresses is refused.
 - **Updates.** `0008-nieuwe-site-bijwerken.sh` runs in the VM every 15 minutes: it builds each new commit of the followed branch
