@@ -2,6 +2,7 @@
 //
 //   npm run compare                 HTML and hydration of all pages, screenshots of one page per type
 //   npm run compare -- --all        screenshots of all pages
+//   npm run compare -- --html       no screenshots
 //   npm run compare -- /contact     only these paths
 //
 // Needs the app at APP_URL (default http://127.0.0.1:8000) with its SSR server; see README.md. The old pages are not
@@ -53,7 +54,17 @@ const TYPES = {
 
 /** All captured pages, as paths. */
 async function capturedPaths() {
-  const other = new Set(['backend', 'frontend', 'vps', 'css', 'img', 'pdf', 'storage', '.git'])
+  const other = new Set([
+    'backend',
+    'frontend',
+    'ops',
+    'vps',
+    'css',
+    'img',
+    'pdf',
+    'storage',
+    '.git',
+  ])
   const paths = []
   async function walk(directory) {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -259,7 +270,11 @@ async function compareScreens(browser, paths) {
 const options = process.argv.slice(2)
 const chosen = options.filter((option) => option.startsWith('/'))
 const paths = chosen.length > 0 ? chosen : await capturedPaths()
-const screens = chosen.length > 0 || options.includes('--all') ? paths : SAMPLE
+const screens = options.includes('--html')
+  ? []
+  : chosen.length > 0 || options.includes('--all')
+    ? paths
+    : SAMPLE
 
 await rm(OUTPUT, { recursive: true, force: true })
 await mkdir(OUTPUT, { recursive: true })
