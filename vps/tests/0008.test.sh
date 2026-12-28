@@ -11,7 +11,7 @@ cat >"$WORK/bin/docker" <<'SH'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE/docker"
 case "$*" in
-  *' build') grep '^APP_IMAGE=' "$SITE_DIR/.env" >"$FAKE/built" ;;
+  *' build') [ ! -e "$FAKE/failbuild" ] || exit 1; grep '^APP_IMAGE=' "$SITE_DIR/.env" >"$FAKE/built" ;;
   *' up '*web) if grep -qsF "$(cat "$FAKE/broken" 2>/dev/null || echo none)" "$SITE_DIR/.env"; then exit 1; fi ;;
   *' exec -T web '*) printf '  X-Robots-Tag: noindex, nofollow\n<div data-server-rendered="true">\n' ;;
   *' logs --no-log-prefix tunnel') if [ -e "$FAKE/names" ]; then printf 'INF Updated to new configuration config="{\\"ingress\\":[{\\"hostname\\":\\"%s\\",\\"service\\":\\"http://web:8080\\"},{\\"service\\":\\"http_status:404\\"}]}" version=1\n' "$(cat "$FAKE/names")"; fi ;;
@@ -48,8 +48,10 @@ if run; then fail "a broken version passed"; fi; says 'draait weer'
 [ "$(version)" = "$one" ] && grep -q "aquatechservice-app:${one:0:12}" "$WORK/site/.env" || fail "rollback"
 [ "$(git -C "$WORK/site/repo" rev-parse HEAD)" = "$one" ] || fail "the files of the previous version are not back"
 rm "$WORK/built"; run || fail "skip"; says 'werkte eerder niet'; [ ! -e "$WORK/built" ] || fail "built the broken version again"
-rm "$WORK/broken"; repo commit -q --allow-empty -m three; run || fail "next version"; [ "$(version)" = "$(repo rev-parse HEAD)" ] || fail "next version"
-echo "ok goes back when a version is broken, and on with the next"
+rm "$WORK/broken"; repo commit -q --allow-empty -m three
+touch "$WORK/failbuild"; if run; then fail "a failed build passed"; fi; says 'draait weer'; [ "$(version)" = "$one" ] || fail "failed build"
+rm "$WORK/failbuild"; run || fail "next version"; [ "$(version)" = "$(repo rev-parse HEAD)" ] || fail "next version"
+echo "ok goes back when a version is broken, and on with the next; tries a failed build again"
 
 printf token >"$WORK/site/secrets/tunnel_token"; echo test.example.com >"$WORK/names"
 run || fail "tunnel"; says 'tunnel actief voor test.example.com'; grep -q -- '--force-recreate --no-deps tunnel' "$WORK/docker" || fail "a new token needs a new container"
