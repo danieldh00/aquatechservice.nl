@@ -36,6 +36,7 @@ echo "ok dry run changes nothing"
 
 run || fail "install"
 one="$(repo rev-parse HEAD)"; [ "$(version)" = "$one" ] || fail "version"; says 'nog geen tunnel-token'
+grep -qF "{\"current\":\"$one\",\"available\":\"$one\",\"failed\":\"\"" "$WORK/site/update/status/status.json" || fail "status file"
 [ "$(stat -c %a "$WORK/site/secrets")" = 700 ] || fail "secrets folder"
 grep -q 'enable --now aquatechservice-site.timer' "$WORK/systemctl" || fail "timer"
 before="$(cat "$WORK/site/secrets/"*)"; rm "$WORK/built"
@@ -43,11 +44,16 @@ run || fail "second run"; says 'al bij'
 [ ! -e "$WORK/built" ] && [ "$(cat "$WORK/site/secrets/"*)" = "$before" ] || fail "built again or changed the secrets"
 echo "ok install, and a second run builds nothing"
 
-repo commit -q --allow-empty -m two; two="$(repo rev-parse HEAD)"; echo "${two:0:12}" >"$WORK/broken"
+repo commit -q --allow-empty -m two; two="$(repo rev-parse HEAD)"
+run --check || fail "check"; says "update beschikbaar: ${two:0:12} (two); nu draait ${one:0:12}"
+[ "$(version)" = "$one" ] && [ ! -e "$WORK/built" ] && grep -q "\"available\":\"$two\"" "$WORK/site/update/status/status.json" || fail "checking installed something"
+echo "ok checking only looks"
+echo "${two:0:12}" >"$WORK/broken"
 if run; then fail "a broken version passed"; fi; says 'draait weer'
 [ "$(version)" = "$one" ] && grep -q "aquatechservice-app:${one:0:12}" "$WORK/site/.env" || fail "rollback"
 [ "$(git -C "$WORK/site/repo" rev-parse HEAD)" = "$one" ] || fail "the files of the previous version are not back"
 rm "$WORK/built"; run || fail "skip"; says 'werkte eerder niet'; [ ! -e "$WORK/built" ] || fail "built the broken version again"
+run --check || fail "check"; says 'werkte eerder niet'; grep -q "\"failed\":\"$two\"" "$WORK/site/update/status/status.json" || fail "failed version in the status file"
 rm "$WORK/broken"; repo commit -q --allow-empty -m three
 touch "$WORK/failbuild"; if run; then fail "a failed build passed"; fi; says 'draait weer'; [ "$(version)" = "$one" ] || fail "failed build"
 rm "$WORK/failbuild"; run || fail "next version"; [ "$(version)" = "$(repo rev-parse HEAD)" ] || fail "next version"

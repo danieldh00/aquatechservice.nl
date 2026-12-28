@@ -6,7 +6,7 @@
 # The new site on Proxmox
 
 `0007-proxmox-site-vm.sh` sets up everything with one command, as root on the Proxmox host. It needs no checkout: download it
-at a full commit SHA (never a branch) and run it. `--dry-run` shows the plan, `--status` the state.
+at a full commit SHA (never a branch) and run it. `--dry-run` shows the plan, `status` the state.
 
 ```
 Cloudflare DNS -> own tunnel -> VM aquatechservice01 -> tunnel (cloudflared) -> web (nginx) -> app (PHP-FPM) -> db (PostgreSQL)
@@ -21,7 +21,11 @@ Cloudflare DNS -> own tunnel -> VM aquatechservice01 -> tunnel (cloudflared) -> 
   stored there. A token of a tunnel with other addresses is refused.
 - **Updates.** `0008-nieuwe-site-bijwerken.sh` runs in the VM every 15 minutes: it builds each new commit of the followed branch
   (`BRANCH` in `/opt/aquatechservice-site/.env`, default `main`), checks the pages and goes back to the previous version when
-  they fail. Running the command of 0007 again does the same at once.
+  they fail. By hand, on the host: `aquatechservice-site controleren` (only looks) and `aquatechservice-site bijwerken` (at once).
+  `aquatechservice-site` is the copy of 0007 that it puts in `/usr/local/sbin`; running a newer 0007 replaces it.
+- **Later in the admin.** 0008 writes the running and the available version to `/opt/aquatechservice-site/update/status/status.json`.
+  Mount that folder read-only in `app`. For the buttons, let the admin write a request file that a systemd path unit in the VM
+  picks up, as `0006-updaten-vanuit-de-app.sh` of the Hub does; the app never gets the Docker socket.
 - **Search engines.** nginx sends `X-Robots-Tag: noindex, nofollow` for every address except `aquatechservice.nl`.
 - **Not there yet:** database migrations and back-ups, because there are no tables. Add both to 0008 with the first migration.
 - There is no login on the VM: `qm guest exec <id> -- <command>` on the host.

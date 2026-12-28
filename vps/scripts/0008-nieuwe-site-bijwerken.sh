@@ -2,11 +2,14 @@
 # VPS task 0008: install or update the new site (ops/) on the machine this runs on; 0007 starts it inside the site VM.
 # Installs Docker when it is missing, makes the secrets, builds the images from the followed branch, starts the containers
 # and checks the pages. When the new version does not work, the previous one comes back. A timer repeats this every 15 minutes.
-# Usage:      sudo ./0008-nieuwe-site-bijwerken.sh [--dry-run] [--force] [--status]
+# Usage:      sudo ./0008-nieuwe-site-bijwerken.sh [--dry-run] [--force] [--check] [--status]
 #               --force   build again, also when there is no new commit or when this commit failed before
+#               --check   only look whether there is a new version; installs nothing
 #               --status  show the version, the containers and the tunnel; changes nothing
 # Settings:   SITE_DIR (/opt/aquatechservice-site). In <SITE_DIR>/.env: APP_URL and BRANCH (default main).
 #             <SITE_DIR>/secrets/tunnel_token: token of the Cloudflare tunnel; without it the site runs but is not public.
+# Status:     <SITE_DIR>/update/status/status.json holds the running and the available version after every check and update.
+#             The admin can show it later from a read-only mount; it never needs rights on Docker or on this machine.
 # Idempotent: yes; secrets and the database are never replaced.
 # Undo:       systemctl disable --now aquatechservice-site.timer; docker compose -p aquatechservice-site down
 set -euo pipefail
@@ -151,6 +154,34 @@ clean_up() {
   docker builder prune --force --filter until=168h >/dev/null 2>&1 || true
 }
 
+# For the admin of the site; only commits and times, so nothing needs escaping.
+write_status() { # <available commit>
+  local dir="$SITE_DIR/update/status" tmp
+  install -d -m 0755 "$SITE_DIR/update" "$dir"
+  tmp="$(mktemp "$dir/.status.XXXXXX")"
+  printf '{"current":"%s","available":"%s","failed":"%s","checkedAt":"%s"}\n' "$(cat "$SITE_DIR/versie" 2>/dev/null || true)" "$1" \
+    "$(cat "$SITE_DIR/mislukt" 2>/dev/null || true)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$tmp"
+  chmod 0644 "$tmp"; mv -f "$tmp" "$dir/status.json"
+}
+
+fetch_newest() { # <branch>: prints the commit
+  git -C "$REPO_DIR" fetch --quiet --depth 1 origin "$1" || die "GitHub is niet bereikbaar"
+  git -C "$REPO_DIR" rev-parse FETCH_HEAD
+}
+
+check_version() {
+  local new current
+  [ -f "$ENV_FILE" ] || die "de site is hier nog niet ingericht"
+  exec 9>"$SITE_DIR/.lock"
+  flock -n 9 || { log "er loopt nu een update; kijk zo nog eens"; return 0; }
+  new="$(fetch_newest "$(env_get BRANCH "$ENV_FILE")")"
+  current="$(cat "$SITE_DIR/versie" 2>/dev/null || true)"
+  write_status "$new"
+  if [ "$new" = "$current" ]; then log "geen update: ${new:0:12} is de nieuwste versie"; return 0; fi
+  log "update beschikbaar: ${new:0:12} ($(git -C "$REPO_DIR" log -1 --format=%s "$new")); nu draait ${current:0:12}"
+  if [ "$new" = "$(cat "$SITE_DIR/mislukt" 2>/dev/null || true)" ]; then log "LET OP: deze versie werkte eerder niet en wordt niet vanzelf geïnstalleerd"; fi
+}
+
 show_status() {
   [ -f "$ENV_FILE" ] || die "de site is hier nog niet ingericht"
   log "versie: $(cat "$SITE_DIR/versie" 2>/dev/null || echo geen) (branch $(env_get BRANCH "$ENV_FILE"))"
@@ -162,10 +193,11 @@ show_status() {
 main() {
   local force=0 action=update argument branch current new built=0
   for argument in "$@"; do
-    case "$argument" in --dry-run) DRY_RUN=1 ;; --force) force=1 ;; --status) action=status ;; *) die "onbekende optie: $argument" ;; esac
+    case "$argument" in --dry-run) DRY_RUN=1 ;; --force) force=1 ;; --check) action=check ;; --status) action=status ;; *) die "onbekende optie: $argument" ;; esac
   done
   require_root; require_cmd git curl flock
   if [ "$action" = status ]; then show_status; return; fi
+  if [ "$action" = check ]; then check_version; return; fi
 
   if [ "$DRY_RUN" = 0 ]; then
     install -d -m 0755 "$SITE_DIR"
@@ -180,9 +212,9 @@ main() {
     log "[dry-run] versie ${new:-onbekend} van $branch bouwen en starten (nu: $(cat "$SITE_DIR/versie" 2>/dev/null || echo geen))"
     return
   fi
-  git -C "$REPO_DIR" fetch --quiet --depth 1 origin "$branch" || die "GitHub is niet bereikbaar"
-  new="$(git -C "$REPO_DIR" rev-parse FETCH_HEAD)"
+  new="$(fetch_newest "$branch")"
   current="$(cat "$SITE_DIR/versie" 2>/dev/null || true)"
+  write_status "$new"
 
   if [ "$force" = 0 ] && [ "$new" = "$current" ]; then
     start_site >/dev/null 2>&1 || die "de site antwoordt niet goed; kijk met --status"
@@ -195,7 +227,7 @@ main() {
   log "versie ${new:0:12} bouwen (de eerste keer een minuut of tien)"
   use_version "$new"
   if compose build && built=1 && start_site; then
-    printf '%s\n' "$new" >"$SITE_DIR/versie"; rm -f "$SITE_DIR/mislukt"
+    printf '%s\n' "$new" >"$SITE_DIR/versie"; rm -f "$SITE_DIR/mislukt"; write_status "$new"
     log "versie ${new:0:12} draait"
     clean_up "$new" "${current:-$new}"
     start_tunnel
@@ -203,7 +235,7 @@ main() {
   fi
   compose logs --tail 30 app ssr web 2>&1 | cut -c1-300 || true
   # Skipped from now on. Not after a failed build: that can be a download that works the next time.
-  if [ "$built" = 1 ]; then printf '%s\n' "$new" >"$SITE_DIR/mislukt"; fi
+  if [ "$built" = 1 ]; then printf '%s\n' "$new" >"$SITE_DIR/mislukt"; write_status "$new"; fi
   if [ -n "$current" ] && [ "$current" != "$new" ]; then
     use_version "$current"
     start_site || die "versie ${new:0:12} werkt niet en de vorige start ook niet"
