@@ -1,0 +1,115 @@
+# The new site: every part in its own container. No ports on the host; the Cloudflare tunnel reaches `web` on 8080.
+# Memory limits are sized for a small VPS that is shared with other sites (together about 700 MB at most).
+# The old sites have their own stack in vps/.
+name: ${STACK_NAME:-aquatechservice-site}
+
+x-defaults: &defaults
+  restart: unless-stopped
+  security_opt: ['no-new-privileges:true']
+  cap_drop: [ALL]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: '5' }
+
+services:
+  db:
+    <<: *defaults
+    image: mirror.gcr.io/library/postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    # The image starts as root to hand its folder to the postgres user.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      POSTGRES_DB: aquatechservice
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --data-checksums
+    secrets: [db_password]
+    volumes: ['db:/var/lib/postgresql/data']
+    networks: [data]
+    mem_limit: 256m
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'app', '-d', 'aquatechservice']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    <<: *defaults
+    build: { context: .., dockerfile: ops/docker/app/Dockerfile }
+    image: ${APP_IMAGE:-aquatechservice-app:local}
+    read_only: true
+    tmpfs: ['/tmp', '/var/www/html/bootstrap/cache:uid=82,gid=82']
+    environment:
+      APP_NAME: Aquatech Service
+      APP_URL: ${APP_URL:?APP_URL is missing}
+      APP_KEY_FILE: /run/secrets/app_key
+      APP_LOCALE: nl
+      DB_HOST: db
+      DB_PASSWORD_FILE: /run/secrets/db_password
+      SESSION_DRIVER: file
+      CACHE_STORE: file
+      QUEUE_CONNECTION: sync
+      INERTIA_SSR_URL: http://ssr:13714
+      # The bundle is in the ssr container.
+      INERTIA_SSR_ENSURE_BUNDLE_EXISTS: 'false'
+      GOOGLE_ANALYTICS_ID: ${GOOGLE_ANALYTICS_ID:-}
+      LEADINFO_ID: ${LEADINFO_ID:-}
+    secrets: [app_key, db_password]
+    volumes: ['app:/var/www/html/storage']
+    networks: [data, web, ssr]
+    mem_limit: 256m
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'php', '-r', 'exit(@fsockopen("127.0.0.1", 9000) ? 0 : 1);']
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+
+  # Renders the Vue pages for Laravel. No database, no secrets, no way out.
+  ssr:
+    <<: *defaults
+    image: ${APP_IMAGE:-aquatechservice-app:local}
+    command: ['ssr']
+    init: true
+    read_only: true
+    tmpfs: ['/tmp']
+    networks: [ssr]
+    mem_limit: 128m
+    healthcheck:
+      test: ['CMD', 'node', '-e', 'fetch("http://127.0.0.1:13714/health").then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))']
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+
+  web:
+    <<: *defaults
+    build: { context: .., dockerfile: ops/docker/web/Dockerfile }
+    image: ${WEB_IMAGE:-aquatechservice-web:local}
+    read_only: true
+    tmpfs: ['/tmp']
+    networks: [web, edge]
+    mem_limit: 64m
+    depends_on:
+      app: { condition: service_healthy }
+      ssr: { condition: service_healthy }
+    healthcheck:
+      # Through nginx and PHP-FPM into Laravel.
+      test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:8080/up']
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+
+volumes:
+  db:
+  app:
+
+secrets:
+  app_key: { file: '${SECRETS_DIR:?SECRETS_DIR is missing}/app_key' }
+  db_password: { file: '${SECRETS_DIR}/db_password' }
+
+networks:
+  data: { internal: true }
+  web: { internal: true }
+  ssr: { internal: true }
+  # For the tunnel.
+  edge: {}

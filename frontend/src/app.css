@@ -1,0 +1,6 @@
+/* Until the slider starts, only its first slide shows. Otherwise the page jumps while loading. */
+.right_slider:not(.slick-initialized) > .right ~ .right,
+.reviews_inner:not(.slick-initialized) > .review ~ .review,
+.works_inner:not(.slick-initialized) > a ~ a ~ a {
+  display: none;
+}

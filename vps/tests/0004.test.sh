@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Tests 0003/0004/0005 with a fake `docker`: dump formats, SQL cleaning, dry-run, safety dump and rollback, file restore.
+# Tests 0003/0004/0005 and back-up.sh with a fake `docker`: dump formats, SQL cleaning, dry-run, safety dump and rollback,
+# file restore, env files, back-up and pruning.
 # Run: bash vps/tests/0004.test.sh
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; SCRIPTS="$HERE/../scripts"
@@ -83,6 +84,19 @@ if [ -s "$WORK/evil.tar" ]; then
   ! bash "$SCRIPTS/0003-bestanden-herstellen.sh" --site wordpress --archive "$WORK/evil.tar" </dev/null >/dev/null 2>&1 || fail "traversal accepted"
 fi
 
+# files: a first restore into the empty folder that 0002 creates puts the site at the root of that folder
+mkdir -p "$WORK/lv"; touch "$WORK/lv/artisan" "$WORK/lv/composer.json"
+tar -czf "$WORK/lv.tar.gz" -C "$WORK/lv" .
+rmdir "$STACK_DIR/sites/laravel"; mkdir "$STACK_DIR/sites/laravel"
+bash "$SCRIPTS/0003-bestanden-herstellen.sh" --site laravel --archive "$WORK/lv.tar.gz" </dev/null >/dev/null
+[ -f "$STACK_DIR/sites/laravel/artisan" ] || fail "first restore ended up one folder too deep"
+
+# env files: backslashes survive, the file mode stays
+printf 'A=1\nB=2\n' >"$WORK/kv.env"; chmod 0640 "$WORK/kv.env"
+(source "$SCRIPTS/lib.sh"; set_kv "$WORK/kv.env" A 'x\ny\\z=&'; set_kv "$WORK/kv.env" C 'q\t')
+grep -qxF 'A=x\ny\\z=&' "$WORK/kv.env" && grep -qxF 'B=2' "$WORK/kv.env" && grep -qxF 'C=q\t' "$WORK/kv.env" || fail "set_kv changed a value"
+[ "$(stat -c %a "$WORK/kv.env")" = 640 ] || fail "set_kv changed the file mode"
+
 # configure wordpress: wp-config patched
 cat >"$STACK_DIR/sites/wordpress/wp-config.php" <<'PHP'
 <?php
@@ -101,4 +115,18 @@ printf 'APP_KEY=base64:abc\nDB_HOST=127.0.0.1\n' >"$STACK_DIR/sites/laravel/.env
 bash "$SCRIPTS/0005-site-configureren.sh" --site laravel --url https://x.example </dev/null >/dev/null
 grep -qx 'DB_HOST=db' "$STACK_DIR/sites/laravel/.env" && grep -qx 'DB_PASSWORD=lvpass' "$STACK_DIR/sites/laravel/.env" \
   && grep -qx 'APP_URL=https://x.example' "$STACK_DIR/sites/laravel/.env" && grep -qx 'APP_KEY=base64:abc' "$STACK_DIR/sites/laravel/.env" || fail "laravel .env"
+
+# back-up: complete set under its final name, old ones pruned; a failed run leaves nothing that looks complete and prunes nothing
+daily="$STACK_DIR/back-ups/dagelijks"
+mkdir -p "$daily/old"; touch -d '30 days ago' "$daily/old"
+mv "$STACK_DIR/sites/laravel" "$WORK/lv-away"
+! bash "$SCRIPTS/back-up.sh" </dev/null >/dev/null 2>&1 || fail "back-up without a site folder reported ok"
+[ "$(ls -A "$daily")" = old ] || fail "failed back-up left a folder or pruned: $(ls -A "$daily")"
+mv "$WORK/lv-away" "$STACK_DIR/sites/laravel"
+bash "$SCRIPTS/back-up.sh" </dev/null >/dev/null
+[ ! -e "$daily/old" ] || fail "old back-up not pruned"
+[ "$(ls -A "$daily" | wc -l)" = 1 ] && ! ls -d "$daily"/*.partial >/dev/null 2>&1 || fail "back-up folder: $(ls -A "$daily")"
+for f in wordpress.sql.gz laravel.sql.gz wordpress-bestanden.tar.gz laravel-bestanden.tar.gz; do
+  gzip -t "$daily"/*/"$f" || fail "back-up misses $f"
+done
 echo "OK"

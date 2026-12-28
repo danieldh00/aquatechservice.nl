@@ -1,0 +1,291 @@
+// Compares every page of the new app with the captured copy of the old site in this repository.
+//
+//   npm run compare                 HTML and hydration of all pages, screenshots of one page per type
+//   npm run compare -- --all        screenshots of all pages
+//   npm run compare -- --html       no screenshots
+//   npm run compare -- /contact     only these paths
+//
+// Needs the app at APP_URL (default http://127.0.0.1:8000) with its SSR server; see README.md. The old pages are not
+// fetched from the live site: requests to its address are answered from the files. Differences end up in
+// compare-output/, and the exit code is 1.
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { extname, join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright'
+
+const APP = process.env.APP_URL ?? 'http://127.0.0.1:8000'
+const OLD = 'https://aquatechservice.nl'
+const ROOT = fileURLToPath(new URL('../..', import.meta.url))
+const OUTPUT = fileURLToPath(new URL('../compare-output', import.meta.url))
+const WORKERS = 4
+const ATTEMPTS = 3
+const VIEWPORTS = [
+  { width: 1440, height: 900 },
+  { width: 375, height: 812 },
+]
+
+/** One page per Vue page component, and a few that differ in content. */
+const SAMPLE = [
+  '/',
+  '/over-ons',
+  '/diensten',
+  '/diensten/water-&-pomptechniek',
+  '/projecten',
+  '/project/beregeningsproject-in-zwolle',
+  '/levering-producten',
+  '/contact',
+  '/offerte-aanvragen',
+  '/sitemap',
+  '/hvtberegening/elburg',
+  '/hvtberegening/druppelirrigatie',
+]
+
+/** Not built yet (login) or a redirect. */
+const SKIP = new Set(['/login', '/quotation', '/levering/producten'])
+
+const TYPES = {
+  '.html': 'text/html; charset=UTF-8',
+  '.css': 'text/css',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.pdf': 'application/pdf',
+}
+
+/** All captured pages, as paths. */
+async function capturedPaths() {
+  const other = new Set([
+    'backend',
+    'frontend',
+    'ops',
+    'vps',
+    'css',
+    'img',
+    'pdf',
+    'storage',
+    '.git',
+  ])
+  const paths = []
+  async function walk(directory) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      if (entry.isDirectory() && !(directory === ROOT && other.has(entry.name))) {
+        await walk(join(directory, entry.name))
+      } else if (entry.name === 'index.html') {
+        paths.push(`/${relative(ROOT, directory)}`)
+      }
+    }
+  }
+  await walk(ROOT)
+  return paths.filter((path) => !SKIP.has(path)).sort()
+}
+
+const oldFile = (path) => {
+  const name = decodeURIComponent(path)
+  return join(ROOT, extname(name) === '' ? `${name}/index.html` : name)
+}
+const address = (origin, path) => origin + encodeURI(path)
+
+/** Runs the task for every item, a few at a time. */
+async function each(items, task) {
+  const queue = [...items]
+  await Promise.all(
+    Array.from({ length: WORKERS }, async () => {
+      for (let item = queue.shift(); item !== undefined; item = queue.shift()) await task(item)
+    }),
+  )
+}
+
+/**
+ * Runs in the browser. The document as lines, without what may differ: scripts, comments, spaces between elements, the
+ * spam and session fields of the forms, and whether an own address has a domain.
+ */
+function outline({ html, origins }) {
+  const page = new DOMParser().parseFromString(html, 'text/html')
+  const own = (value) => origins.reduce((text, origin) => text.replaceAll(origin, ''), value)
+  const meta = (name) => page.querySelector(`meta[name="${name}"]`)?.getAttribute('content') || null
+  const lines = [
+    `title: ${page.title}`,
+    ...['description', 'keywords', 'author'].map((name) => `${name}: ${meta(name)?.trim()}`),
+  ]
+  const ignored = 'script, style, link, noscript, [name="_token"], [id^="my_name_"][id$="_wrap"]'
+  for (const element of page.body.querySelectorAll(ignored)) element.remove()
+
+  const walk = (node, depth) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const text = node.data.replace(/[ \t\r\n]+/g, ' ').trim()
+      if (text !== '') lines.push(' '.repeat(depth) + text)
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
+      const attributes = [...node.attributes].map(({ name, value }) => {
+        if (name === 'class') return `class=${[...node.classList].sort().join(' ')}`
+        if (name === 'style') return `style=${own(node.style.cssText)}`
+        if (name === 'href' || name === 'src' || name === 'action') {
+          // An empty link stays empty; the old homepage links have no slash.
+          return `${name}=${value === '' ? '' : own(value) || '/'}`
+        }
+        return `${name}=${value}`
+      })
+      const shown = attributes.filter((attribute) => attribute !== 'class=').sort()
+      lines.push(`${' '.repeat(depth)}<${[node.localName, ...shown].join(' ')}>`)
+      for (const child of node.childNodes) walk(child, depth + 1)
+    }
+  }
+  page.body.normalize()
+  for (const child of (page.querySelector('#app') ?? page.body).childNodes) walk(child, 0)
+  return lines
+}
+
+/** Runs in the browser. Number of different pixels, and an image that shows them in red. */
+async function pixelDifference([before, after]) {
+  const load = async (data) => {
+    const image = await createImageBitmap(
+      await (await fetch(`data:image/png;base64,${data}`)).blob(),
+    )
+    const canvas = new OffscreenCanvas(image.width, image.height)
+    const context = canvas.getContext('2d')
+    context.drawImage(image, 0, 0)
+    return { canvas, context, pixels: context.getImageData(0, 0, image.width, image.height) }
+  }
+  const [a, b] = [await load(before), await load(after)]
+  const size = (image) => `${image.canvas.width}x${image.canvas.height}`
+  if (size(a) !== size(b)) return { count: -1, note: `size ${size(a)} became ${size(b)}` }
+  let count = 0
+  const old = new Uint32Array(a.pixels.data.buffer)
+  const now = new Uint32Array(b.pixels.data.buffer)
+  for (let index = 0; index < old.length; index++) {
+    if (old[index] === now[index]) continue
+    count++
+    now[index] = 0xff0000ff
+  }
+  b.context.putImageData(b.pixels, 0, 0)
+  const blob = await b.canvas.convertToBlob()
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return { count, note: `${count} pixels`, image: btoa(binary) }
+}
+
+const failures = []
+const fail = (path, message) => {
+  failures.push(path)
+  console.log(`DIFFERENT ${path}: ${message}`)
+}
+const fileName = (path) => path.replace(/[^a-z0-9-]+/gi, '_')
+
+/** The HTML from the server against the old HTML, and whether Vue takes that HTML over without repairs. */
+async function compareHtml(browser, paths) {
+  const context = await browser.newContext()
+  await context.route(
+    (url) => url.origin !== APP,
+    (route) => route.abort(),
+  )
+  await each(paths, async (path) => {
+    const page = await context.newPage()
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    page.on('console', (message) => {
+      if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) {
+        errors.push(message.text())
+      }
+    })
+    const response = await page.goto(address(APP, path))
+    if (!response?.ok()) {
+      fail(path, `status ${response?.status()}`)
+    } else {
+      const html = await response.text()
+      await page.waitForFunction(() => document.querySelector('#app')?.__vue_app__)
+      const origins = [OLD, APP]
+      const before = await page.evaluate(outline, {
+        html: await readFile(oldFile(path), 'utf8'),
+        origins,
+      })
+      const after = await page.evaluate(outline, { html, origins })
+      if (!html.includes('data-server-rendered')) fail(path, 'not rendered on the server')
+      const index = before.findIndex((line, number) => line !== after[number])
+      if (index >= 0 || before.length !== after.length) {
+        const at = index < 0 ? before.length : index
+        fail(path, `HTML line ${at}\n    old: ${before[at]}\n    new: ${after[at]}`)
+        await writeFile(join(OUTPUT, `${fileName(path)}.old.txt`), before.join('\n'))
+        await writeFile(join(OUTPUT, `${fileName(path)}.new.txt`), after.join('\n'))
+      }
+      if (errors.length > 0) fail(path, `browser errors\n    ${errors.join('\n    ')}`)
+    }
+    await page.close()
+  })
+  await context.close()
+}
+
+/** Screenshot of the whole page, with the sliders standing still on their first slide. */
+async function screenshot(context, url) {
+  const page = await context.newPage()
+  await page.goto(url, { waitUntil: 'networkidle' })
+  const sliders = page.locator('.right_slider, .reviews_inner, .works_inner')
+  for (const slider of await sliders.all()) {
+    await slider.and(page.locator('.slick-initialized')).waitFor({ state: 'attached' })
+  }
+  await page.evaluate(() => document.fonts.ready)
+  const image = await page.screenshot({ fullPage: true, animations: 'disabled' })
+  await page.close()
+  return image
+}
+
+async function compareScreens(browser, paths) {
+  for (const viewport of VIEWPORTS) {
+    const context = await browser.newContext({ viewport })
+    await context.addInitScript(() => {
+      const setInterval = window.setInterval
+      // 3000 ms is the autoplay of the sliders, on both sites.
+      window.setInterval = (handler, delay, ...rest) =>
+        delay === 3000 ? 0 : setInterval(handler, delay, ...rest)
+    })
+    await context.route(`${OLD}/**`, async (route) => {
+      const file = oldFile(new URL(route.request().url()).pathname)
+      const body = await readFile(file).catch(() => null)
+      if (body === null) await route.fulfill({ status: 404 })
+      else await route.fulfill({ body, contentType: TYPES[extname(file)] })
+    })
+    // No measurements in the statistics of the real site.
+    await context.route(/googletagmanager|google-analytics|leadinfo/, (route) => route.abort())
+    await each(paths, async (path) => {
+      // The browser sometimes draws a letter one pixel differently. A real difference is there every time.
+      let before, after, result
+      for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+        before = await screenshot(context, address(OLD, path))
+        after = await screenshot(context, address(APP, path))
+        const page = await context.newPage()
+        const images = [before.toString('base64'), after.toString('base64')]
+        result = await page.evaluate(pixelDifference, images)
+        await page.close()
+        if (result.count === 0) return
+      }
+      const name = join(OUTPUT, `${fileName(path)}.${viewport.width}`)
+      await writeFile(`${name}.old.png`, before)
+      await writeFile(`${name}.new.png`, after)
+      if (result.image) await writeFile(`${name}.diff.png`, Buffer.from(result.image, 'base64'))
+      fail(path, `screenshot at ${viewport.width} px: ${result.note}`)
+    })
+    await context.close()
+  }
+}
+
+const options = process.argv.slice(2)
+const chosen = options.filter((option) => option.startsWith('/'))
+const paths = chosen.length > 0 ? chosen : await capturedPaths()
+const screens = options.includes('--html')
+  ? []
+  : chosen.length > 0 || options.includes('--all')
+    ? paths
+    : SAMPLE
+
+await rm(OUTPUT, { recursive: true, force: true })
+await mkdir(OUTPUT, { recursive: true })
+const browser = await chromium.launch()
+try {
+  await compareHtml(browser, paths)
+  await compareScreens(browser, screens)
+} finally {
+  await browser.close()
+}
+console.log(
+  `${paths.length} pages compared on HTML, ${screens.length} on screenshots: ${new Set(failures).size} different`,
+)
+process.exitCode = failures.length > 0 ? 1 : 0

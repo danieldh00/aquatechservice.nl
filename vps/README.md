@@ -11,6 +11,8 @@ Cloudflare DNS -> tunnel (cloudflared) -> laravel-web (nginx) -> laravel (php-fp
 Everything per server lives in `/opt/aquatechservice` (`.env`, `secrets/`, `sites/<site>`, `back-ups/`). Nothing secret is in git.
 Every script has `--dry-run`, is safe to run twice and logs in Dutch.
 
+Only for the old sites: the rebuild in Laravel and Vue runs on PostgreSQL and has its own images and compose file in `ops/`.
+
 ## First setup (fresh Debian/Ubuntu VPS)
 
 ```bash
