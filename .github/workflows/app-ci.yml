@@ -1,0 +1,102 @@
+name: CI
+
+# Tests, code style, types and builds of the new site (backend/, frontend/, ops/).
+# The summary job `ci` is the one to require in the rulesets, so this workflow has no path filter: a required check that
+# never starts blocks the pull request. Actions are pinned to a commit SHA.
+on:
+  merge_group:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PHP_VERSION: '8.5'
+  NODE_VERSION: '24'
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { persist-credentials: false }
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with: { php-version: '${{ env.PHP_VERSION }}', extensions: pdo_pgsql, coverage: none }
+      - run: composer install --no-interaction --no-progress
+      - run: composer audit
+      - run: vendor/bin/pint --test
+      - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+      - run: cp .env.example .env && php artisan key:generate
+      - run: php artisan test
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci --ignore-scripts
+      - run: npm audit
+      - run: npm run lint
+      - run: npx prettier --check src scripts
+      - run: npm run type-check
+      - run: npm test
+
+  # Every page of the old site against the same page of the new one: HTML, and whether Vue takes that over in the browser.
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { persist-credentials: false }
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with: { php-version: '${{ env.PHP_VERSION }}', coverage: none }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - working-directory: backend
+        run: composer install --no-dev --no-interaction --no-progress && cp .env.example .env && php artisan key:generate
+      - working-directory: frontend
+        run: npm ci --ignore-scripts && npm run build-only && npx playwright install --with-deps chromium
+      - name: Start the site
+        working-directory: backend
+        run: |
+          node bootstrap/ssr/ssr.mjs > /tmp/ssr.log 2>&1 &
+          PHP_CLI_SERVER_WORKERS=4 php artisan serve --no-reload > /tmp/app.log 2>&1 &
+          curl --silent --fail --retry 20 --retry-delay 1 --retry-all-errors --output /dev/null http://127.0.0.1:13714/health
+          curl --silent --fail --retry 20 --retry-delay 1 --retry-all-errors --output /dev/null http://127.0.0.1:8000/up
+      - working-directory: frontend
+        run: npm run compare -- --html
+      - if: failure()
+        run: tail -n 50 /tmp/ssr.log /tmp/app.log
+
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { persist-credentials: false }
+      - run: ops/smoke-test.sh
+
+  ci:
+    name: ci
+    if: always()
+    needs: [backend, frontend, compare, containers]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success")' > /dev/null
