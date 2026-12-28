@@ -67,7 +67,9 @@ backup="$STACK_DIR/back-ups/voor-herstel"; install -d -m 0750 "$backup"
 if [ -n "$(ls -A "$target" 2>/dev/null)" ]; then
   mv "$target" "$backup/$SITE-bestanden-$(stamp)"; log "oude map verplaatst naar $backup"
 fi
-mv "$src" "$target"
+# 0002 creates the folder empty; without this the site would be moved into it, one level too deep.
+if [ -d "$target" ]; then rmdir "$target"; fi
+mv -T "$src" "$target"
 chown -R 33:33 "$target"
 find "$target" -type d -exec chmod 0755 {} +
 find "$target" -type f -exec chmod 0644 {} +
