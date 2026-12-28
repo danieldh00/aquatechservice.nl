@@ -29,10 +29,11 @@ jobs:
         run: |
           shopt -s nullglob
           for script in vps/scripts/*.sh vps/tests/*.sh .github/scripts/*.sh; do echo "bash -n $script"; bash -n "$script"; done
+      # With sudo: the server scripts only run as root (they set file owners).
       - name: Tests van de serverscripts
         run: |
           shopt -s nullglob
-          for test in vps/tests/*.test.sh; do echo "== $test"; bash "$test" </dev/null; done
+          for test in vps/tests/*.test.sh; do echo "== $test"; sudo bash "$test" </dev/null; done
       # Syntax, expressions, job and action references; without shellcheck and pyflakes.
       - name: actionlint
         run: >-
