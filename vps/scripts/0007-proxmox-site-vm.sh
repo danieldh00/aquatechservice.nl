@@ -219,7 +219,8 @@ if ! command -v git >/dev/null || ! command -v curl >/dev/null; then systemctl i
 state="\$(systemctl show -p ActiveState --value site-installeren)"
 [ "\$state" != activating ] || exit 0
 systemctl reset-failed site-installeren 2>/dev/null || true
-rm -f /run/site-installeren.klaar
+# Asking for it by hand means trying again, also a version that failed before.
+rm -f /run/site-installeren.klaar $GUEST_DIR/mislukt
 systemd-run --quiet --unit site-installeren --property Type=oneshot --no-block --expand-environment=no --setenv HOME=/root --setenv APP_URL=https://$SITE_HOST --setenv BRANCH=$BRANCH bash -c '
   set -e
   for _ in \$(seq 1 120); do command -v git >/dev/null && command -v curl >/dev/null && break; sleep 5; done

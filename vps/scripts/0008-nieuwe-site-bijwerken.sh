@@ -160,7 +160,7 @@ show_status() {
 }
 
 main() {
-  local force=0 action=update argument branch current new
+  local force=0 action=update argument branch current new built=0
   for argument in "$@"; do
     case "$argument" in --dry-run) DRY_RUN=1 ;; --force) force=1 ;; --status) action=status ;; *) die "onbekende optie: $argument" ;; esac
   done
@@ -194,7 +194,7 @@ main() {
 
   log "versie ${new:0:12} bouwen (de eerste keer een minuut of tien)"
   use_version "$new"
-  if compose build && start_site; then
+  if compose build && built=1 && start_site; then
     printf '%s\n' "$new" >"$SITE_DIR/versie"; rm -f "$SITE_DIR/mislukt"
     log "versie ${new:0:12} draait"
     clean_up "$new" "${current:-$new}"
@@ -202,7 +202,8 @@ main() {
     return
   fi
   compose logs --tail 30 app ssr web 2>&1 | cut -c1-300 || true
-  printf '%s\n' "$new" >"$SITE_DIR/mislukt"
+  # Skipped from now on. Not after a failed build: that can be a download that works the next time.
+  if [ "$built" = 1 ]; then printf '%s\n' "$new" >"$SITE_DIR/mislukt"; fi
   if [ -n "$current" ] && [ "$current" != "$new" ]; then
     use_version "$current"
     start_site || die "versie ${new:0:12} werkt niet en de vorige start ook niet"
