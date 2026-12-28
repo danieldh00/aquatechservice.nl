@@ -1,0 +1,23 @@
+# syntax=mirror.gcr.io/docker/dockerfile:1
+# nginx: serves the files of the site and passes the pages on to Laravel.
+# Build from the repo root: docker build -f ops/docker/web/Dockerfile .
+
+FROM mirror.gcr.io/library/node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS pages
+WORKDIR /build/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build-only
+
+FROM mirror.gcr.io/library/nginx:stable-alpine@sha256:f0727776f9401cbf050049551a438f4a5343b007220b14c9432af54a0bb9a849
+RUN apk upgrade --no-cache
+COPY ops/docker/web/nginx.conf /etc/nginx/nginx.conf
+COPY backend/public/robots.txt favicon.ico /srv/public/
+COPY css /srv/public/css
+COPY img /srv/public/img
+COPY pdf /srv/public/pdf
+COPY storage /srv/public/storage
+COPY --from=pages /build/backend/public/build /srv/public/build
+USER nginx
+EXPOSE 8080
+ENTRYPOINT ["nginx", "-g", "daemon off;"]
