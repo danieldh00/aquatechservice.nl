@@ -5,8 +5,9 @@ Same setup as `danieldh00/Aquatech`, without its release tooling (versions, rele
 ## Flow
 1. Branch from `origin/develop`, pull request to `develop`. Work in a draft; mark it ready for review when it is done.
    A draft gets no review, so both Claude checks are red until then.
-2. Required checks: `Claude code review`, `Claude security review`, `guards` (server scripts, workflow syntax) and `secrets`
-   (gitleaks). `ci` (tests and build of the app) joins them once `app-ci.yml` exists.
+2. Required checks: `Claude code review`, `Claude security review`, `guards` (server scripts, workflow syntax), `secrets`
+   (gitleaks) and `ci` (tests and build of the app, `app-ci.yml`). A check that was cancelled because two runs started at
+   once (for example a new base and ready for review at the same moment) keeps the pull request blocked: re-run it.
 3. Fix blocking findings, answer the others briefly with a reason. A new push starts a review of that push only.
 4. Turn on auto-merge after reading the comments on the current head; it merges once all required checks are green.
 5. Release: a pull request from `develop` to `main`, merged with a merge commit. Never squash it: `main` would then miss the
