@@ -11,7 +11,9 @@ listen to `develop` for when it is.
    (gitleaks) and `ci` (tests and build of the app, `app-ci.yml`). A check that was cancelled because two runs started at
    once (for example a new base and ready for review at the same moment) keeps the pull request blocked: re-run it.
 3. Fix blocking findings, answer the others briefly with a reason. A new push starts a review of that push only.
-4. Turn on auto-merge (merge commit) after reading the comments on the current head; it merges once all required checks are green.
+4. Turn on auto-merge (merge commit) when the pull request is ready for review. A blocking verdict keeps its check red, so it
+   only merges once all required checks are green. GitHub refuses auto-merge when everything is already green. Smaller
+   findings that come in with an approval go into a next pull request.
 
 ## Rules
 - Nothing is merged without both reviews green on the current head, also for docs and small changes.
