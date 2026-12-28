@@ -1,0 +1,24 @@
+# Public entrance of the new site: a Cloudflare tunnel of its own. Use together with compose.yaml.
+# It only connects outward; Cloudflare does TLS. The public hostname of the tunnel points at http://web:8080.
+services:
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    command: ['tunnel', '--no-autoupdate', '--metrics', '127.0.0.1:20241', 'run', '--token-file', '/run/secrets/tunnel_token']
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    secrets: [tunnel_token]
+    networks: [edge]
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '5' }
+    healthcheck:
+      test: ['CMD', 'cloudflared', 'tunnel', '--metrics', '127.0.0.1:20241', 'ready']
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+
+secrets:
+  tunnel_token: { file: '${SECRETS_DIR}/tunnel_token' }

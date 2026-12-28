@@ -1,0 +1,213 @@
+#!/usr/bin/env bash
+# VPS task 0008: install or update the new site (ops/) on the machine this runs on; 0007 starts it inside the site VM.
+# Installs Docker when it is missing, makes the secrets, builds the images from the followed branch, starts the containers
+# and checks the pages. When the new version does not work, the previous one comes back. A timer repeats this every 15 minutes.
+# Usage:      sudo ./0008-nieuwe-site-bijwerken.sh [--dry-run] [--force] [--status]
+#               --force   build again, also when there is no new commit or when this commit failed before
+#               --status  show the version, the containers and the tunnel; changes nothing
+# Settings:   SITE_DIR (/opt/aquatechservice-site). In <SITE_DIR>/.env: APP_URL and BRANCH (default main).
+#             <SITE_DIR>/secrets/tunnel_token: token of the Cloudflare tunnel; without it the site runs but is not public.
+# Idempotent: yes; secrets and the database are never replaced.
+# Undo:       systemctl disable --now aquatechservice-site.timer; docker compose -p aquatechservice-site down
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+SITE_DIR="${SITE_DIR:-/opt/aquatechservice-site}"
+SYSTEMD_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
+REPO_DIR="$(cd "$VPS_DIR/.." && pwd)"
+ENV_FILE="$SITE_DIR/.env"
+SECRETS="$SITE_DIR/secrets"
+SERVICES=(db app ssr web)
+
+compose() {
+  local files=(-f "$REPO_DIR/ops/compose.yaml")
+  if [ -s "$SECRETS/tunnel_token" ]; then files+=(-f "$REPO_DIR/ops/compose.tunnel.yaml"); fi
+  docker compose --env-file "$ENV_FILE" "${files[@]}" "$@"
+}
+
+install_docker() {
+  if docker compose version >/dev/null 2>&1; then return 0; fi
+  if [ "$DRY_RUN" = 1 ]; then log "[dry-run] Docker installeren"; return 0; fi
+  log "Docker installeren"
+  export DEBIAN_FRONTEND=noninteractive
+  # shellcheck source=/dev/null
+  . /etc/os-release
+  install -d -m 0755 /etc/apt/keyrings
+  curl -fsSL -m 60 "https://download.docker.com/linux/$ID/gpg" -o /etc/apt/keyrings/docker.asc
+  printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/%s %s stable\n' \
+    "$(dpkg --print-architecture)" "$ID" "$VERSION_CODENAME" >/etc/apt/sources.list.d/docker.list
+  apt-get -o DPkg::Lock::Timeout=600 update -q
+  apt-get -o DPkg::Lock::Timeout=600 install -y -q docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+}
+
+# Building the pages needs more memory for a moment than the site itself.
+make_swap() {
+  if [ -n "$(swapon --noheadings --show 2>/dev/null)" ]; then return 0; fi
+  if [ "$DRY_RUN" = 1 ]; then log "[dry-run] 2 GB swap aanmaken"; return 0; fi
+  fallocate -l 2G /swapfile; chmod 600 /swapfile; mkswap /swapfile >/dev/null; swapon /swapfile
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >>/etc/fstab
+  log "2 GB swap aangemaakt"
+}
+
+# The containers run as other users, so the files are readable; the folder is not.
+make_secret() { # <name> <prefix> <bytes>
+  if [ -s "$SECRETS/$1" ]; then return 0; fi
+  if [ "$DRY_RUN" = 1 ]; then log "[dry-run] geheim $1 maken"; return 0; fi
+  printf '%s%s' "$2" "$(head -c "$3" /dev/urandom | base64 -w0)" >"$SECRETS/$1"
+  chmod 0444 "$SECRETS/$1"
+}
+
+make_settings() {
+  if [ "$DRY_RUN" = 0 ]; then
+    install -d -m 0755 "$SITE_DIR"; install -d -m 0700 "$SECRETS"
+    [ -f "$ENV_FILE" ] || install -m 0600 /dev/null "$ENV_FILE"
+    [ -n "$(env_get APP_URL "$ENV_FILE")" ] || set_kv "$ENV_FILE" APP_URL "${APP_URL:?APP_URL ontbreekt}"
+    [ -n "$(env_get BRANCH "$ENV_FILE")" ] || set_kv "$ENV_FILE" BRANCH "${BRANCH:-main}"
+    set_kv "$ENV_FILE" SECRETS_DIR "$SECRETS"
+  fi
+  make_secret app_key base64: 32
+  make_secret db_password '' 24
+}
+
+make_timer() {
+  if [ "$DRY_RUN" = 1 ]; then log "[dry-run] timer aquatechservice-site.timer aanzetten (elk kwartier)"; return 0; fi
+  cat >"$SYSTEMD_DIR/aquatechservice-site.service" <<UNIT
+[Unit]
+Description=New aquatechservice.nl site: install the newest version
+Wants=network-online.target
+After=network-online.target docker.service
+[Service]
+Type=oneshot
+ExecStart=$VPS_DIR/scripts/0008-nieuwe-site-bijwerken.sh
+TimeoutStartSec=3600
+UNIT
+  cat >"$SYSTEMD_DIR/aquatechservice-site.timer" <<UNIT
+[Unit]
+Description=New aquatechservice.nl site: look for a new version every 15 minutes
+[Timer]
+OnCalendar=*:0/15
+RandomizedDelaySec=60
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now aquatechservice-site.timer >/dev/null 2>&1
+}
+
+use_version() { # <commit>
+  git -C "$REPO_DIR" checkout --quiet --force --detach "$1"
+  set_kv "$ENV_FILE" APP_IMAGE "aquatechservice-app:${1:0:12}"
+  set_kv "$ENV_FILE" WEB_IMAGE "aquatechservice-web:${1:0:12}"
+}
+
+# Through nginx, PHP and the Vue server; the test address must also tell search engines to stay away.
+site_works() {
+  local host page
+  host="$(env_get APP_URL "$ENV_FILE")"; host="${host#*://}"
+  page="$(compose exec -T web wget -qSO - --header "Host: ${host%%/*}" http://127.0.0.1:8080/ 2>&1)" || return 1
+  grep -qF 'data-server-rendered="true"' <<<"$page" || return 1
+  case "$host" in
+    aquatechservice.nl* | www.aquatechservice.nl*) ;;
+    *) grep -qi '^ *X-Robots-Tag: noindex' <<<"$page" ;;
+  esac
+}
+
+start_site() { compose up --detach --wait --wait-timeout 180 "${SERVICES[@]}" && site_works; }
+
+# A token of another tunnel would take part of the visitors of the sites behind it, so look at what the tunnel serves.
+start_tunnel() {
+  local host names='' _
+  if [ ! -s "$SECRETS/tunnel_token" ]; then log "LET OP: nog geen tunnel-token, de site is niet van buiten bereikbaar"; return 0; fi
+  host="$(env_get APP_URL "$ENV_FILE")"; host="${host#*://}"
+  # A new token is a new file behind the same mount: only a new container reads it.
+  if [ "$(sha256sum <"$SECRETS/tunnel_token")" != "$(cat "$SITE_DIR/tunnel" 2>/dev/null || true)" ]; then
+    compose up --detach --force-recreate --no-deps tunnel; sha256sum <"$SECRETS/tunnel_token" >"$SITE_DIR/tunnel"
+  else
+    compose up --detach --no-deps tunnel
+  fi
+  for _ in $(seq 1 "${TUNNEL_TRIES:-20}"); do
+    names="$(compose logs --no-log-prefix tunnel 2>&1 | grep 'Updated to new configuration' | tail -n1 | grep -oE 'hostname\\*":\\*"[^"\\]+' | sed 's/.*"//' | sort -u || true)"
+    [ -z "$names" ] || break
+    sleep 2
+  done
+  if [ -n "$names" ] && [ "$names" != "$host" ]; then
+    compose rm --stop --force tunnel >/dev/null 2>&1 || true
+    rm -f "$SECRETS/tunnel_token"
+    die "dit token hoort bij een tunnel met een ander adres ($(tr '\n' ' ' <<<"$names")); tunnel gestopt en token verwijderd. Maak een eigen tunnel met alleen $host"
+  fi
+  if [ -z "$names" ]; then
+    log "LET OP: de tunnel heeft nog geen adres of geen verbinding. Zet in Cloudflare bij de tunnel $host -> http://web:8080"; return 0
+  fi
+  log "tunnel actief voor $host"
+}
+
+# Keeps the images of the current and the previous version.
+clean_up() {
+  local tag
+  while read -r tag; do
+    case "$tag" in *":${1:0:12}" | *":${2:0:12}") ;; *) docker image rm "$tag" >/dev/null 2>&1 || true ;; esac
+  done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E '^aquatechservice-(app|web):[0-9a-f]{12}$' || true)
+  docker image prune --force >/dev/null 2>&1 || true
+  docker builder prune --force --filter until=168h >/dev/null 2>&1 || true
+}
+
+show_status() {
+  [ -f "$ENV_FILE" ] || die "de site is hier nog niet ingericht"
+  log "versie: $(cat "$SITE_DIR/versie" 2>/dev/null || echo geen) (branch $(env_get BRANCH "$ENV_FILE"))"
+  if [ -s "$SITE_DIR/mislukt" ]; then log "LET OP: versie $(cat "$SITE_DIR/mislukt") werkte niet en wordt overgeslagen"; fi
+  compose ps --all --format 'table {{.Service}}\t{{.Status}}'
+  if site_works; then log "de site antwoordt"; else die "de site antwoordt niet goed"; fi
+}
+
+main() {
+  local force=0 action=update argument branch current new
+  for argument in "$@"; do
+    case "$argument" in --dry-run) DRY_RUN=1 ;; --force) force=1 ;; --status) action=status ;; *) die "onbekende optie: $argument" ;; esac
+  done
+  require_root; require_cmd git curl flock
+  if [ "$action" = status ]; then show_status; return; fi
+
+  if [ "$DRY_RUN" = 0 ]; then
+    install -d -m 0755 "$SITE_DIR"
+    exec 9>"$SITE_DIR/.lock"
+    flock -w "${LOCK_WAIT:-3000}" 9 || die "er loopt al een update"
+  fi
+  make_swap; install_docker; make_settings; make_timer
+
+  branch="$(env_get BRANCH "$ENV_FILE")"; branch="${branch:-${BRANCH:-main}}"
+  if [ "$DRY_RUN" = 1 ]; then
+    new="$(git -C "$REPO_DIR" ls-remote origin "refs/heads/$branch" | cut -f1)"
+    log "[dry-run] versie ${new:-onbekend} van $branch bouwen en starten (nu: $(cat "$SITE_DIR/versie" 2>/dev/null || echo geen))"
+    return
+  fi
+  git -C "$REPO_DIR" fetch --quiet --depth 1 origin "$branch" || die "GitHub is niet bereikbaar"
+  new="$(git -C "$REPO_DIR" rev-parse FETCH_HEAD)"
+  current="$(cat "$SITE_DIR/versie" 2>/dev/null || true)"
+
+  if [ "$force" = 0 ] && [ "$new" = "$current" ]; then
+    start_site >/dev/null 2>&1 || die "de site antwoordt niet goed; kijk met --status"
+    start_tunnel; log "al bij: ${new:0:12}"; return
+  fi
+  if [ "$force" = 0 ] && [ "$new" = "$(cat "$SITE_DIR/mislukt" 2>/dev/null || true)" ]; then
+    log "versie ${new:0:12} werkte eerder niet; wacht op een nieuwere (of --force)"; return
+  fi
+
+  log "versie ${new:0:12} bouwen (de eerste keer een minuut of tien)"
+  use_version "$new"
+  if compose build && start_site; then
+    printf '%s\n' "$new" >"$SITE_DIR/versie"; rm -f "$SITE_DIR/mislukt"
+    log "versie ${new:0:12} draait"
+    clean_up "$new" "${current:-$new}"
+    start_tunnel
+    return
+  fi
+  compose logs --tail 30 app ssr web 2>&1 | cut -c1-300 || true
+  printf '%s\n' "$new" >"$SITE_DIR/mislukt"
+  if [ -n "$current" ] && [ "$current" != "$new" ]; then
+    use_version "$current"
+    start_site || die "versie ${new:0:12} werkt niet en de vorige start ook niet"
+    die "versie ${new:0:12} werkt niet; de vorige (${current:0:12}) draait weer"
+  fi
+  die "versie ${new:0:12} start niet goed; zie de regels hierboven"
+}
+main "$@"
