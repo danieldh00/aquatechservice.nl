@@ -1,0 +1,11 @@
+# Gitleaks: the default rules plus one exception. The copied pages hold the reCAPTCHA site key, which is public by design
+# (every visitor receives it). Only the data-sitekey attribute is excepted, so the matching secret key is still found.
+title = "aquatechservice.nl"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public reCAPTCHA site key in the copied pages"
+regexTarget = "match"
+regexes = ['''data-sitekey="6L[0-9A-Za-z_-]{38}"?''']

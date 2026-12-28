@@ -1,0 +1,41 @@
+name: Guards
+
+# Quick checks on every pull request: the scripts in vps/ and ops/ and the workflows themselves.
+# The job `guards` is a required check in .github/rulesets/, so this workflow has no path filter: a required check that never
+# starts blocks the pull request. Actions are pinned to a commit SHA.
+on:
+  merge_group:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guards-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guards:
+    name: guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Scripts zijn geldige bash
+        run: |
+          shopt -s nullglob
+          for script in vps/scripts/*.sh vps/tests/*.sh ops/*.sh .github/scripts/*.sh; do echo "bash -n $script"; bash -n "$script"; done
+      # With sudo: the server scripts only run as root (they set file owners).
+      - name: Tests van de serverscripts
+        run: |
+          shopt -s nullglob
+          for test in vps/tests/*.test.sh; do echo "== $test"; sudo bash "$test" </dev/null; done
+      # Syntax, expressions, job and action references; without shellcheck and pyflakes.
+      - name: actionlint
+        run: >-
+          docker run --rm -v "$PWD:/repo" -w /repo mirror.gcr.io/rhysd/actionlint:1.7.7
+          -shellcheck= -pyflakes= -color
