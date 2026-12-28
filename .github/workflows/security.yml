@@ -1,0 +1,33 @@
+name: Security scans
+
+# Looks for leaked secrets (keys, tokens, passwords) in the whole git history with gitleaks: on every pull request, on main and
+# develop, and weekly. The job `secrets` is a required check in .github/rulesets/.
+on:
+  merge_group:
+  pull_request:
+  push:
+    branches: [main, develop]
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks
+        run: >-
+          docker run --rm -v "$PWD:/repo" mirror.gcr.io/zricethezav/gitleaks:v8.21.2
+          detect --source /repo --config /repo/.gitleaks.toml --redact --verbose --exit-code 1
