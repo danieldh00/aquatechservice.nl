@@ -5,7 +5,7 @@ set -euo pipefail
 SCRIPT="$(cd "$(dirname "$0")/../scripts" && pwd)/0007-proxmox-site-vm.sh"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/bin" "$WORK/fw" "$WORK/snippets"
-export FAKE="$WORK" PATH="$WORK/bin:$PATH" SITE_FW_DIR="$WORK/fw" SITE_SNIPPET_DIR="$WORK/snippets" SITE_MEMINFO="$WORK/meminfo" SITE_WAIT_STEP=0
+export FAKE="$WORK" PATH="$WORK/bin:$PATH" SITE_FW_DIR="$WORK/fw" SITE_SNIPPET_DIR="$WORK/snippets" SITE_MEMINFO="$WORK/meminfo" SITE_WAIT_STEP=0 SITE_COMMAND="$WORK/aquatechservice-site"
 echo 'MemAvailable: 8000000 kB' >"$WORK/meminfo"
 printf '  100 apps01 running 6144 60.00 1\n' >"$WORK/vms"
 
@@ -25,6 +25,7 @@ case "$1 $2" in
     case "$* $input" in
       *'cat >"$1.nieuw"'*) printf '%s' "$input" >"$FAKE/token" ;;
       *'test -s'*) [ -s "$FAKE/token" ] || code=1 ;;
+      *'--check'*) out='[2026-01-01T00:00:00Z] geen update\n' ;;
       *'echo klaar'*) out='klaar\n[2026-01-01T00:00:00Z] versie abc draait\n' ;;
     esac
     printf '{"exited":1,"exitcode":%s,"out-data":"%s"}\n' "$code" "$out" ;;
@@ -51,7 +52,7 @@ chmod +x "$WORK/bin/"*
 fail() { echo "FAIL: $*" >&2; cat "$WORK/out" >&2; exit 1; }
 run() { bash "$SCRIPT" "$@" >"$WORK/out" 2>&1; }
 says() { grep -qF -- "$1" "$WORK/out" || fail "expected: $1"; }
-unchanged() { [ ! -e "$WORK/created" ] && [ ! -e "$WORK/pvesm" ] && [ ! -e "$WORK/snippets/aquatechservice01.yaml" ] && [ ! -e "$WORK/fw/105.fw" ] || fail "something changed"; }
+unchanged() { [ ! -e "$WORK/created" ] && [ ! -e "$WORK/aquatechservice-site" ] && [ ! -e "$WORK/pvesm" ] && [ ! -e "$WORK/snippets/aquatechservice01.yaml" ] && [ ! -e "$WORK/fw/105.fw" ] || fail "something changed"; }
 printf 'cloudflared service install %s\n' "$(printf '{"a":"0000000000000000","t":"00000000-0000-4000-8000-000000000000","s":"AAAA"}' | base64 -w0)" >"$WORK/tokenfile"
 export TUNNEL_TOKEN_FILE="$WORK/tokenfile"
 
@@ -65,6 +66,7 @@ echo 'MemAvailable: 8000000 kB' >"$WORK/meminfo"
 echo 20000000 >"$WORK/free"; if run --yes; then fail "too little disk"; fi; says 'GB vrij'; unchanged; rm "$WORK/free"
 echo onzin >"$WORK/bad"; if TUNNEL_TOKEN_FILE="$WORK/bad" run --yes; then fail "bad token"; fi; says 'geen geldig tunnel-token'; unchanged
 touch "$WORK/badsum"; if run --yes; then fail "wrong checksum"; fi; says 'controlesom'; unchanged; rm "$WORK/badsum"
+if run bijwerken; then fail "updated without a VM"; fi; unchanged
 echo "ok refuses without a yes, memory, disk, token or a correct image"
 
 touch "$WORK/failresize"; if run --yes; then fail "resize"; fi
@@ -86,6 +88,18 @@ says 'bestaat al'; [ "$(grep -c '^create' "$WORK/qm")" = 2 ] || fail "created ag
 run --status || fail "status"
 echo "ok second run only updates"
 
+cmp -s "$SCRIPT" "$WORK/aquatechservice-site" || fail "the command is not on the host"
+SCRIPT="$WORK/aquatechservice-site"
+starts() { grep -c 'guest exec' "$WORK/qm"; }
+before="$(starts)"; run controleren || fail "controleren"; says 'geen update'; [ "$(starts)" = $((before + 1)) ] || fail "checking did more than check"
+run bijwerken || fail "bijwerken"; says 'VM: versie abc draait'; [ "$(grep -c '^create' "$WORK/qm")" = 2 ] || fail "created again"
+echo "ok short command checks and updates"
+
 echo 'tags: other' >"$WORK/tags"; if run --yes; then fail "took over a foreign VM"; fi; says 'niet door dit script gemaakt'
 if grep -E ' 100( |$)' "$WORK/qm" | grep -qv '^config 100$'; then fail "touched apps01"; fi
 echo "ok leaves other VMs alone"
+
+printf '  100 apps01 running 6144 60.00 1\n 105 aquatechservice01 running 2048 30.00 2\n' >"$WORK/vms"; echo 'tags: aquatechservice' >"$WORK/tags"
+echo 'not ours' >"$WORK/other"; SCRIPT="$(cd "$(dirname "$0")/../scripts" && pwd)/0007-proxmox-site-vm.sh"
+SITE_COMMAND="$WORK/other" run || fail "run"; says 'niet vervangen'; [ "$(cat "$WORK/other")" = 'not ours' ] || fail "replaced a foreign file"
+echo "ok leaves a foreign command alone"

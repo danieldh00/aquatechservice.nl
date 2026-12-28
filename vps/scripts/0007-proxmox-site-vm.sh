@@ -3,16 +3,20 @@
 # Runs as root ON THE PROXMOX HOST and needs no other file of this repository. It creates the VM (Debian 13), waits for the
 # guest agent, asks for the token of the Cloudflare tunnel and starts 0008 inside the VM: Docker, PostgreSQL, the site, the
 # tunnel and a timer that installs every new version of the branch.
-# Usage:      bash 0007-proxmox-site-vm.sh [--dry-run] [--yes] [--status] [--token]
+# Usage:      bash 0007-proxmox-site-vm.sh [--dry-run] [--yes] [--token] [status|controleren|bijwerken]
 #               --dry-run  check the host and show the plan; changes nothing
 #               --yes      no question before creating the VM
-#               --status   show the VM and the site; changes nothing
 #               --token    ask for the tunnel token again (a new tunnel)
+#               status       show the VM and the site; changes nothing (also --status)
+#               controleren  look whether there is a new version; installs nothing
+#               bijwerken    install the newest version now, instead of waiting for the timer in the VM
+#             It puts a copy of itself on the host, so afterwards `aquatechservice-site controleren` is enough. That copy never
+#             changes by itself: new code only reaches the VM, not the host.
 # Settings:   environment, all optional: SITE_HOST, SITE_BRANCH, SITE_VM_NAME, SITE_VMID, SITE_STORAGE, SITE_BRIDGE, SITE_VLAN,
 #             SITE_MEMORY_MB (2048), SITE_CORES (2), SITE_DISK_GB (30), TUNNEL_TOKEN_FILE (instead of the question).
 #             Storage, bridge and VLAN follow the VM apps01 when it exists, otherwise local-lvm and vmbr0.
-# Existing:   only the VM with this name AND the tag `aquatechservice` is ever touched. On the host itself: a cloud-init file,
-#             a firewall file for this VM, and the content type `snippets` on storage `local` when that is off.
+# Existing:   only the VM with this name AND the tag `aquatechservice` is ever touched. On the host itself: the command above, a
+#             cloud-init file, a firewall file for this VM, and the content type `snippets` on storage `local` when that is off.
 # Idempotent: yes; with the VM there it goes on where it stopped and installs the newest version.
 # Undo:       qm stop <id> && qm destroy <id> --purge; delete the tunnel in Cloudflare.
 set -euo pipefail
@@ -30,6 +34,7 @@ FW_DIR="${SITE_FW_DIR:-/etc/pve/firewall}"
 IMAGE_BASE="${SITE_IMAGE_BASE:-https://cloud.debian.org/images/cloud/trixie/latest}"
 IMAGE_FILE="debian-13-genericcloud-amd64.qcow2"
 TAG="aquatechservice"
+COMMAND="${SITE_COMMAND:-/usr/local/sbin/aquatechservice-site}"
 GUEST_DIR="/opt/aquatechservice-site"
 WAIT_STEP="${SITE_WAIT_STEP:-10}"
 CREATED=0 VMID='' STORAGE='' BRIDGE='' VLAN=''
@@ -42,9 +47,11 @@ for argument in "$@"; do
   case "$argument" in
     --dry-run) DRY_RUN=1 ;;
     --yes) YES=1 ;;
-    --status) ACTION=status ;;
+    status | --status) ACTION=status ;;
+    controleren) ACTION=check ;;
+    bijwerken) ACTION=update ;;
     --token) NEW_TOKEN=1 ;;
-    *) die "onbekende optie: $argument (gebruik --dry-run, --yes, --status of --token)" ;;
+    *) die "onbekende optie: $argument (gebruik status, controleren, bijwerken, --dry-run, --yes of --token)" ;;
   esac
 done
 
@@ -118,7 +125,7 @@ Nieuwe VM:   $NAME (id $VMID), Debian 13, $CORES vCPU, $MEMORY_MB MB geheugen, $
 Netwerk:     $BRIDGE${VLAN:+, VLAN $VLAN}, DHCP; van buiten alleen via een eigen Cloudflare-tunnel
 In de VM:    Docker met losse containers voor PostgreSQL, PHP, SSR, nginx en de tunnel
 Site:        https://$SITE_HOST, volgt branch $BRANCH (elk kwartier), niet voor zoekmachines
-Op de host:  $SNIPPET_DIR/$NAME.yaml en $FW_DIR/$VMID.fw$([[ ",$content," == *,snippets,* ]] || printf '; inhoudstype snippets aan op opslag %s' "$SNIPPET_STORAGE")
+Op de host:  het commando $(basename "$COMMAND"), $SNIPPET_DIR/$NAME.yaml en $FW_DIR/$VMID.fw$([[ ",$content," == *,snippets,* ]] || printf '; inhoudstype snippets aan op opslag %s' "$SNIPPET_STORAGE")
 Bestaande VM's, containers en tunnels blijven ongemoeid.
 
 PLAN
@@ -130,6 +137,14 @@ confirm() {
   printf "Typ 'ja' om de VM te maken: " >&2
   { read -r answer </dev/tty; } 2>/dev/null || die "geen terminal om te bevestigen; gebruik --yes"
   [ "$answer" = ja ] || { echo "Afgebroken; er is niets veranderd."; exit 0; }
+}
+
+# A file of somebody else with that name stays.
+install_command() {
+  if [ ! -f "$0" ] || [ "$0" -ef "$COMMAND" ]; then return 0; fi
+  if [ -e "$COMMAND" ] && ! grep -q '^# VPS task 0007:' "$COMMAND"; then log "LET OP: $COMMAND bestaat al en is niet van dit script; niet vervangen"; return 0; fi
+  install -m 0755 "$0" "$COMMAND"
+  log "voortaan op deze host: $(basename "$COMMAND") status, controleren of bijwerken"
 }
 
 create_vm() {
@@ -221,6 +236,7 @@ state="\$(systemctl show -p ActiveState --value site-installeren)"
 systemctl reset-failed site-installeren 2>/dev/null || true
 # Asking for it by hand means trying again, also a version that failed before.
 rm -f /run/site-installeren.klaar $GUEST_DIR/mislukt
+date '+%F %T' >/run/site-installeren.begin
 systemd-run --quiet --unit site-installeren --property Type=oneshot --no-block --expand-environment=no --setenv HOME=/root --setenv APP_URL=https://$SITE_HOST --setenv BRANCH=$BRANCH bash -c '
   set -e
   for _ in \$(seq 1 120); do command -v git >/dev/null && command -v curl >/dev/null && break; sleep 5; done
@@ -233,10 +249,10 @@ GUEST
 
 wait_for_install() {
   local state='' _ line shown=''
-  log "de site bouwen en starten in de VM (de eerste keer een minuut of tien)"
+  log "de nieuwste versie installeren in de VM (de eerste keer een minuut of tien)"
   for _ in $(seq 1 360); do
     # The first word is the state; then the last message of 0008.
-    state="$(guest <<<'if [ -e /run/site-installeren.klaar ]; then echo klaar; elif systemctl is-failed --quiet site-installeren; then echo mislukt; else echo bezig; fi; journalctl -q -u site-installeren -o cat -n 200 | grep "^\[20" | tail -n 1' 2>/dev/null || true)"
+    state="$(guest <<<'if [ -e /run/site-installeren.klaar ]; then echo klaar; elif systemctl is-failed --quiet site-installeren; then echo mislukt; else echo bezig; fi; journalctl -q -u site-installeren --since "$(cat /run/site-installeren.begin)" -o cat | grep "^\[20" | tail -n 1' 2>/dev/null || true)"
     line="$(sed -n '2s/^\[[^]]*\] //p' <<<"$state")"
     if [ -n "$line" ] && [ "$line" != "$shown" ]; then log "VM: $line"; shown="$line"; fi
     case "$state" in
@@ -268,9 +284,15 @@ if [ "$ACTION" = status ]; then
   check_public
   exit 0
 fi
+if [ "$ACTION" = check ]; then
+  find_vm || die "VM $NAME bestaat nog niet"
+  guest <<<"$GUEST_DIR/repo/vps/scripts/0008-nieuwe-site-bijwerken.sh --check"
+  exit 0
+fi
 if find_vm; then
   log "VM $VMID ($NAME) bestaat al: alleen de site bijwerken"
   [ "$DRY_RUN" = 0 ] || { log "[dry-run] starten als hij uit staat, token vragen als dat ontbreekt, nieuwste versie van $BRANCH installeren"; exit 0; }
+elif [ "$ACTION" = update ]; then die "VM $NAME bestaat nog niet; draai dit script eerst zonder 'bijwerken'"
 else
   choose_settings
   show_plan
@@ -280,8 +302,9 @@ else
   create_vm
   CREATED=1
 fi
+install_command
 wait_for_agent
-if [ -z "$TOKEN" ] && [ "$CREATED" = 0 ]; then
+if [ "$ACTION" = install ] && [ -z "$TOKEN" ] && [ "$CREATED" = 0 ]; then
   if [ "$NEW_TOKEN" = 1 ] || ! guest <<<"test -s $GUEST_DIR/secrets/tunnel_token"; then read_token; fi
 fi
 send_token
