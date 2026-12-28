@@ -19,6 +19,6 @@ The new site (Laravel, Vue with Inertia SSR, PostgreSQL) is in `backend/`, `fron
 - Never put customer names, personal data, internal hostnames or secrets in a query or in `objective`.
 
 ## Pull requests
-- Branch from `origin/develop` and open the pull request to `develop` (to `main` while `develop` does not exist yet). Merge only
+- Branch from `origin/main` and open the pull request to `main` (no `develop` branch for now). Merge only
   through auto-merge with the Claude code review and the Claude security review green. Workflow files go in their own pull
   request, which Daniël merges. Details: `docs/pull-requests.md`.
