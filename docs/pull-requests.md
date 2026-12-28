@@ -30,3 +30,10 @@ Order matters: a required check that has never run blocks every pull request.
 4. Settings > General > Pull Requests: tick *Allow auto-merge*; keep merge commits and squash merging on.
 5. Settings > Rules > Rulesets > New ruleset > Import a ruleset: `.github/rulesets/main.json`, then `develop.json`.
    The files are only the source for the import: a later change in them has to be made in the settings as well.
+
+## Reviewing what was already on `main`
+Everything is reviewed, also the code from before this setup (Daniël 2026-12-28). Once the setup works, before any app code
+is merged:
+1. Create the branch `review-basis` from the first commit of the repository and a branch from the current `main`.
+2. Open a pull request between them, title "Review van de basis (niet mergen)". Both reviews then cover the whole repository.
+3. Fix the findings in normal pull requests, then close this one without merging and delete both branches.
