@@ -1,4 +1,4 @@
-Sitemap: https://aquatechservice.nl/sitemap.xml
+Sitemap: https://www.hvtberegening.nl/sitemap.xml
 
 User-agent: *
 Disallow:
