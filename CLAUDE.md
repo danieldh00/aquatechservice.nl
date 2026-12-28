@@ -1,6 +1,6 @@
 # aquatechservice.nl
 
-Static copy of the live company site (captured 2026-12-28), plus `vps/`: Docker setup and numbered scripts to run the old sites on a VPS (`vps/README.md`).
+Static copy of the live company site (captured 2026-12-28), plus `vps/`: Docker setup and numbered scripts for the servers: the old sites on a VPS and the new site on Proxmox (`vps/README.md`).
 The new site (Laravel, Vue with Inertia SSR, PostgreSQL) is in `backend/`, `frontend/` and `ops/`; `README.md` has the status and the commands.
 `MISSING.md` lists how the copy was made and what is not in it. The site itself is in Dutch; keep its texts Dutch.
 

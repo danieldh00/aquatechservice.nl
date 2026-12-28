@@ -1,3 +1,31 @@
+# Server scripts
+
+- `0001` to `0006`: the old sites on a VPS, described from "VPS: Laravel + WordPress in Docker" on.
+- `0007` and `0008`: the new site (`backend/`, `frontend/`, `ops/`) on the Proxmox host.
+
+# The new site on Proxmox
+
+`0007-proxmox-site-vm.sh` sets up everything with one command, as root on the Proxmox host. It needs no checkout: download it
+at a full commit SHA (never a branch) and run it. `--dry-run` shows the plan, `--status` the state.
+
+```
+Cloudflare DNS -> own tunnel -> VM aquatechservice01 -> tunnel (cloudflared) -> web (nginx) -> app (PHP-FPM) -> db (PostgreSQL)
+                                                                                                             -> ssr (Node)
+```
+
+- **A VM of its own, not apps01.** apps01 runs the Hub; building images and a full disk there would hit the Hub. The VM gets
+  2 GB of memory, 30 GB of disk and a firewall that keeps it away from the home network (only works with the cluster firewall on).
+- **PostgreSQL has its own container** in that VM, on a network without a way out.
+- **Before the first run**, in Cloudflare Zero Trust > Networks > Tunnels: a new tunnel (not the one of apps01) with the public
+  hostname of the site -> `http://web:8080`. The script asks for its token, hidden; it goes to the VM over stdin and is only
+  stored there. A token of a tunnel with other addresses is refused.
+- **Updates.** `0008-nieuwe-site-bijwerken.sh` runs in the VM every 15 minutes: it builds each new commit of the followed branch
+  (`BRANCH` in `/opt/aquatechservice-site/.env`, default `main`), checks the pages and goes back to the previous version when
+  they fail. Running the command of 0007 again does the same at once.
+- **Search engines.** nginx sends `X-Robots-Tag: noindex, nofollow` for every address except `aquatechservice.nl`.
+- **Not there yet:** database migrations and back-ups, because there are no tables. Add both to 0008 with the first migration.
+- There is no login on the VM: `qm guest exec <id> -- <command>` on the host.
+
 # VPS: Laravel + WordPress in Docker
 
 Same pattern as the AquaTech app (Docker compose, Cloudflare tunnel, numbered idempotent scripts), but with MariaDB
@@ -59,4 +87,4 @@ that 0004 can restore directly, plus both site folders; keeps 14 days). Copy `ba
 - Images use tags (`MARIADB_VERSION`, `WORDPRESS_VERSION`, `CLOUDFLARED_VERSION`, `NGINX_VERSION` in `.env`); pin digests once versions are chosen.
 - Not yet verified on a real VPS: only `bash -n`, `docker compose config` and `tests/0004.test.sh` (fake `docker`) ran. The first run of 0002 builds the Laravel image (needs internet).
 - Mail: outbound port 25 is often blocked; use SMTP on 587 or Graph in the site config.
-- Run tests: `bash vps/tests/0004.test.sh`.
+- Run tests: `sudo bash vps/tests/<number>.test.sh`.

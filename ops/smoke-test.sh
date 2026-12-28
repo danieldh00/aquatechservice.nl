@@ -37,6 +37,8 @@ expect /over-ons '<title data-inertia>Over Aquatech Service</title>'
 expect '/diensten/water-&-pomptechniek' 'Op zoek naar een waterpomp?'
 expect /sitemap.xml '<loc>https://aquatechservice.nl/contact</loc>'
 expect /robots.txt 'Sitemap:'
+docker compose exec -T web wget -qSO /dev/null http://127.0.0.1:8080/css/style.css 2>&1 | grep -qi 'X-Robots-Tag: noindex'
+echo 'ok    noindex outside aquatechservice.nl'
 expect /css/style.css 'service_block'
 asset="$(get / | grep -oE '/build/assets/app-[^"]+\.js' | head -1)"
 expect "$asset" 'function'

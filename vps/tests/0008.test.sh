@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Tests 0008 with fake `docker` and `systemctl` and a local git repository: install, second run, rollback and the tunnel.
+# Run (as root): bash vps/tests/0008.test.sh
+set -euo pipefail
+SCRIPTS="$(cd "$(dirname "$0")/../scripts" && pwd)"
+WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+mkdir -p "$WORK/bin" "$WORK/units" "$WORK/origin/vps/scripts" "$WORK/site"
+export FAKE="$WORK" PATH="$WORK/bin:$PATH" SITE_DIR="$WORK/site" SYSTEMD_DIR="$WORK/units" APP_URL=https://test.example.com TUNNEL_TRIES=1
+
+cat >"$WORK/bin/docker" <<'SH'
+#!/usr/bin/env bash
+echo "$*" >>"$FAKE/docker"
+case "$*" in
+  *' build') grep '^APP_IMAGE=' "$SITE_DIR/.env" >"$FAKE/built" ;;
+  *' up '*web) if grep -qsF "$(cat "$FAKE/broken" 2>/dev/null || echo none)" "$SITE_DIR/.env"; then exit 1; fi ;;
+  *' exec -T web '*) printf '  X-Robots-Tag: noindex, nofollow\n<div data-server-rendered="true">\n' ;;
+  *' logs --no-log-prefix tunnel') if [ -e "$FAKE/names" ]; then printf 'INF Updated to new configuration config="{\\"ingress\\":[{\\"hostname\\":\\"%s\\",\\"service\\":\\"http://web:8080\\"},{\\"service\\":\\"http_status:404\\"}]}" version=1\n' "$(cat "$FAKE/names")"; fi ;;
+esac
+SH
+printf '#!/bin/sh\necho "$*" >>"$FAKE/systemctl"\n' >"$WORK/bin/systemctl"
+printf '#!/bin/sh\necho /swapfile\n' >"$WORK/bin/swapon"
+chmod +x "$WORK/bin/"*
+cp "$SCRIPTS/lib.sh" "$SCRIPTS/0008-nieuwe-site-bijwerken.sh" "$WORK/origin/vps/scripts/"
+repo() { git -C "$WORK/origin" -c user.name=test -c user.email=test@example.com "$@"; }
+repo init -q -b main; repo add -A; repo commit -qm one
+git clone -q --depth 1 "file://$WORK/origin" "$WORK/site/repo"
+
+fail() { echo "FAIL: $*" >&2; cat "$WORK/out" >&2; exit 1; }
+run() { bash "$WORK/site/repo/vps/scripts/0008-nieuwe-site-bijwerken.sh" "$@" >"$WORK/out" 2>&1; }
+says() { grep -qF -- "$1" "$WORK/out" || fail "expected: $1"; }
+version() { cat "$WORK/site/versie"; }
+
+run --dry-run || fail "dry run"
+[ ! -e "$WORK/site/.env" ] && [ ! -e "$WORK/site/secrets" ] && [ ! -e "$WORK/systemctl" ] || fail "the dry run changed something"
+echo "ok dry run changes nothing"
+
+run || fail "install"
+one="$(repo rev-parse HEAD)"; [ "$(version)" = "$one" ] || fail "version"; says 'nog geen tunnel-token'
+[ "$(stat -c %a "$WORK/site/secrets")" = 700 ] || fail "secrets folder"
+grep -q 'enable --now aquatechservice-site.timer' "$WORK/systemctl" || fail "timer"
+before="$(cat "$WORK/site/secrets/"*)"; rm "$WORK/built"
+run || fail "second run"; says 'al bij'
+[ ! -e "$WORK/built" ] && [ "$(cat "$WORK/site/secrets/"*)" = "$before" ] || fail "built again or changed the secrets"
+echo "ok install, and a second run builds nothing"
+
+repo commit -q --allow-empty -m two; two="$(repo rev-parse HEAD)"; echo "${two:0:12}" >"$WORK/broken"
+if run; then fail "a broken version passed"; fi; says 'draait weer'
+[ "$(version)" = "$one" ] && grep -q "aquatechservice-app:${one:0:12}" "$WORK/site/.env" || fail "rollback"
+[ "$(git -C "$WORK/site/repo" rev-parse HEAD)" = "$one" ] || fail "the files of the previous version are not back"
+rm "$WORK/built"; run || fail "skip"; says 'werkte eerder niet'; [ ! -e "$WORK/built" ] || fail "built the broken version again"
+rm "$WORK/broken"; repo commit -q --allow-empty -m three; run || fail "next version"; [ "$(version)" = "$(repo rev-parse HEAD)" ] || fail "next version"
+echo "ok goes back when a version is broken, and on with the next"
+
+printf token >"$WORK/site/secrets/tunnel_token"; echo test.example.com >"$WORK/names"
+run || fail "tunnel"; says 'tunnel actief voor test.example.com'; grep -q -- '--force-recreate --no-deps tunnel' "$WORK/docker" || fail "a new token needs a new container"
+echo other.example.com >"$WORK/names"
+if run; then fail "accepted the tunnel of another site"; fi; says 'ander adres'
+grep -q ' rm --stop --force tunnel$' "$WORK/docker" && [ ! -e "$WORK/site/secrets/tunnel_token" ] || fail "tunnel not stopped"
+echo "ok refuses the tunnel of another site"
