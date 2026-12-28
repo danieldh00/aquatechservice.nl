@@ -1,7 +1,7 @@
 # aquatechservice.nl
 
-Static copy of the old company site, plus `vps/`: Docker setup and numbered scripts to run the old sites on a VPS (`vps/README.md`).
-`MISSING.md` lists what could not be recovered. The site itself is in Dutch; keep its texts Dutch.
+Static copy of the live company site (captured 2026-12-28), plus `vps/`: Docker setup and numbered scripts to run the old sites on a VPS (`vps/README.md`).
+`MISSING.md` lists how the copy was made and what is not in it. The site itself is in Dutch; keep its texts Dutch.
 
 - Work in English internally (code comments, commits, notes); reply to Daniël in Dutch, tersely.
 - Server work goes in a script in `vps/scripts/` (numbered, safe to run twice, `--dry-run`), never as a loose command in chat.
