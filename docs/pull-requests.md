@@ -14,6 +14,8 @@ listen to `develop` for when it is.
 4. Turn on auto-merge (merge commit) when the pull request is ready for review. A blocking verdict keeps its check red, so it
    only merges once all required checks are green. GitHub refuses auto-merge when everything is already green. Smaller
    findings that come in with an approval go into a next pull request.
+5. For a melding: put "Melding: TAK-xxxx" in the text and link the pull request in the dashboard. That, and testing after the
+   merge, is in `CLAUDE.md` under "Meldingen".
 
 ## Rules
 - Nothing is merged without both reviews green on the current head, also for docs and small changes.
