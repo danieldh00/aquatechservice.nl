@@ -1,0 +1,8 @@
+{
+  "extends": "@vue/tsconfig/tsconfig.dom.json",
+  "include": ["src/**/*.ts", "src/**/*.vue", "vite.config.ts", "eslint.config.ts"],
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": true,
+    "types": ["vite/client", "node", "jquery"]
+  }
+}
