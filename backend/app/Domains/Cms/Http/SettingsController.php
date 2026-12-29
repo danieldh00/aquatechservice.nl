@@ -132,6 +132,7 @@ final readonly class SettingsController
                     'gaveUp' => $limited->gaveUp($waiting),
                     'commands' => $setup->commands(),
                 ],
+                'refused' => $this->settings->get(Settings::REFUSED),
                 'oldPermission' => $this->settings->get(Settings::OLD_PERMISSION) === '1',
                 'until' => $ends?->format('d-m-Y'),
                 'endsSoon' => $ends?->isBefore(now()->addMonth()) ?? false,

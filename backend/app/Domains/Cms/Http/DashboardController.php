@@ -49,6 +49,7 @@ final class DashboardController
         return match (true) {
             ! $mailer->isReady() => ['text' => 'Aanvragen worden niet gemaild: Microsoft 365 is niet gekoppeld.', 'path' => GraphSetupController::PATH],
             $settings->recipients() === [] => ['text' => 'Aanvragen worden niet gemaild: er is geen ontvanger ingesteld.', 'path' => SettingsController::PATH],
+            $settings->get(Settings::REFUSED) !== '' => ['text' => 'Aanvragen worden niet gemaild: Microsoft 365 weigert de mail van de website.', 'path' => GraphSetupController::PATH],
             $ends?->endOfDay()->isPast() === true => ['text' => "De koppeling met Microsoft 365 is verlopen op {$ends->format('d-m-Y')}. Koppel opnieuw.", 'path' => GraphSetupController::PATH],
             $ends?->isBefore(now()->addMonth()) === true => ['text' => "De koppeling met Microsoft 365 verloopt op {$ends->format('d-m-Y')}. Koppel voor die tijd opnieuw.", 'path' => GraphSetupController::PATH],
             default => null,

@@ -65,6 +65,8 @@ export interface Connection {
   limited: boolean
   /** A connection for one mailbox that does not work yet; until then the site mails through the one it has. */
   waiting: WaitingConnection | null
+  /** Why Microsoft refuses the mail of the connection of now; '' when it does not. */
+  refused: string
   /** The connection of before may still mail from every mailbox. */
   oldPermission: boolean
 }
