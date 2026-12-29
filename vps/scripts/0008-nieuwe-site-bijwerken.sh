@@ -63,6 +63,8 @@ BUILDKIT_IMAGE="moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cc
 BUILD_MEMORY_MB=1024
 # Besides the host of APP_URL, the tunnel may only serve these.
 REAL_HOSTS=(aquatechservice.nl www.aquatechservice.nl)
+# The only address where --empty works.
+TEST_HOST="${TEST_HOST:-aquatechservice.den-hollander.com}"
 
 compose() {
   local files=(-f "$REPO_DIR/ops/compose.yaml")
@@ -493,7 +495,8 @@ write_file() { # <file>: only for root, replaced in one step
 # The test site started as a copy of the real one. This takes away what belongs to customers and what gives access; the content of the
 # pages stays. The back-ups go too, because they hold the same.
 empty_site() {
-  if is_real_site; then die "dit is de echte site; leegmaken kan alleen op de testsite"; fi
+  # Only what is surely the test site: an address that is missing or written in another way counts as the real one.
+  if is_real_site || [ "$(env_get APP_URL "$ENV_FILE")" != "https://$TEST_HOST" ]; then die "dit is de echte site, of het adres is niet zeker; leegmaken kan alleen op https://$TEST_HOST"; fi
   if [ "$DRY_RUN" = 1 ]; then log "[dry-run] aanvragen, foto's, gebruikers, geheimen, sessies en back-ups verwijderen en een nieuwe sleutel maken"; return 0; fi
   take_lock 600
   compose exec -T db psql -qX -v ON_ERROR_STOP=1 -U app -d aquatechservice >/dev/null <<'SQL' || die "leegmaken van de database mislukt; er is niets verwijderd"

@@ -5,7 +5,7 @@ set -euo pipefail
 SCRIPTS="$(cd "$(dirname "$0")/../scripts" && pwd)"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/bin" "$WORK/containers" "$WORK/files" "$WORK/units" "$WORK/origin/vps/scripts" "$WORK/site"
-export FAKE="$WORK" PATH="$WORK/bin:$PATH" SITE_DIR="$WORK/site" SYSTEMD_DIR="$WORK/units" APP_URL=https://test.example.com TUNNEL_TRIES=1 WAIT_LIMIT=1 MEMINFO="$WORK/meminfo" BUILD_PAUSE=0
+export FAKE="$WORK" PATH="$WORK/bin:$PATH" SITE_DIR="$WORK/site" SYSTEMD_DIR="$WORK/units" APP_URL=https://test.example.com TEST_HOST=test.example.com TUNNEL_TRIES=1 WAIT_LIMIT=1 MEMINFO="$WORK/meminfo" BUILD_PAUSE=0
 echo 'MemAvailable: 3000000 kB' >"$WORK/meminfo"
 printf 'Size Avail\n60000M 20000M\n' >"$WORK/df"
 
@@ -259,7 +259,12 @@ repo merge -q --no-ff main -m sync; run || fail "develop with the running versio
 echo "ok the test site follows develop, the real site only gets what was released"
 
 address aquatechservice.nl; before="$(cat "$WORK/site/secrets/app_key")"; echo old >"$WORK/site/secrets/app_key.20261229-000000"
-if run --empty; then fail "emptied the real site"; fi; says 'echte site'; address test.example.com; run --dry-run --empty || fail "dry run"
+if run --empty; then fail "emptied the real site"; fi; says 'echte site'
+for wrong in '' 'APP_URL=' 'APP_URL=https://aquatechservice.nl.' 'APP_URL=https://aquatechservice.nl:443' 'APP_URL=https://aquatechservic.nl' 'APP_URL=https://test.example.com.aquatechservice.nl'; do
+  sed -i "s#^APP_URL=.*#$wrong#" "$WORK/site/.env"; if run --empty; then fail "emptied with: $wrong"; fi; says 'adres is niet zeker'
+  sed -i '/^APP_URL=/d; /^$/d' "$WORK/site/.env"; echo 'APP_URL=x' >>"$WORK/site/.env"
+done
+address test.example.com; run --dry-run --empty || fail "dry run"
 [ ! -e "$WORK/emptied" ] && [ -d "$backups" ] && [ "$(cat "$WORK/site/secrets/app_key")" = "$before" ] || fail "emptied something"
 run --empty || fail "empty"; grep -q 'DELETE FROM contact_requests;' "$WORK/emptied" && [ -e "$WORK/files-gone" ] || fail "empty"
 [ "$(cat "$WORK/site/secrets/app_key")" != "$before" ] && [ ! -e "$WORK/site/secrets/app_key.20261229-000000" ] && [ -s "$WORK/site/secrets/db_password" ] && [ ! -e "$backups" ] && only_version "$(version)" || fail "after emptying"

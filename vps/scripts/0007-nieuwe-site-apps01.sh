@@ -178,12 +178,29 @@ copy_dir() { cat "$KEY_DIR/map" 2>/dev/null || true; }
 list_copies() { find "$(copy_dir)" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*' -printf '%f\n' 2>/dev/null | sort; }
 # With the key for the back-ups only, without questions, so that a timer can do it. The VPS has to be the one this host already knows.
 KEY_OPTIONS=(-i "$KEY_DIR/sleutel" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ControlPath=none -o ConnectTimeout=15 -o ServerAliveInterval=30)
-fetch() { rsync --timeout=300 --no-human-readable -e "ssh ${KEY_OPTIONS[*]}" "$@"; }
+FETCH=(rsync --timeout=300 --no-human-readable -e "ssh ${KEY_OPTIONS[*]}")
+fetch() { "${FETCH[@]}" "$@"; }
+# Does 10% of the disk stay free, also after this many MB more?
+room_for() { # <folder> <MB>
+  local total free
+  read -r total free < <(df --output=size,avail -BM "$1" | tail -n 1 | tr -d M)
+  [ $((free - $2)) -ge $((total / 10)) ]
+}
+# The size that the VPS gives in advance is only its word: stop as soon as the disk really gets too full.
+fetch_with_room() { # <folder> <rsync arguments>
+  local folder="$1" pid; shift
+  "${FETCH[@]}" "$@" </dev/null 9>&- & pid=$! # without the lock, so that nothing can hold it after a stop
+  while kill -0 "$pid" 2>/dev/null; do
+    if ! room_for "$folder" 0; then kill "$pid" 2>/dev/null || true; wait "$pid" || true; return 1; fi
+    sleep 1
+  done
+  wait "$pid" && room_for "$folder" 0
+}
 
 # Every back-up goes to a folder of its own that only gets its name when it is complete. What comes from the VPS is not trusted: only
 # names of back-ups, no links or devices, never over a copy that is there, and never more than fits.
 fetch_copies() {
-  local map names name last size total free newest oldest today count=0
+  local map names name last size newest oldest today count=0
   map="$(copy_dir)"
   if [ -z "$map" ] || [ ! -s "$KEY_DIR/sleutel" ]; then die "de kopie is nog niet ingesteld; draai eerst kopie-instellen"; fi
   if [ "$DRY_RUN" = 1 ]; then log "[dry-run] nieuwe back-ups van de VPS ophalen naar $map"; return 0; fi
@@ -200,9 +217,8 @@ fetch_copies() {
     set -- -rt --no-links --no-devices --no-specials --chmod=D700,F600 ${last:+"--link-dest=$map/$last"} "$SSH_TARGET::back-ups/$name/" "$map/.bezig/"
     size="$(fetch --dry-run --stats "$@" </dev/null | sed -n 's/^Total transferred file size: \([0-9]*\) bytes.*/\1/p' || true)"
     [[ "$size" =~ ^[0-9]+$ ]] || die "de grootte van back-up $name is niet te bepalen"
-    read -r total free < <(df --output=size,avail -BM "$map" | tail -n 1 | tr -d M)
-    [ $((free - size / 1048576)) -ge $((total / 10)) ] || die "te weinig ruimte in $map voor $name: $free MB vrij, nodig is $((size / 1048576)) MB en daarna moet 10% over zijn"
-    fetch "$@" </dev/null || { rm -rf "$map/.bezig"; die "back-up $name ophalen mislukt"; }
+    room_for "$map" $((size / 1048576)) || die "te weinig ruimte in $map voor $name: nodig is $((size / 1048576)) MB en daarna moet 10% over zijn"
+    fetch_with_room "$map" "$@" || { rm -rf "$map/.bezig"; die "back-up $name ophalen mislukt, of de schijf werd te vol"; }
     [ "$(head -c 5 "$map/.bezig/database.dump" 2>/dev/null)" = PGDMP ] || { rm -rf "$map/.bezig"; die "back-up $name heeft geen goede database"; }
     mv "$map/.bezig" "$map/$name"; count=$((count + 1)); log "opgehaald: $name"
   done
