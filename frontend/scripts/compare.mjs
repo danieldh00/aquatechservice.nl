@@ -124,7 +124,10 @@ function outline({ html, origins }) {
       if (text !== '') lines.push(' '.repeat(depth) + text)
     } else if (node.nodeType === Node.ELEMENT_NODE) {
       // Keeps what a visitor fills in out of the recordings of Microsoft Clarity; the old site did not have that.
-      const old = [...node.attributes].filter(({ name }) => name !== 'data-clarity-mask')
+      // An empty value says nothing, and the new form leaves it out on purpose (FormField.vue).
+      const old = [...node.attributes].filter(
+        ({ name, value }) => name !== 'data-clarity-mask' && !(name === 'value' && value === ''),
+      )
       const attributes = old.map(({ name, value }) => {
         if (name === 'class') return `class=${[...node.classList].sort().join(' ')}`
         if (name === 'style') return `style=${own(node.style.cssText)}`
