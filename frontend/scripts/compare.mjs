@@ -149,10 +149,13 @@ async function pixelDifference([before, after]) {
   const size = (image) => `${image.canvas.width}x${image.canvas.height}`
   if (size(a) !== size(b)) return { count: -1, note: `size ${size(a)} became ${size(b)}` }
   let count = 0
-  const old = new Uint32Array(a.pixels.data.buffer)
+  const old = a.pixels.data
   const now = new Uint32Array(b.pixels.data.buffer)
-  for (let index = 0; index < old.length; index++) {
-    if (old[index] === now[index]) continue
+  // The browser rounds the edge of a border differently by a step or two of 255 when something else on the page changed.
+  const same = (index) =>
+    [0, 1, 2].every((color) => Math.abs(old[index + color] - b.pixels.data[index + color]) <= 2)
+  for (let index = 0; index < now.length; index++) {
+    if (same(index * 4)) continue
     count++
     now[index] = 0xff0000ff
   }
@@ -222,6 +225,10 @@ async function screenshot(context, url) {
   for (const slider of await sliders.all()) {
     await slider.and(page.locator('.slick-initialized')).waitFor({ state: 'attached' })
   }
+  // The file field looks better than on the old site, on purpose: the same space without a picture on both.
+  await page.addStyleTag({
+    content: "input[type='file'] { height: 37px !important; visibility: hidden !important }",
+  })
   await page.evaluate(() => document.fonts.ready)
   const image = await page.screenshot({ fullPage: true, animations: 'disabled' })
   await page.close()

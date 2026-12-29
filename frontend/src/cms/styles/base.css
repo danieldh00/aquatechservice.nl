@@ -134,27 +134,3 @@ input[type='radio'] {
   margin: 0;
   accent-color: var(--color-accent);
 }
-
-/* File pickers: the native "Bestand kiezen" button looks like a secondary app button, everywhere. */
-input[type='file'] {
-  max-width: 100%;
-  color: var(--color-text-muted);
-  font: inherit;
-}
-
-input[type='file']::file-selector-button {
-  min-height: var(--target-min);
-  margin-right: 12px;
-  padding: 0 18px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-input[type='file']:hover::file-selector-button {
-  border-color: var(--color-accent);
-}

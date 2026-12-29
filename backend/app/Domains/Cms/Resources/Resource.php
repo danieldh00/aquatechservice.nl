@@ -15,7 +15,7 @@ abstract class Resource
     /** @return list<self> In the order of the menu. */
     final public static function all(): array
     {
-        return [new Pages, new Services, new Steps, new Projects, new ServicePhotos, new Reviews, new ContactRequests];
+        return [new Pages, new Services, new Steps, new Projects, new ServicePhotos, new Reviews, new ContactRequests, new Users];
     }
 
     /** @return Builder<covariant Model> */

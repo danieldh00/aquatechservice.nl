@@ -24,6 +24,7 @@ final class LoginTest extends TestCase
             ['POST', '/works/1/photos'], ['POST', '/workImage/update/1'], ['DELETE', '/workImage/destroy/1'],
             ['GET', '/step/beheren'], ['GET', '/review/beheren'], ['GET', '/project/cms/images'],
             ['GET', '/updates'], ['GET', '/updates/status'], ['POST', '/updates'],
+            ['GET', '/gebruikers'], ['POST', '/gebruikers'], ['POST', '/gebruikers/1'], ['DELETE', '/gebruikers/1'],
         ];
     }
 
@@ -100,6 +101,40 @@ final class LoginTest extends TestCase
         $user = User::query()->where('email', 'nieuw@example.com')->firstOrFail();
         preg_match_all('/\S{12,}/', Artisan::output(), $words);
         $this->assertNotEmpty(array_filter($words[0], static fn (string $word): bool => Hash::check($word, $user->password)));
+    }
+
+    public function test_managing_the_users(): void
+    {
+        $this->actingAs($me = $this->user());
+        $data = ['name' => 'Collega', 'email' => 'Collega@Example.com', 'password' => 'een-lang-wachtwoord', 'own_password' => 'geheim-wachtwoord'];
+        $this->post('/gebruikers', [...$data, 'own_password' => 'fout'])->assertSessionHasErrors('own_password');
+        $this->post('/gebruikers', [...$data, 'password' => 'kort'])->assertSessionHasErrors('password');
+        $this->post('/gebruikers', [...$data, 'password' => ''])->assertSessionHasErrors('password');
+        $this->post('/gebruikers', [...$data, 'email' => 'beheer@example.com'])->assertSessionHasErrors('email');
+        $this->assertSame(1, User::query()->count());
+
+        $this->post('/gebruikers', $data)->assertSessionHasNoErrors();
+        $colleague = User::query()->where('email', 'collega@example.com')->firstOrFail();
+        $this->assertTrue(Hash::check('een-lang-wachtwoord', $colleague->password));
+        $this->get("/gebruikers/{$colleague->id}")->assertOk()->assertDontSee($colleague->password);
+
+        // Without a new password the old one stays, with one the remembered browsers are signed out.
+        $token = $colleague->getRememberToken();
+        $this->post("/gebruikers/{$colleague->id}", [...$data, 'name' => 'Ander', 'password' => ''])->assertSessionHasNoErrors();
+        $colleague->refresh();
+        $this->assertSame(['Ander', $token], [$colleague->name, $colleague->getRememberToken()]);
+        $this->post("/gebruikers/{$colleague->id}", [...$data, 'password' => 'een-nieuw-wachtwoord'])->assertSessionHasNoErrors();
+        $colleague->refresh();
+        $this->assertTrue(Hash::check('een-nieuw-wachtwoord', $colleague->password));
+        $this->assertNotSame($token, $colleague->getRememberToken());
+
+        // The own account is under Mijn profiel.
+        $this->get('/gebruikers')->assertInertia(static fn (AssertableInertia $page) => $page->has('rows', 2)
+            ->where('rows.0.editPath', '/profiel')->where('rows.0.destroyPath', null));
+        $this->delete("/gebruikers/{$me->id}")->assertForbidden();
+        $this->post("/gebruikers/{$me->id}", $data)->assertForbidden();
+        $this->delete("/gebruikers/{$colleague->id}")->assertRedirect('/gebruikers');
+        $this->assertSame(1, User::query()->count());
     }
 
     private function user(): User

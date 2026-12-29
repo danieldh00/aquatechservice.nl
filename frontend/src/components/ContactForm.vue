@@ -4,6 +4,7 @@ import { router } from '@inertiajs/vue3'
 import { sendForm } from '../site/send-form'
 import type { FormErrors } from '../site/send-form'
 import { shrinkPhoto } from '../site/shrink-photo'
+import FileInput from './FileInput.vue'
 import FormError from './FormError.vue'
 import FormField from './FormField.vue'
 
@@ -49,7 +50,7 @@ async function onSubmit(event: Event): Promise<void> {
       <FormField name="phone" label="Telefoon" :error="errors.phone" />
       <FormField name="address" label="Adres" :error="errors.address" />
       <FormField name="photo" label="Foto van tuin/project" :error="errors.photo">
-        <input type="file" name="photo" accept="image/*" @change="onPhoto" />
+        <FileInput name="photo" accept="image/*" @change="onPhoto" />
       </FormField>
       <FormField name="message" label="Uw bericht" style="width: 100%" :error="errors.message">
         <textarea name="message" required></textarea>

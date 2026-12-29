@@ -31,6 +31,7 @@ final class ContentTest extends TestCase
 
     public function test_every_list_and_form_opens(): void
     {
+        User::query()->create(['name' => 'Collega', 'email' => 'collega@example.com', 'password' => 'geheim-wachtwoord']);
         $this->get('/dashboard')->assertOk();
         foreach (Resource::all() as $resource) {
             $this->get($resource->indexPath())->assertOk()
@@ -38,7 +39,7 @@ final class ContentTest extends TestCase
             if ($resource->createPath() !== null) {
                 $this->get($resource->createPath())->assertOk();
             }
-            $id = $resource->query()->min('id');
+            $id = $resource->query()->max('id');
             $path = $resource->editPath(is_int($id) ? $id : 0);
             if ($path !== null && $id !== null) {
                 $this->get($path)->assertOk()
