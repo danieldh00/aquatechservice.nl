@@ -11,7 +11,7 @@
 #               status       show the version, the containers and the public address; changes nothing
 #               controleren  look whether there is a new version; installs nothing
 #               bijwerken    install the newest version now, instead of waiting for the timer
-#               back-up      back up the database and the images now; every night it goes by itself
+#               back-up      back up the database and the uploaded files now; every night it goes by itself
 #               terugzetten  put a back-up back; the name is in the list that a wrong name gives
 #               gebruiker    make a user for the admin, or give one a new password; shows the password once
 #             It puts a copy of itself on the host, so afterwards `aquatechservice-site controleren` is enough. That copy never
