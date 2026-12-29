@@ -25,7 +25,7 @@ final class ContactController
 
     private const int MAX_PHOTOS = 60;
 
-    public function __invoke(Request $request, ContactMails $mails, AddressLookup $lookup, Turnstile $turnstile): JsonResponse|RedirectResponse
+    public function __invoke(Request $request, ContactMails $mails, AddressLookup $lookup): JsonResponse|RedirectResponse
     {
         $thanks = '/'.DatabasePages::THANKS;
         // Nobody sees this field, so only a program fills it in. It gets the same answer as a person.
@@ -57,15 +57,8 @@ final class ContactController
         if ($validator->fails()) {
             return $this->refuse($request, $validator->errors()->toArray(), 422);
         }
-        if (! $this->allows('contact:'.VisitorNetwork::of($request), self::MAX_PER_VISITOR, 600)) {
-            return $this->tooMany($request);
-        }
-        // Before the limit of the whole site, so that programs cannot use that up for the visitors.
-        if (! $turnstile->passes($request)) {
-            return $this->refuse($request, ['form' => ['Wij konden niet controleren of u een mens bent. Vink het vakje aan als dat er staat, of herlaad de pagina. Lukt het niet, bel ons dan.']], 422);
-        }
-        if (! $this->allows('contact', self::MAX_TOTAL, 3600)) {
-            return $this->tooMany($request);
+        if (! $this->allows('contact:'.VisitorNetwork::of($request), self::MAX_PER_VISITOR, 600) || ! $this->allows('contact', self::MAX_TOTAL, 3600)) {
+            return $this->refuse($request, ['form' => ['Het formulier is te vaak verstuurd. Probeer het later opnieuw of bel ons.']], 429);
         }
         $photo = $request->file('photo');
         if ($photo !== null && ! $this->allows('contact-photo', self::MAX_PHOTOS, 3600)) {
@@ -120,11 +113,6 @@ final class ContactController
     private function answer(Request $request, string $path): JsonResponse|RedirectResponse
     {
         return $request->expectsJson() ? response()->json(['redirect' => $path]) : redirect($path);
-    }
-
-    private function tooMany(Request $request): JsonResponse|RedirectResponse
-    {
-        return $this->refuse($request, ['form' => ['Het formulier is te vaak verstuurd. Probeer het later opnieuw of bel ons.']], 429);
     }
 
     /** @param  array<mixed>  $errors */

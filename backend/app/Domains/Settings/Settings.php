@@ -19,11 +19,6 @@ final class Settings
 
     public const string COPY_TEXT = 'contact_copy_text';
 
-    /** Cloudflare Turnstile on the contact form: the public key and the secret one. */
-    public const string TURNSTILE_KEY = 'turnstile_key';
-
-    public const string TURNSTILE_SECRET = 'turnstile_secret';
-
     public const string TENANT_ID = 'graph_tenant_id';
 
     public const string CLIENT_ID = 'graph_client_id';
@@ -80,7 +75,7 @@ final class Settings
     ];
 
     /** Never shown again after saving, and encrypted in the database. */
-    public const array SECRETS = [self::CLIENT_SECRET, self::AI_KEY, self::SEARCH_KEY, self::CLARITY_TOKEN, self::TURNSTILE_SECRET];
+    public const array SECRETS = [self::CLIENT_SECRET, self::AI_KEY, self::SEARCH_KEY, self::CLARITY_TOKEN];
 
     /** @var array<string, string>|null */
     private ?array $saved = null;

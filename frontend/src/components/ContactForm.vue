@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { router } from '@inertiajs/vue3'
 import { visitOrigin } from '../site/count-visit'
 import { sendForm } from '../site/send-form'
 import type { FormErrors } from '../site/send-form'
 import { shrinkPhoto } from '../site/shrink-photo'
-import { createTurnstile } from '../site/turnstile'
 import AddressFields from './AddressFields.vue'
 import FileInput from './FileInput.vue'
 import FormError from './FormError.vue'
@@ -13,17 +12,6 @@ import FormField from './FormField.vue'
 
 const errors = ref<FormErrors>({})
 const sending = ref(false)
-/** Only in the browser and after somebody began to fill in the form. */
-const checking = ref(false)
-const place = ref<HTMLElement>()
-const turnstile = createTurnstile()
-onBeforeUnmount(turnstile.stop)
-
-async function onStart(): Promise<void> {
-  checking.value = true
-  await nextTick()
-  if (place.value) void turnstile.start(place.value)
-}
 
 function onPhoto(event: Event): void {
   shrinkPhoto(event.target as HTMLInputElement)
@@ -33,17 +21,12 @@ async function onSubmit(event: Event): Promise<void> {
   if (sending.value) return
   const form = event.target as HTMLFormElement
   sending.value = true
-  await onStart()
-  const result = await sendForm(form, {
-    ...visitOrigin(),
-    'cf-turnstile-response': await turnstile.token(),
-  })
+  const result = await sendForm(form, visitOrigin())
   if (result.redirect !== undefined) {
     router.visit(result.redirect)
     return
   }
   sending.value = false
-  turnstile.again()
   errors.value = result.errors
   await nextTick()
   form.querySelector('[role="alert"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -57,7 +40,6 @@ async function onSubmit(event: Event): Promise<void> {
     class="contact_form"
     enctype="multipart/form-data"
     data-clarity-mask="true"
-    @focusin.once="onStart"
     @submit.prevent="onSubmit"
   >
     <!-- For spam programs only: people do not see it. -->
@@ -79,7 +61,6 @@ async function onSubmit(event: Event): Promise<void> {
 
       <div class="item" style="width: 100%; margin-top: 15px">
         <FormError v-if="errors.form" :text="errors.form" />
-        <div v-if="checking" ref="place"></div>
         <button class="btn_site" type="submit" :disabled="sending || undefined">Verzenden</button>
       </div>
     </div>
