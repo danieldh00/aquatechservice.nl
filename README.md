@@ -12,8 +12,7 @@
 All public pages are there, equal to the old ones, and come from PostgreSQL (`DatabasePages`). The migrations make the tables
 and put in the content of the old CMS as it was on 2026-12-29 (`backend/database/content/site.json`).
 
-The admin is there too, see below. Not there yet: sending the contact and quote forms (they are shown, but there is no route that
-receives them).
+The admin and the contact and quote forms are there too, see below.
 
 The addresses are those of the old site and must stay that way. The less obvious rules, with tests in `PagesTest`:
 - `/hvtberegening/<text>` shows the first page that has the text in its name, so `/hvtberegening/maarsbergen` works although
@@ -28,6 +27,15 @@ On `/login`, with the screens and the addresses of the old CMS and the look of t
   pages `ResourceIndex` and `ResourceForm` do the rest, so a new kind of content is one class and a line in the menu.
 - `frontend/src/cms/`: its own Vite entry, so the public site loads nothing of it.
 - Uploaded images are in `backend/storage/app/public/images`, on the volume `app`.
+
+## The contact form
+A sent form is kept in `contact_requests` first and mailed after the answer to the visitor, through Microsoft Graph
+(`GraphMailer`). When that fails the request stays in the admin with the reason, and a button there mails it again. The photo is
+on the private disk, only the admin shows it, and it goes away with the request.
+
+Recipients, sender, texts and the connection are in the admin under Instellingen, with a test mail. `ops/graph-mail.ps1` makes the
+app registration, which may only send from that one mailbox. Google Analytics and Leadinfo are set on the same screen and only work
+on the hosts in `backend/config/site.php`.
 
 ## Page cache
 `PageCache` keeps every finished public page of the sitemap, as a document and as an Inertia visit. A saved or deleted model of

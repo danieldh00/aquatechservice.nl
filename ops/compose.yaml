@@ -54,11 +54,10 @@ services:
       INERTIA_SSR_URL: http://ssr:13714
       # The bundle is in the ssr container.
       INERTIA_SSR_ENSURE_BUNDLE_EXISTS: 'false'
-      GOOGLE_ANALYTICS_ID: ${GOOGLE_ANALYTICS_ID:-}
-      LEADINFO_ID: ${LEADINFO_ID:-}
     secrets: [app_key, db_password]
     volumes: ['app:/var/www/html/storage']
-    networks: [data, web, ssr]
+    # `outbound` is only for Microsoft 365: the mail of the contact form.
+    networks: [data, web, ssr, outbound]
     mem_limit: 256m
     depends_on:
       db: { condition: service_healthy }
@@ -116,3 +115,4 @@ networks:
   ssr: { internal: true }
   # For the tunnel.
   edge: {}
+  outbound: {}

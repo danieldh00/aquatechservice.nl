@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import { Link, router, usePage } from '@inertiajs/vue3'
-import { CONTENT, currentItem, DASHBOARD, SITE_ICON } from '../menu'
+import { CONTACT, CONTENT, currentItem, DASHBOARD, SETTINGS, SITE_ICON } from '../menu'
 import type { CmsProps } from '../model'
 import logoMark from '../styles/logo-icon.png'
 import NavItem from './NavItem.vue'
@@ -10,6 +10,11 @@ import UiAlert from './ui/UiAlert.vue'
 /** Header bar and sidebar of the CMS, built like those of the Aquatech project; the classes are in styles/shell.css. */
 const LOGO = '/img/Logo-white.png'
 const COMPACT_KEY = 'cms_nav_compact'
+
+const groups = [
+  { title: 'Inhoud van de site', items: CONTENT },
+  { title: 'Aanvragen', items: CONTACT },
+]
 
 const page = usePage<CmsProps>()
 const current = computed(() => currentItem(page.url))
@@ -134,11 +139,17 @@ const initials = computed(() => {
     <div class="at-nav-list at-nav-top">
       <NavItem v-bind="DASHBOARD" :current="current === DASHBOARD" />
     </div>
-    <div class="at-nav-list">
-      <div class="at-nav-subhead">Inhoud van de site</div>
-      <NavItem v-for="item in CONTENT" :key="item.path" v-bind="item" :current="current === item" />
+    <div v-for="group in groups" :key="group.title" class="at-nav-list">
+      <div class="at-nav-subhead">{{ group.title }}</div>
+      <NavItem
+        v-for="item in group.items"
+        :key="item.path"
+        v-bind="item"
+        :current="current === item"
+      />
     </div>
     <div class="at-nav-list at-nav-foot">
+      <NavItem v-bind="SETTINGS" :current="current === SETTINGS" />
       <NavItem label="Site bekijken" path="/" :icon="SITE_ICON" external />
     </div>
     <button

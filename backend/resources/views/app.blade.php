@@ -11,7 +11,10 @@
     <link rel="stylesheet" href="/css/style.css?v=6">
     @vite('src/app.ts')
     <link rel="icon" type="image/png" href="/img/favicon.png">
-    @if ($analytics = config('site.google_analytics_id'))
+    @inject('settings', 'App\Domains\Settings\Settings')
+    {{-- Only the real site measures its visitors, not a test address. --}}
+    @php($measures = in_array(request()->getHost(), config('site.hosts'), true))
+    @if ($measures && $analytics = $settings->get('google_analytics_id'))
         <script async src="https://www.googletagmanager.com/gtag/js?id={{ $analytics }}"></script>
         <script>
             window.dataLayer = window.dataLayer || [];
@@ -20,7 +23,7 @@
             gtag('config', @js($analytics));
         </script>
     @endif
-    @if ($leadinfo = config('site.leadinfo_id'))
+    @if ($measures && $leadinfo = $settings->get('leadinfo_id'))
         <script>
             (function(l,e,a,d,i,n,f,o){if(!l[i]){l.GlobalLeadinfoNamespace=l.GlobalLeadinfoNamespace||[];
                 l.GlobalLeadinfoNamespace.push(i);l[i]=function(){(l[i].q=l[i].q||[]).push(arguments)};l[i].t=l[i].t||n;

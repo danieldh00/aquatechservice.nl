@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Site;
 
+use App\Domains\Settings\Settings;
 use App\Domains\Site\Models\Service;
 use App\Http\Middleware\RemoveTrailingSlash;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -150,12 +151,12 @@ class PagesTest extends TestCase
         );
     }
 
-    public function test_measuring_is_off_without_settings(): void
+    public function test_only_the_real_site_measures(): void
     {
-        config(['site.google_analytics_id' => null, 'site.leadinfo_id' => null]);
-        $this->get('/')->assertDontSee('googletagmanager')->assertDontSee('leadinfo');
+        $this->get('https://test.example.com/')->assertDontSee('googletagmanager');
+        $this->get('https://aquatechservice.nl/')->assertSee('gtag/js?id=G-2NH9WDVCWF', false)->assertDontSee('leadinfo');
 
-        config(['site.google_analytics_id' => 'G-TEST', 'site.leadinfo_id' => 'LI-TEST']);
-        $this->get('/')->assertSee('gtag/js?id=G-TEST', false)->assertSee('LI-TEST');
+        app(Settings::class)->save([Settings::ANALYTICS_ID => 'G-ANDERS', Settings::LEADINFO_ID => 'LI-TEST']);
+        $this->get('https://aquatechservice.nl/')->assertSee('gtag/js?id=G-ANDERS', false)->assertSee('LI-TEST');
     }
 }

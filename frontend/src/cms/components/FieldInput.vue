@@ -60,8 +60,18 @@ const file = computed({
       :described-by="describedBy"
       :invalid="invalid"
     />
+    <input
+      v-else-if="field.type === 'checkbox'"
+      :id="id"
+      v-model="text"
+      type="checkbox"
+      true-value="1"
+      false-value=""
+    />
     <UiInput
       v-else
+      :type="field.type === 'password' ? 'password' : 'text'"
+      :autocomplete="field.type === 'password' ? 'new-password' : undefined"
       :id="id"
       v-model="text"
       :inputmode="field.type === 'number' ? 'numeric' : undefined"

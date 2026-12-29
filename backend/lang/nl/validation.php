@@ -7,6 +7,7 @@ return [
     'confirmed' => 'De herhaling van :attribute is niet gelijk.',
     'current_password' => 'Dit is niet je huidige wachtwoord.',
     'email' => ':Attribute moet een geldig e-mailadres zijn.',
+    'file' => ':Attribute moet een bestand zijn.',
     'image' => ':Attribute moet een afbeelding zijn.',
     'in' => 'De keuze bij :attribute bestaat niet.',
     'integer' => ':Attribute moet een heel getal zijn.',
@@ -21,6 +22,7 @@ return [
     'required' => ':Attribute is verplicht.',
     'string' => ':Attribute moet tekst zijn.',
     'unique' => ':Attribute is al in gebruik.',
+    'uuid' => ':Attribute moet een ID zijn, zoals 00000000-0000-0000-0000-000000000000.',
     'uploaded' => ':Attribute is niet goed aangekomen, mogelijk is het bestand te groot.',
 
     'attributes' => [

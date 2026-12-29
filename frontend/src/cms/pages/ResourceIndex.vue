@@ -15,7 +15,7 @@ const props = defineProps<{
   title: string
   singular: string
   path: string
-  createPath: string
+  createPath: string | null
   actions: { label: string; path: string }[]
   search: string | null
   filter: { name: string; value: string; options: Option[] } | null
@@ -52,7 +52,7 @@ async function remove(path: string): Promise<void> {
       <UiButton v-for="action in actions" :key="action.path" @click="run(action.path)">{{
         action.label
       }}</UiButton>
-      <UiButton variant="primary" @click="router.visit(createPath)"
+      <UiButton v-if="createPath" variant="primary" @click="router.visit(createPath)"
         >{{ singular }} toevoegen</UiButton
       >
     </template>

@@ -1,10 +1,12 @@
 <?php
 
 use App\Domains\Cms\Http\AccountController;
+use App\Domains\Cms\Http\ContactRequestController;
 use App\Domains\Cms\Http\DashboardController;
 use App\Domains\Cms\Http\LoginController;
 use App\Domains\Cms\Http\ProjectPhotoController;
 use App\Domains\Cms\Http\ResourceController;
+use App\Domains\Cms\Http\SettingsController;
 use App\Domains\Cms\Http\SitemapController;
 use App\Domains\Cms\Resources\Resource;
 use Illuminate\Support\Facades\Route;
@@ -20,6 +22,9 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::get('/profiel', [AccountController::class, 'edit']);
     Route::post('/profiel', [AccountController::class, 'update']);
+    Route::get(SettingsController::PATH, [SettingsController::class, 'edit']);
+    Route::post(SettingsController::PATH, [SettingsController::class, 'update']);
+    Route::post(SettingsController::PATH.'/testmail', [SettingsController::class, 'test']);
     Route::post('/sitemap/generate', SitemapController::class);
 
     foreach (Resource::all() as $resource) {
@@ -41,6 +46,8 @@ Route::middleware('auth')->group(function (): void {
         }
     }
 
+    Route::get('/contact/photo/{id}', [ContactRequestController::class, 'photo'])->where('id', '[0-9]{1,9}');
+    Route::post('/contact/mail/{id}', [ContactRequestController::class, 'mail'])->where('id', '[0-9]{1,9}');
     Route::post('/works/{id}/photos', [ProjectPhotoController::class, 'store'])->where('id', '[0-9]{1,9}');
     Route::post('/workImage/update/{id}', [ProjectPhotoController::class, 'update'])->where('id', '[0-9]{1,9}');
     Route::delete('/workImage/destroy/{id}', [ProjectPhotoController::class, 'destroy'])->where('id', '[0-9]{1,9}');

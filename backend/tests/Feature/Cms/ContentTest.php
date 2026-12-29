@@ -35,10 +35,12 @@ final class ContentTest extends TestCase
         foreach (Resource::all() as $resource) {
             $this->get($resource->indexPath())->assertOk()
                 ->assertInertia(static fn (AssertableInertia $page) => $page->component('ResourceIndex', false)->has('rows')->has('columns.0'));
-            $this->get($resource->createPath())->assertOk();
+            if ($resource->createPath() !== null) {
+                $this->get($resource->createPath())->assertOk();
+            }
             $id = $resource->query()->min('id');
             $path = $resource->editPath(is_int($id) ? $id : 0);
-            if ($path !== null) {
+            if ($path !== null && $id !== null) {
                 $this->get($path)->assertOk()
                     ->assertInertia(static fn (AssertableInertia $page) => $page->component('ResourceForm', false)->has('fields.0'));
             }

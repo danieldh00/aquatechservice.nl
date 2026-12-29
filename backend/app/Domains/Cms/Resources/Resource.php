@@ -15,7 +15,7 @@ abstract class Resource
     /** @return list<self> In the order of the menu. */
     final public static function all(): array
     {
-        return [new Pages, new Services, new Steps, new Projects, new ServicePhotos, new Reviews];
+        return [new Pages, new Services, new Steps, new Projects, new ServicePhotos, new Reviews, new ContactRequests];
     }
 
     /** @return Builder<covariant Model> */
@@ -29,9 +29,10 @@ abstract class Resource
 
     abstract public function indexPath(): string;
 
-    abstract public function createPath(): string;
+    /** Null when the CMS cannot add items. */
+    abstract public function createPath(): ?string;
 
-    abstract public function storePath(): string;
+    abstract public function storePath(): ?string;
 
     /** Null when existing items cannot be changed. */
     abstract public function editPath(int $id): ?string;
@@ -53,6 +54,11 @@ abstract class Resource
     public function perPage(): int
     {
         return 20;
+    }
+
+    public function newestFirst(): bool
+    {
+        return false;
     }
 
     /** @return list<string> Columns the search field looks in; empty for no search field. */
