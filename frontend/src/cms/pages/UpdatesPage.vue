@@ -129,7 +129,9 @@ onBeforeUnmount(() => {
       <details v-if="version.changes.length > 1">
         <summary>Alle {{ version.changes.length }} wijzigingen</summary>
         <ul class="changes">
-          <li v-for="change in version.changes" :key="change.commit">{{ change.title }}</li>
+          <li v-for="change in version.changes" :key="change.commit">
+            {{ change.number }} {{ change.title }}
+          </li>
         </ul>
       </details>
     </template>

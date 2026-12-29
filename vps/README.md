@@ -26,6 +26,9 @@ Cloudflare DNS -> own tunnel -> apps01: tunnel (cloudflared) -> web (nginx) -> a
   (`BRANCH` in `/opt/aquatechservice-site/.env`, default `main`), checks the pages and goes back to the previous version when
   they fail. By hand, on the host: `aquatechservice-site controleren` (only looks) and `aquatechservice-site bijwerken` (at once).
   `aquatechservice-site` is the copy of 0007 that it puts in `/usr/local/sbin`; running a newer 0007 replaces it.
+- **Version numbers** go up by themselves: `VERSION` in the root holds the first two parts (`1.0`) and the last part counts the
+  merges to `main` since that file last changed, so 1.0.12 is the twelfth. Put `1.1` or `2.0` in it for a bigger step; the count
+  then starts at 0 again. What is from before the file is 0.0.x.
 - **From the admin**, under "Versie en updates" (`/updates`): the running and the newest version, "Controleren", "Nu bijwerken" and
   the steps of the last update. apps01 writes `update/status/status.json` and `run.json`, which the app can only read. A button
   leaves an empty file `check` or `update` in `update/request/`; `aquatechservice-site-request.path` sees it and starts

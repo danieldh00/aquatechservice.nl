@@ -50,7 +50,7 @@ echo "ok waits when the build would get in the way of the Hub"
 
 run || fail "install"
 one="$(repo rev-parse HEAD)"; [ "$(version)" = "$one" ] || fail "version"; says 'nog geen tunnel-token'
-[ "$(json status .current.commit)" = "$one" ] && [ "$(json status .available.commit)" = "$one" ] && [ "$(json status .changes)" = '[]' ] || fail "status file"
+[ "$(json status .current.commit)" = "$one" ] && [ "$(json status .available.commit)" = "$one" ] && [ "$(json status .changes)" = '[]' ] && [ "$(json status .current.number)" = 0.0.1 ] || fail "status file"
 [ "$(json run .state)" = "done" ] && [ "$(json run .step)" = start ] || fail "run file"
 [ "$(stat -c %a "$WORK/site/secrets")" = 700 ] || fail "secrets folder"
 grep -q 'enable --now aquatechservice-site.timer aquatechservice-site-backup.timer aquatechservice-site-request.path' "$WORK/systemctl" || fail "timer"
@@ -60,7 +60,7 @@ run || fail "second run"; says 'al bij'
 echo "ok install, and a second run builds nothing"
 
 repo commit -q --allow-empty -m two; two="$(repo rev-parse HEAD)"
-run --check || fail "check"; says "update beschikbaar: ${two:0:12} (two); nu draait ${one:0:12}"
+run --check || fail "check"; says "update beschikbaar: 0.0.2 (two); nu draait 0.0.1"
 [ "$(version)" = "$one" ] && [ ! -e "$WORK/built" ] && [ "$(json status .available.commit)" = "$two" ] && [ "$(json status '.changes[0].title')" = two ] || fail "checking installed something"
 echo "ok checking only looks"
 echo "${two:0:12}" >"$WORK/broken"
@@ -112,7 +112,7 @@ repo checkout -q -b feature; repo commit -q --allow-empty -m work; repo checkout
 repo merge -q --no-ff feature -m 'Merge pull request #7 from x/feature' -m 'Say "hello" \ there'; new="$(repo rev-parse HEAD)"; before="$(version)"; rm -f "$WORK/built"
 touch "$requests/check"; run --requested || fail "requested check"
 [ "$(version)" = "$before" ] && [ ! -e "$requests/check" ] && [ ! -e "$WORK/built" ] || fail "a check installed something"
-[ "$(json run '.kind + .state')" = checkdone ] && [ "$(json status '.changes[0] | .title + " " + (.pull | tostring)')" = 'Say "hello" \ there 7' ] || fail "changes"
+[ "$(json run '.kind + .state')" = checkdone ] && [ "$(json status '.changes[0] | .title')" = 'Say "hello" \ there' ] || fail "changes"
 echo "$new" >"$WORK/site/mislukt"; mkdir "$requests/update"; run --requested || fail "requested update"
 [ "$(version)" = "$new" ] && [ -z "$(ls "$requests")" ] && [ "$(json run '.kind + .state')" = updatedone ] || fail "requested update"
 started="$(json run .startedAt)"; run || fail "quiet run"; [ "$(json run .startedAt)" = "$started" ] || fail "a run without news replaced the last update"
@@ -120,6 +120,13 @@ touch "$requests/update"; run --requested || fail "update without news"; json ru
 echo '{"kind":"update","state":"running","step":"build","startedAt":"2026-01-01T00:00:00Z"}' >"$WORK/site/update/status/run.json"
 run || fail "after a cut off run"; [ "$(json run '.state + .step + .startedAt')" = failedbuild2026-01-01T00:00:00Z ] || fail "an old run stays open"
 echo "ok does what the admin asks, tells how it goes, and closes a run that was cut off"
+
+echo 2.4 >"$WORK/origin/VERSION"; repo add -A; repo commit -qm 'raise the version'; run || fail "new VERSION"; says 'versie 2.4.0 draait'
+repo checkout -q feature; repo commit -q --allow-empty -m a; repo commit -q --allow-empty -m b; repo checkout -q main; repo merge -q --no-ff feature -m merge
+run --check || fail "check"; says 'update beschikbaar: 2.4.1 (merge); nu draait 2.4.0'
+[ "$(json status '.current.number + " " + .available.number')" = '2.4.0 2.4.1' ] || fail "numbers in the status file"
+run --status || fail "status"; says 'versie: 2.4.0 (commit '
+echo "ok gives every merge its own number"
 
 if grep -E '^(image|builder|system|volume|network|container) prune|^(rm|stop|kill) ' "$WORK/docker"; then fail "touched something that is not of the site"; fi
 if grep -E '^compose ' "$WORK/docker" | grep -v -- "--env-file $WORK/site/.env"; then fail "compose without the settings of the site"; fi
