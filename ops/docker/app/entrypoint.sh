@@ -21,6 +21,8 @@ php artisan route:cache --quiet
 php artisan view:cache --quiet
 
 if [ "${1:-app}" = app ]; then
+  # There is one app container, so nothing else migrates at the same time.
+  php artisan migrate --force
   exec php-fpm --nodaemonize
 fi
 exec "$@"

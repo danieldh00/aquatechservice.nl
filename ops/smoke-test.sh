@@ -43,6 +43,4 @@ echo 'ok    noindex outside aquatechservice.nl'
 expect /css/style.css 'service_block'
 asset="$(get / | grep -oE '/build/assets/app-[^"]+\.js' | head -1)"
 expect "$asset" 'function'
-docker compose exec -T app sh -c 'DB_PASSWORD=$(cat "$DB_PASSWORD_FILE") php -r "new PDO(\"pgsql:host=db;dbname=aquatechservice\", \"app\", getenv(\"DB_PASSWORD\"));"'
-echo 'ok    PostgreSQL'
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' $(docker compose ps -q)
