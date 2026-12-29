@@ -152,6 +152,16 @@ run `php artisan cache:clear pages`. The response header `X-Page-Cache` says `hi
 session and no cookies; keep it that way, or the pages cannot be shared between visitors. Every fifteen minutes the app container
 runs `cache:opruimen`, that removes the expired files of the file cache; Laravel does not do that itself.
 
+## Watching the site
+`/health` (`App\Support\Health`) is for a monitor from outside: 200 with `{"status":"ok","problems":[]}`, or 503 with
+`"status":"storing"` and what does not work: `database`, `pagina-opbouw` (the ssr container), `achtergrondtaken` (the rounds of
+`entrypoint.sh`, more than an hour ago) or `back-up` (the last one is too old, by `backup.json` of the update script). The pages come from a
+cache, so a check of the homepage alone does not notice these. Look at the status or for `"status":"ok"`. The answer is kept for ten
+seconds. `/up` only says that PHP answers; the containers use that one.
+
+When the ssr container does not answer within four seconds the browser renders the page, with a line in the log, and the next ten
+seconds nobody waits for it (`PageRenderer`). PHP-FPM stops a request after two minutes.
+
 ## Development
 Needs PHP 8.5 (with `pdo_pgsql`), Composer, Node 24 and a PostgreSQL server with a role `app` that may make databases
 (`DB_*` in `backend/.env`). The tests use a database of their own, `aquatechservice_test`.
