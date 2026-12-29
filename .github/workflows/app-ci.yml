@@ -24,7 +24,7 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    services: &postgres
+    services:
       postgres:
         image: mirror.gcr.io/library/postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
         env: { POSTGRES_DB: aquatechservice, POSTGRES_USER: app, POSTGRES_HOST_AUTH_METHOD: trust }
@@ -63,7 +63,12 @@ jobs:
   compare:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    services: *postgres
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+        env: { POSTGRES_DB: aquatechservice, POSTGRES_USER: app, POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -h 127.0.0.1 -U app" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }
