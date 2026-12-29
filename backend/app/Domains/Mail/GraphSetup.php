@@ -17,6 +17,9 @@ use Throwable;
  * (device code flow); this class then makes the app registration, its permission Mail.Send and a client secret, and
  * saves them in the settings.
  *
+ * Mail.Send in Entra ID is for every mailbox. An app that may only mail from the mailbox of the sender gets nothing there:
+ * its permission is in Exchange Online, which has no API for it, so the administrator runs commands() there.
+ *
  * The sign-in is only used for this. Until it is done it waits in the cache, encrypted, for at most fifteen minutes and
  * only for the user who started it.
  */
@@ -45,6 +48,9 @@ final readonly class GraphSetup
 
     private const string GUID = '/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i';
 
+    /** The sender goes into a command, so no quotes, spaces or dollar signs. */
+    public const string PLAIN_ADDRESS = '/^[a-z0-9][a-z0-9._+-]*@[a-z0-9.-]+$/iD';
+
     public function __construct(private Settings $settings) {}
 
     /**
@@ -54,7 +60,7 @@ final readonly class GraphSetup
      *
      * @throws MailFailed
      */
-    public function start(int $user, string $sender): array
+    public function start(int $user, string $sender, bool $limited): array
     {
         $response = $this->send(static fn (): Response => Http::asForm()->acceptJson()->connectTimeout(5)->timeout(20)->withoutRedirecting()->post(self::LOGIN.'/devicecode', [
             'client_id' => self::CLIENT,
@@ -72,7 +78,7 @@ final readonly class GraphSetup
         }
         $interval = max(5, $response->fluent()->integer('interval'));
         $seconds = min(self::SESSION_SECONDS, max(60, $response->fluent()->integer('expires_in', self::SESSION_SECONDS)));
-        $this->keep($user, ['sender' => $sender, 'device_code' => $deviceCode, 'token' => ''], $seconds);
+        $this->keep($user, ['sender' => $sender, 'limited' => $limited, 'device_code' => $deviceCode, 'token' => ''], $seconds);
 
         return ['code' => $code, 'url' => $url, 'seconds' => $seconds, 'interval' => $interval];
     }
@@ -102,13 +108,35 @@ final readonly class GraphSetup
                 $session['token'] = $token;
                 $this->keep($user, $session, self::SESSION_SECONDS);
             }
-            $this->settings->save([...$this->provision($session['token']), Settings::SENDER => $session['sender']]);
+            $this->settings->save([...$this->provision($session['token'], $session['limited']), Settings::SENDER => $session['sender']]);
             $this->cancel($user);
 
             return true;
         } finally {
             $lock->release();
         }
+    }
+
+    /** For Exchange Online PowerShell, or null when there is nothing to run. */
+    public function commands(): ?string
+    {
+        $app = $this->settings->get(Settings::LIMITED_APP);
+        $client = $this->settings->get(Settings::CLIENT_ID);
+        $sender = $this->settings->get(Settings::SENDER);
+        // They are pasted in a shell, so nothing gets in that is more than an ID or a plain address.
+        if (preg_match(self::GUID, $app) !== 1 || preg_match(self::GUID, $client) !== 1 || preg_match(self::PLAIN_ADDRESS, $sender) !== 1) {
+            return null;
+        }
+        $name = self::APP_NAME;
+        $scope = "{$name} - {$sender}";
+
+        return implode("\n", [
+            'Connect-ExchangeOnline',
+            "New-ServicePrincipal -AppId '{$client}' -ObjectId '{$app}' -DisplayName '{$name}'",
+            "New-ManagementScope -Name '{$scope}' -RecipientRestrictionFilter \"PrimarySmtpAddress -eq '{$sender}'\"",
+            "New-ManagementRoleAssignment -App '{$app}' -Role 'Application Mail.Send' -CustomResourceScope '{$scope}'",
+            "Test-ServicePrincipalAuthorization -Identity '{$app}' -Resource '{$sender}'",
+        ]);
     }
 
     public function cancel(int $user): void
@@ -146,7 +174,7 @@ final readonly class GraphSetup
      *
      * @return array<string, string> Settings
      */
-    private function provision(#[\SensitiveParameter] string $token): array
+    private function provision(#[\SensitiveParameter] string $token, bool $limited): array
     {
         $tenant = $this->id($this->graph($token, 'het opvragen van de organisatie', '/organization?$select=id'), 'value.0.id');
 
@@ -172,7 +200,7 @@ final readonly class GraphSetup
                 'displayName' => self::APP_NAME,
                 'signInAudience' => 'AzureADMyOrg',
                 'tags' => [self::APP_TAG],
-                'requiredResourceAccess' => [['resourceAppId' => self::GRAPH_APP_ID, 'resourceAccess' => [['id' => $roleId, 'type' => 'Role']]]],
+                'requiredResourceAccess' => $limited ? [] : [['resourceAppId' => self::GRAPH_APP_ID, 'resourceAccess' => [['id' => $roleId, 'type' => 'Role']]]],
             ]);
         }
         $application = $this->id($found, "{$at}id");
@@ -183,10 +211,13 @@ final readonly class GraphSetup
             ? $this->id($this->graph($token, 'het aanmaken van de identiteit van de app', '/servicePrincipals', ['appId' => $client]), 'id')
             : $this->id($principals, 'value.0.id');
 
-        $doing = 'het geven van de machtiging Mail.Send';
-        $assigned = $this->graph($token, $doing, "/servicePrincipals/{$principal}/appRoleAssignments")
-            ->collect('value')->contains(static fn (mixed $assignment): bool => data_get($assignment, 'appRoleId') === $roleId);
-        if (! $assigned) {
+        $doing = 'het instellen van de machtiging Mail.Send';
+        $assigned = data_get($this->graph($token, $doing, "/servicePrincipals/{$principal}/appRoleAssignments")
+            ->collect('value')->first(static fn (mixed $assignment): bool => data_get($assignment, 'appRoleId') === $roleId), 'id');
+        if ($limited && is_string($assigned)) {
+            // From an earlier time. It would add up to the one in Exchange Online.
+            $this->graph($token, $doing, "/servicePrincipals/{$principal}/appRoleAssignments/".rawurlencode($assigned), method: 'DELETE');
+        } elseif (! $limited && ! is_string($assigned)) {
             $this->graph($token, $doing, "/servicePrincipals/{$graphId}/appRoleAssignedTo", ['principalId' => $principal, 'resourceId' => $graphId, 'appRoleId' => $roleId]);
         }
 
@@ -203,20 +234,21 @@ final readonly class GraphSetup
             Settings::CLIENT_ID => $client,
             Settings::CLIENT_SECRET => $secret,
             Settings::CLIENT_SECRET_UNTIL => $until->toDateString(),
+            Settings::LIMITED_APP => $limited ? $principal : '',
         ];
     }
 
     /**
-     * One call as the administrator: a GET, or a POST when there is something to send.
+     * One call as the administrator.
      *
      * @param  array<string, mixed>|null  $payload
      */
-    private function graph(#[\SensitiveParameter] string $token, string $doing, string $path, ?array $payload = null): Response
+    private function graph(#[\SensitiveParameter] string $token, string $doing, string $path, ?array $payload = null, string $method = 'GET'): Response
     {
         // What was made a second ago is not known everywhere at Microsoft yet: a few tries before it is an error.
         $request = Http::withToken($token)->acceptJson()->connectTimeout(5)->timeout(20)->withoutRedirecting()
             ->retry(4, 2000, static fn (Throwable $failed): bool => $failed instanceof RequestException && in_array($failed->response->status(), [400, 404], true), throw: false);
-        $response = $this->send(static fn (): Response => $payload === null ? $request->get(self::GRAPH.$path) : $request->post(self::GRAPH.$path, $payload));
+        $response = $this->send(static fn (): Response => $payload === null ? $request->send($method, self::GRAPH.$path) : $request->post(self::GRAPH.$path, $payload));
         if ($response->successful()) {
             return $response;
         }
@@ -265,7 +297,7 @@ final readonly class GraphSetup
         return preg_match(self::GUID, $id) === 1 ? $id : throw new MailFailed('Microsoft gaf een onverwacht antwoord. Probeer het opnieuw.');
     }
 
-    /** @return array{sender: string, device_code: string, token: string}|null */
+    /** @return array{sender: string, limited: bool, device_code: string, token: string}|null */
     private function session(int $user): ?array
     {
         $kept = Cache::get($this->key($user));
@@ -278,10 +310,10 @@ final readonly class GraphSetup
         $deviceCode = data_get($session, 'device_code');
         $token = data_get($session, 'token');
 
-        return is_string($sender) && is_string($deviceCode) && is_string($token) ? ['sender' => $sender, 'device_code' => $deviceCode, 'token' => $token] : null;
+        return is_string($sender) && is_string($deviceCode) && is_string($token) ? ['sender' => $sender, 'limited' => data_get($session, 'limited') === true, 'device_code' => $deviceCode, 'token' => $token] : null;
     }
 
-    /** @param  array{sender: string, device_code: string, token: string}  $session */
+    /** @param  array{sender: string, limited: bool, device_code: string, token: string}  $session */
     private function keep(int $user, array $session, int $seconds): void
     {
         Cache::put($this->key($user), Crypt::encryptString(json_encode($session, JSON_THROW_ON_ERROR)), $seconds);

@@ -40,6 +40,8 @@ export interface Connection {
   sender: string
   until: string | null
   endsSoon: boolean
+  /** For an app that may only mail as the sender: what still has to run in Exchange Online. */
+  commands: string | null
 }
 
 /** What the CMS shows with a sent contact form. */

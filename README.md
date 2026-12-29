@@ -35,7 +35,8 @@ on the private disk, only the admin shows it, and it goes away with the request.
 
 Recipients, sender, texts and the connection are in the admin under Instellingen, with a test mail. The connection takes one
 sign-in at Microsoft with a code (`GraphSetup`, as in the Aquatech Hub): it makes the app registration, the permission Mail.Send and
-a secret for 24 months. Google Analytics is set on the same screen and only works on the hosts in `backend/config/site.php`.
+a secret for 24 months. That permission is for every mailbox; an app for only the mailbox of the sender gets it in Exchange Online
+instead, with the commands on the screen. Google Analytics is set on the same screen and only works on the hosts in `backend/config/site.php`.
 
 ## Page cache
 `PageCache` keeps every finished public page of the sitemap, as a document and as an Inertia visit. A saved or deleted model of

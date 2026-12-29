@@ -4,6 +4,7 @@ namespace App\Domains\Cms\Http;
 
 use App\Domains\Cms\Resources\Field;
 use App\Domains\Mail\GraphMailer;
+use App\Domains\Mail\GraphSetup;
 use App\Domains\Mail\Mail;
 use App\Domains\Mail\MailFailed;
 use App\Domains\Settings\Settings;
@@ -22,7 +23,7 @@ final readonly class SettingsController
 
     public function __construct(private Settings $settings) {}
 
-    public function edit(GraphMailer $mailer): Response
+    public function edit(GraphMailer $mailer, GraphSetup $setup): Response
     {
         return Inertia::render('SettingsPage', [
             'savePath' => self::PATH,
@@ -31,6 +32,7 @@ final readonly class SettingsController
             'connection' => [
                 'path' => GraphSetupController::PATH,
                 'sender' => $this->settings->get(Settings::SENDER),
+                'commands' => $setup->commands(),
                 ...$this->secretUntil(),
             ],
             'fields' => array_map(fn (Field $field): array => [
@@ -75,6 +77,7 @@ final readonly class SettingsController
         if (isset($values[Settings::CLIENT_SECRET])) {
             // Typed in by hand: until when it works is only known in Entra ID.
             $values[Settings::CLIENT_SECRET_UNTIL] = '';
+            $values[Settings::LIMITED_APP] = '';
         }
         $this->settings->save($values);
 

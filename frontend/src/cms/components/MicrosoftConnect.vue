@@ -7,6 +7,7 @@ import UiButton from './ui/UiButton.vue'
 import UiCard from './ui/UiCard.vue'
 import UiField from './ui/UiField.vue'
 import UiInput from './ui/UiInput.vue'
+import UiSelect from './ui/UiSelect.vue'
 
 /** Connects Microsoft 365 with one sign-in: shows the code of Microsoft and asks the server until it is done. */
 const props = defineProps<{ connection: Connection; connected: boolean }>()
@@ -24,7 +25,14 @@ interface Answer {
   error?: string
 }
 
-const start = useHttp<{ sender: string }, Answer>({ sender: props.connection.sender })
+const reaches = [
+  { value: 'all', label: 'Elke mailbox in Microsoft 365: na het inloggen klaar' },
+  { value: 'sender', label: 'Alleen deze mailbox: daarna nog commando’s in Exchange Online' },
+]
+const start = useHttp<{ sender: string; reach: string }, Answer>({
+  sender: props.connection.sender,
+  reach: props.connection.commands ? 'sender' : 'all',
+})
 const ask = useHttp<Record<string, never>, Answer>({})
 const login = ref<Login | null>(null)
 const busy = ref(false)
@@ -113,6 +121,23 @@ onBeforeUnmount(() => {
           :invalid="invalid"
         />
       </UiField>
+      <UiField
+        v-slot="{ id, describedBy, invalid }"
+        label="Mag mailen vanuit"
+        :error="start.errors.reach"
+      >
+        <UiSelect
+          :id="id"
+          v-model="start.reach"
+          :options="reaches"
+          :described-by="describedBy"
+          :invalid="invalid"
+        />
+      </UiField>
+      <UiAlert v-if="start.reach === 'all'" tone="warning"
+        >Lekt het clientgeheim van deze website, dan kan iemand daarmee mailen namens iedereen in
+        jullie Microsoft 365.</UiAlert
+      >
       <div v-if="login" class="login" role="status">
         <p>
           Open
@@ -124,8 +149,14 @@ onBeforeUnmount(() => {
       </div>
       <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
       <UiAlert v-if="done" tone="success"
-        >Microsoft 365 is gekoppeld. Stuur onderaan een testmail; het kan een paar minuten duren
-        voordat de machtiging werkt.</UiAlert
+        >Microsoft 365 is gekoppeld.
+        <template v-if="connection.commands"
+          >Er gaat pas mail uit na de commando's hieronder.</template
+        >
+        <template v-else
+          >Stuur onderaan een testmail; het kan een paar minuten duren voordat de machtiging
+          werkt.</template
+        ></UiAlert
       >
       <UiAlert
         v-else-if="connected && connection.until"
@@ -133,6 +164,14 @@ onBeforeUnmount(() => {
         >Gekoppeld. Het clientgeheim werkt tot {{ connection.until }}. Koppel voor die dag opnieuw,
         anders gaat er geen mail meer uit.</UiAlert
       >
+      <details v-if="connection.commands" :open="done">
+        <summary>Commando's voor Exchange Online</summary>
+        <p>
+          Voer deze één keer uit in Exchange Online PowerShell. Het kan tot twee uur duren voordat
+          de machtiging werkt.
+        </p>
+        <pre class="commands">{{ connection.commands }}</pre>
+      </details>
       <UiButton v-if="login" @click="cancel">Annuleren</UiButton>
       <UiButton v-else type="submit" variant="primary" :busy="busy">{{
         connected ? 'Opnieuw koppelen' : 'Inloggen bij Microsoft'
@@ -157,6 +196,15 @@ onBeforeUnmount(() => {
   font-size: 26px;
   font-weight: 700;
   letter-spacing: 0.08em;
+  user-select: all;
+}
+
+.commands {
+  overflow-x: auto;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
   user-select: all;
 }
 </style>

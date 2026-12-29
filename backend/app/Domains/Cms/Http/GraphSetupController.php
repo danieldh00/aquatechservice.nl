@@ -18,9 +18,9 @@ final readonly class GraphSetupController
 
     public function start(Request $request, #[CurrentUser] User $user): JsonResponse
     {
-        $request->validate(['sender' => ['required', 'string', 'email:rfc,filter', 'max:255']], attributes: ['sender' => 'mailbox van de afzender']);
+        $request->validate(['sender' => ['required', 'string', 'email:rfc,filter', 'max:255', 'regex:'.GraphSetup::PLAIN_ADDRESS], 'reach' => ['required', 'in:all,sender']], attributes: ['sender' => 'mailbox van de afzender', 'reach' => 'mag mailen vanuit']);
         try {
-            return response()->json(['login' => $this->setup->start($user->id, $request->string('sender')->toString())]);
+            return response()->json(['login' => $this->setup->start($user->id, $request->string('sender')->toString(), $request->input('reach') === 'sender')]);
         } catch (MailFailed $failed) {
             return response()->json(['error' => $failed->getMessage()]);
         }

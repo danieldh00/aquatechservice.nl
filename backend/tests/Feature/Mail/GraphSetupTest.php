@@ -45,7 +45,7 @@ final class GraphSetupTest extends TestCase
     {
         $this->post(self::PATH)->assertRedirect('/login');
         $this->post(self::PATH.'/afronden')->assertRedirect('/login');
-        $this->actingAs($this->user('een'))->postJson(self::PATH, ['sender' => 'geen adres'])->assertJsonValidationErrors('sender');
+        $this->actingAs($this->user('een'))->postJson(self::PATH, ['sender' => "in\$(x)'fo@example.com"])->assertJsonValidationErrors(['sender', 'reach']);
     }
 
     public function test_one_sign_in_makes_and_saves_the_connection(): void
@@ -60,7 +60,7 @@ final class GraphSetupTest extends TestCase
         $this->assertSame([self::TENANT, self::CLIENT, 'nieuw-geheim', 'info@example.com'], array_map($settings->get(...), [Settings::TENANT_ID, Settings::CLIENT_ID, Settings::CLIENT_SECRET, Settings::SENDER]));
         $this->assertStringNotContainsString('nieuw-geheim', Setting::query()->findOrFail(Settings::CLIENT_SECRET)->value);
         $this->get('/instellingen')->assertInertia(static fn (AssertableInertia $page) => $page
-            ->where('canTest', true)->where('connection.until', '29-12-2028')->where('connection.endsSoon', false));
+            ->where('canTest', true)->where('connection.commands', null)->where('connection.until', '29-12-2028')->where('connection.endsSoon', false));
         $this->travelTo('2028-12-10');
         $this->get('/instellingen')->assertInertia(static fn (AssertableInertia $page) => $page->where('connection.endsSoon', true));
 
@@ -77,12 +77,29 @@ final class GraphSetupTest extends TestCase
 
     public function test_the_app_of_an_earlier_time_is_used_again(): void
     {
-        $this->microsoft(apps: [['id' => self::APP, 'appId' => self::CLIENT, 'tags' => [GraphSetup::APP_TAG]]], principals: [['id' => self::PRINCIPAL]], roles: [['appRoleId' => self::ROLE]]);
+        $this->microsoft(apps: [['id' => self::APP, 'appId' => self::CLIENT, 'tags' => [GraphSetup::APP_TAG]]], principals: [['id' => self::PRINCIPAL]], roles: [['id' => 'eerder', 'appRoleId' => self::ROLE]]);
         $this->actingAs($this->user('een'));
         $this->start();
         $this->postJson(self::PATH.'/afronden')->assertExactJson(['done' => true]);
         $posts = Http::recorded(static fn (Request $sent): bool => $sent->method() === 'POST' && str_starts_with($sent->url(), 'https://graph.microsoft.com'));
         $this->assertCount(1, $posts);
+    }
+
+    public function test_an_app_for_one_mailbox_gets_nothing_in_entra(): void
+    {
+        $this->microsoft(apps: [['id' => self::APP, 'appId' => self::CLIENT, 'tags' => [GraphSetup::APP_TAG]]], principals: [['id' => self::PRINCIPAL]], roles: [['id' => 'eerder', 'appRoleId' => self::ROLE]]);
+        $this->actingAs($this->user('een'));
+        $this->start('sender');
+        $this->postJson(self::PATH.'/afronden')->assertExactJson(['done' => true]);
+        Http::assertNotSent(static fn (Request $sent): bool => str_ends_with($sent->url(), '/appRoleAssignedTo'));
+        Http::assertSent(static fn (Request $sent): bool => $sent->method() === 'DELETE' && str_ends_with($sent->url(), self::PRINCIPAL.'/appRoleAssignments/eerder'));
+        $commands = (string) app(GraphSetup::class)->commands();
+        $this->assertStringContainsString("-ObjectId '".self::PRINCIPAL."'", $commands);
+        $this->assertStringContainsString("\"PrimarySmtpAddress -eq 'info@example.com'\"", $commands);
+
+        // Never something else than an address in a command, also not when it was typed in on the form.
+        app(Settings::class)->save([Settings::SENDER => "x'; Remove-Item@example.com"]);
+        $this->assertNull(app(GraphSetup::class)->commands());
     }
 
     public function test_an_app_that_was_not_made_here_is_left_alone(): void
@@ -135,9 +152,9 @@ final class GraphSetupTest extends TestCase
     }
 
     /** @return TestResponse<Response> */
-    private function start(): TestResponse
+    private function start(string $reach = 'all'): TestResponse
     {
-        return $this->postJson(self::PATH, ['sender' => 'info@example.com'])->assertOk();
+        return $this->postJson(self::PATH, ['sender' => 'info@example.com', 'reach' => $reach])->assertOk();
     }
 
     private function error(): string
@@ -170,6 +187,7 @@ final class GraphSetupTest extends TestCase
             "{$graph}/servicePrincipals?*00000003-0000-0000-c000-000000000000*" => Http::response(['value' => [['id' => self::GRAPH, 'appRoles' => [['id' => self::ROLE, 'value' => 'Mail.Send', 'allowedMemberTypes' => ['Application']]]]]]),
             "{$graph}/servicePrincipals?*".self::CLIENT.'*' => Http::response(['value' => $principals]),
             "{$graph}/servicePrincipals/".self::PRINCIPAL.'/appRoleAssignments' => Http::response(['value' => $roles]),
+            "{$graph}/servicePrincipals/".self::PRINCIPAL.'/appRoleAssignments/*' => Http::response(status: 204),
             "{$graph}/servicePrincipals/".self::GRAPH.'/appRoleAssignedTo' => Http::response($assign === 201 ? ['id' => 'x'] : ['error' => ['code' => 'Authorization_RequestDenied']], $assign),
             // Not known everywhere yet at the first try.
             "{$graph}/servicePrincipals" => Http::sequence([Http::response(['error' => ['code' => 'Request_BadRequest']], 400)])->whenEmpty(Http::response(['id' => self::PRINCIPAL], 201)),
