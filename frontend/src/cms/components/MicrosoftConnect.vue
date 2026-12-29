@@ -25,12 +25,15 @@ interface Answer {
 }
 
 const reaches = [
-  { value: 'all', label: 'Elke mailbox in Microsoft 365: na het inloggen klaar' },
-  { value: 'sender', label: 'Alleen deze mailbox: daarna nog commando’s in Exchange Online' },
+  { value: 'all', label: 'Elke mailbox in Microsoft 365' },
+  { value: 'sender', label: 'Alleen deze mailbox' },
 ]
 const start = useHttp<{ sender: string; reach: string }, Answer>({
   sender: props.connection.sender,
-  reach: props.connection.commands ? 'sender' : 'all',
+  reach:
+    props.connection.limited || props.connection.waiting || props.connection.oldPermission
+      ? 'sender'
+      : 'all',
 })
 const ask = useHttp<Record<string, never>, Answer>({})
 const login = ref<Login | null>(null)
@@ -66,8 +69,8 @@ async function connect(): Promise<void> {
       if (answer.error) throw new Error(answer.error)
       if (answer.done) {
         done.value = true
-        router.reload({ only: ['canTest', 'connection'] })
         stop()
+        void follow()
         return
       }
     }
@@ -83,6 +86,16 @@ async function connect(): Promise<void> {
   }
 }
 
+/** Shows when a connection that waits for Exchange Online works. Not endlessly: asking keeps the user signed in. */
+async function follow(): Promise<void> {
+  const mine = round
+  for (let turn = 0; turn < 30 && mine === round; turn += 1) {
+    router.reload({ only: ['canTest', 'connection'] })
+    await new Promise((resolve) => setTimeout(resolve, 30_000))
+    if (!props.connection.waiting) return
+  }
+}
+
 function cancel(): void {
   stop()
   void ask.delete(props.connection.path).catch(() => undefined)
@@ -90,6 +103,7 @@ function cancel(): void {
 
 onBeforeUnmount(() => {
   if (busy.value) cancel()
+  else stop()
 })
 </script>
 
@@ -98,7 +112,7 @@ onBeforeUnmount(() => {
     <UiCard title="Microsoft 365 koppelen">
       <p>
         Log één keer in met een account met de rol Globale beheerder. De koppeling wordt daarna
-        vanzelf aangemaakt. Je inlog wordt niet bewaard.
+        vanzelf aangemaakt. Je inlog blijft hooguit een kwartier bewaard.
       </p>
       <UiField
         v-slot="{ id, describedBy, invalid }"
@@ -115,10 +129,15 @@ onBeforeUnmount(() => {
         />
       </UiField>
       <details :open="start.reach === 'sender' || !!start.errors.reach">
-        <summary>Mag mailen vanuit elke mailbox. Beperken kan hier.</summary>
+        <summary>Vanuit welke mailbox de site mag mailen</summary>
         <UiField
           v-slot="{ id, describedBy, invalid }"
           label="Mag mailen vanuit"
+          :hint="
+            start.reach === 'sender'
+              ? 'Werkt na een paar minuten tot twee uur. De site schakelt vanzelf over.'
+              : undefined
+          "
           :error="start.errors.reach"
         >
           <UiSelect
@@ -144,29 +163,56 @@ onBeforeUnmount(() => {
         <p>Wachten op je inlog bij Microsoft. Laat dit scherm open.</p>
       </div>
       <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
-      <UiAlert v-if="done" tone="success"
-        >Microsoft 365 is gekoppeld.
-        <template v-if="connection.commands"
-          >Er gaat pas mail uit na de commando's hieronder.</template
+      <template v-if="connection.waiting">
+        <UiAlert v-if="connection.waiting.error" tone="warning"
+          >Het beperken tot {{ connection.waiting.sender }} is niet gelukt.
+          {{ connection.waiting.error }}</UiAlert
         >
-        <template v-else
-          >Stuur onderaan een testmail; het kan een paar minuten duren voordat de machtiging
-          werkt.</template
-        ></UiAlert
+        <UiAlert v-if="connection.waiting.gaveUp" tone="error"
+          >De koppeling voor alleen {{ connection.waiting.sender }} werkt na een dag nog niet.
+          Koppel opnieuw. {{ connection.waiting.refused }}</UiAlert
+        >
+        <UiAlert v-else tone="info"
+          >De koppeling voor alleen {{ connection.waiting.sender }} is nog niet actief. De site
+          probeert het vanzelf met een proefmail aan die mailbox; bij Microsoft kan dit tot twee uur
+          duren. Je kunt dit scherm sluiten.
+          {{
+            connected
+              ? 'Tot die tijd mailt de site via de huidige koppeling.'
+              : 'Tot die tijd gaat er geen mail uit; aanvragen blijven bewaard.'
+          }}
+          <template v-if="connection.waiting.refused"
+            >Laatste antwoord: {{ connection.waiting.refused }}</template
+          ></UiAlert
+        >
+      </template>
+      <UiAlert v-else-if="done" tone="success"
+        >Microsoft 365 is gekoppeld. Stuur onderaan een testmail<template v-if="!connection.limited"
+          >; het kan een paar minuten duren voordat de machtiging werkt</template
+        >.</UiAlert
+      >
+      <UiAlert v-if="connection.oldPermission" tone="warning"
+        >De site mailt nu alleen nog vanuit {{ connection.sender }}. De oude koppeling mag nog wel
+        vanuit elke mailbox mailen. Koppel nog één keer opnieuw met Alleen deze mailbox, dan haalt
+        de site die machtiging weg.</UiAlert
       >
       <UiAlert
-        v-else-if="connected && connection.until"
+        v-if="!done && connected && connection.until"
         :tone="connection.endsSoon ? 'warning' : 'info'"
         >Gekoppeld. Het clientgeheim werkt tot {{ connection.until }}. Koppel voor die dag opnieuw,
         anders gaat er geen mail meer uit.</UiAlert
       >
-      <details v-if="connection.commands" :open="done">
-        <summary>Commando's voor Exchange Online</summary>
+      <details
+        v-if="
+          connection.waiting?.commands && (connection.waiting.error || connection.waiting.gaveUp)
+        "
+      >
+        <summary>Noodoptie: zelf instellen met PowerShell</summary>
         <p>
-          Voer deze één keer uit in Exchange Online PowerShell. Het kan tot twee uur duren voordat
-          de machtiging werkt.
+          Voer deze commando's één keer uit in Exchange Online PowerShell. De site merkt binnen een
+          dag vanzelf dat het werkt.
         </p>
-        <pre class="commands">{{ connection.commands }}</pre>
+        <pre class="commands">{{ connection.waiting.commands }}</pre>
       </details>
       <UiButton v-if="login" @click="cancel">Annuleren</UiButton>
       <UiButton v-else type="submit" variant="primary" :busy="busy">{{

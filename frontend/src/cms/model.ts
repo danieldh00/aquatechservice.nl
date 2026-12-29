@@ -45,13 +45,28 @@ export interface Row {
 }
 
 /** The connection with Microsoft 365: where to make it, and until when it works ('d-m-Y'). */
+export interface WaitingConnection {
+  sender: string
+  /** Why the permission could not be made; '' when it was. */
+  error: string
+  /** What Microsoft answered to the last test mail. */
+  refused: string
+  gaveUp: boolean
+  /** The same by hand, in Exchange Online PowerShell. */
+  commands: string | null
+}
+
 export interface Connection {
   path: string
   sender: string
   until: string | null
   endsSoon: boolean
-  /** For an app that may only mail as the sender: what still has to run in Exchange Online. */
-  commands: string | null
+  /** Whether the site may only mail from the mailbox of the sender. */
+  limited: boolean
+  /** A connection for one mailbox that does not work yet; until then the site mails through the one it has. */
+  waiting: WaitingConnection | null
+  /** The connection of before may still mail from every mailbox. */
+  oldPermission: boolean
 }
 
 /** What the CMS shows with a sent contact form. */

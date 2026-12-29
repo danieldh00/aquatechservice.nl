@@ -38,15 +38,20 @@ final readonly class GraphMailer
         return $saved === '' ? null : rescue(static fn (): CarbonImmutable => CarbonImmutable::parse($saved), report: false);
     }
 
-    /** @throws MailFailed */
-    public function send(Mail $mail): void
+    /**
+     * @param  GraphApp|null  $app  Another connection than the one of the site
+     *
+     * @throws MailFailed
+     */
+    public function send(Mail $mail, ?GraphApp $app = null): void
     {
-        if (! $this->isReady()) {
+        if ($app === null && ! $this->isReady()) {
             throw new MailFailed('De koppeling met Microsoft 365 is nog niet ingevuld.');
         }
+        $app ??= new GraphApp(...array_map($this->settings->get(...), [Settings::TENANT_ID, Settings::CLIENT_ID, Settings::CLIENT_SECRET, Settings::SENDER]));
         try {
-            $response = Http::withToken($this->token())->acceptJson()->connectTimeout(5)->timeout(30)->post(
-                'https://graph.microsoft.com/v1.0/users/'.rawurlencode($this->settings->get(Settings::SENDER)).'/sendMail',
+            $response = Http::withToken($this->token($app))->acceptJson()->connectTimeout(5)->timeout(30)->post(
+                'https://graph.microsoft.com/v1.0/users/'.rawurlencode($app->sender).'/sendMail',
                 ['message' => $this->message($mail), 'saveToSentItems' => true],
             );
         } catch (ConnectionException) {
@@ -63,15 +68,15 @@ final readonly class GraphMailer
     }
 
     /** @throws MailFailed|ConnectionException */
-    private function token(): string
+    private function token(GraphApp $app): string
     {
         // A mail now and then: not worth keeping a token for.
         $response = Http::asForm()->acceptJson()->connectTimeout(5)->timeout(15)->post(
-            'https://login.microsoftonline.com/'.rawurlencode($this->settings->get(Settings::TENANT_ID)).'/oauth2/v2.0/token',
+            'https://login.microsoftonline.com/'.rawurlencode($app->tenant).'/oauth2/v2.0/token',
             [
                 'grant_type' => 'client_credentials',
-                'client_id' => $this->settings->get(Settings::CLIENT_ID),
-                'client_secret' => $this->settings->get(Settings::CLIENT_SECRET),
+                'client_id' => $app->client,
+                'client_secret' => $app->secret,
                 'scope' => 'https://graph.microsoft.com/.default',
             ],
         );

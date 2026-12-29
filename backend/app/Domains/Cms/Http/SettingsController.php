@@ -6,6 +6,7 @@ use App\Domains\Cms\Resources\Field;
 use App\Domains\Contact\MailQueue;
 use App\Domains\Mail\GraphMailer;
 use App\Domains\Mail\GraphSetup;
+use App\Domains\Mail\LimitedConnection;
 use App\Domains\Mail\Mail;
 use App\Domains\Mail\MailFailed;
 use App\Domains\Seo\AiFailed;
@@ -112,9 +113,10 @@ final readonly class SettingsController
         return back()->with('status', 'De sleutel werkt met het gekozen model.');
     }
 
-    public function microsoft(GraphMailer $mailer, GraphSetup $setup): Response
+    public function microsoft(GraphMailer $mailer, GraphSetup $setup, LimitedConnection $limited): Response
     {
         $ends = $mailer->secretEnds();
+        $waiting = $limited->waiting();
 
         return Inertia::render('MicrosoftPage', [
             'testPath' => self::PATH.'/testmail',
@@ -122,7 +124,15 @@ final readonly class SettingsController
             'connection' => [
                 'path' => GraphSetupController::PATH,
                 'sender' => $this->settings->get(Settings::SENDER),
-                'commands' => $setup->commands(),
+                'limited' => $this->settings->get(Settings::LIMITED_APP) !== '',
+                'waiting' => $waiting === null ? null : [
+                    'sender' => $waiting['settings'][Settings::SENDER] ?? '',
+                    'error' => $waiting['error'],
+                    'refused' => $waiting['refused'],
+                    'gaveUp' => $limited->gaveUp($waiting),
+                    'commands' => $setup->commands(),
+                ],
+                'oldPermission' => $this->settings->get(Settings::OLD_PERMISSION) === '1',
                 'until' => $ends?->format('d-m-Y'),
                 'endsSoon' => $ends?->isBefore(now()->addMonth()) ?? false,
             ],
