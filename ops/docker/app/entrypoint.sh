@@ -30,10 +30,13 @@ if [ "${1:-app}" = app ]; then
   php artisan cache:clear pages --quiet
   # Every quarter of an hour: clears expired files of the cache, and keeps Google Search Console and the figures of Microsoft
   # Clarity up to date. What goes wrong is in the log, and the next round tries again.
+  # /health looks at the time of this file to see that the rounds still run.
+  touch storage/framework/background-round
   while sleep 900; do
     php artisan cache:opruimen --quiet || true
     php artisan search-console:bijwerken || true
     php artisan clarity:bijwerken || true
+    touch storage/framework/background-round
   done &
   exec php-fpm --nodaemonize
 fi
