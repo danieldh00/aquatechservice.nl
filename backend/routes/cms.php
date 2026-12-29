@@ -105,9 +105,10 @@ Route::middleware(['auth', RequireMfa::class])->group(function (): void {
     Route::middleware('throttle:60,1,bulk')->group(function (): void {
         Route::post(BulkPagesController::PATH, [BulkPagesController::class, 'check']);
         Route::post(BulkPagesController::PATH.'/voorbeeld', [BulkPagesController::class, 'preview']);
-        Route::post(BulkPagesController::PATH.'/aanmaken', [BulkPagesController::class, 'store']);
-        Route::post(DraftsController::PUBLISH, [DraftsController::class, 'publish']);
     });
+    // Up to 100 pages each.
+    Route::post(BulkPagesController::PATH.'/aanmaken', [BulkPagesController::class, 'store'])->middleware('throttle:10,1,bulk-aanmaken');
+    Route::post(DraftsController::PUBLISH, [DraftsController::class, 'publish'])->middleware('throttle:20,1,bulk-online');
     Route::get(DraftsController::PATH, [DraftsController::class, 'index']);
     Route::get(DraftsController::PATH.'/{id}/voorbeeld', [DraftsController::class, 'preview'])->where('id', '[0-9]{1,9}');
 
