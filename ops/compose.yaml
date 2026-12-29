@@ -57,7 +57,7 @@ services:
     secrets: [app_key, db_password]
     volumes: ['app:/var/www/html/storage']
     # `outbound` is for Microsoft 365 (the mail of the contact form), PDOK (its addresses), Anthropic (the AI suggestions in the
-    # admin) and Google (Search Console).
+    # admin), Google (Search Console) and Microsoft Clarity (its figures).
     networks: [data, web, ssr, outbound]
     mem_limit: 256m
     depends_on:

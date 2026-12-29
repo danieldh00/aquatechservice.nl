@@ -6,11 +6,14 @@ const FAILED = 'Het versturen is niet gelukt. Probeer het nog eens of bel ons.'
 /** Sends a form as the browser would, and gives the address to go to or the errors to show. */
 export async function sendForm(
   form: HTMLFormElement,
+  extra: Record<string, string> = {},
 ): Promise<{ redirect: string } | { redirect?: undefined; errors: FormErrors }> {
   try {
+    const data = new FormData(form)
+    for (const [name, value] of Object.entries(extra)) data.append(name, value)
     const response = await fetch(form.action, {
       method: 'POST',
-      body: new FormData(form),
+      body: data,
       headers: { Accept: 'application/json' },
     })
     const answer = (await response.json()) as {

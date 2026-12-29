@@ -2,15 +2,28 @@
 
 namespace App\Domains\Statistics;
 
+use Illuminate\Http\Request;
+
 /** Where a visit came from. A fixed list, because the browser of anyone can send any name. */
 enum Source: string
 {
+    case Ad = 'ad';
     case Direct = 'direct';
     case Ai = 'ai';
     case Google = 'google';
     case Search = 'search';
     case Social = 'social';
     case Other = 'other';
+
+    /** From the fields `from` and `ad` that the browser sends (frontend/src/site/count-visit.ts); null without them. */
+    public static function fromRequest(Request $request): ?self
+    {
+        if (! $request->has('from')) {
+            return null;
+        }
+
+        return $request->input('ad') === '1' ? self::Ad : self::fromHost($request->string('from')->toString());
+    }
 
     /** @param  string  $host  Of the site with the link, or '' when the browser does not tell or there is none. */
     public static function fromHost(string $host): self
@@ -32,6 +45,7 @@ enum Source: string
     public function label(): string
     {
         return match ($this) {
+            self::Ad => 'Advertentie',
             self::Direct => 'Rechtstreeks of onbekend',
             self::Ai => 'AI-assistent',
             self::Google => 'Google',

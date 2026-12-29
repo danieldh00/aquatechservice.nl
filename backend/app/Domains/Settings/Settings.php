@@ -37,6 +37,9 @@ final class Settings
 
     public const string CLARITY_ID = 'microsoft_clarity_id';
 
+    /** Token to read the figures of Clarity. */
+    public const string CLARITY_TOKEN = 'microsoft_clarity_token';
+
     /** Key for the API of Anthropic (Claude); '' when there are no AI suggestions. */
     public const string AI_KEY = 'ai_key';
 
@@ -63,7 +66,7 @@ final class Settings
     ];
 
     /** Never shown again after saving, and encrypted in the database. */
-    public const array SECRETS = [self::CLIENT_SECRET, self::AI_KEY, self::SEARCH_KEY];
+    public const array SECRETS = [self::CLIENT_SECRET, self::AI_KEY, self::SEARCH_KEY, self::CLARITY_TOKEN];
 
     /** @var array<string, string>|null */
     private ?array $saved = null;

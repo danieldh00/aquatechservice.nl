@@ -26,8 +26,7 @@ final readonly class VisitController
     {
         if ($this->counts($request)) {
             // An empty `from` starts a visit too; only without it this is a next page.
-            $source = $request->has('from') ? Source::fromHost($request->string('from')->toString()) : null;
-            PageView::add($this->path($request->string('path')->toString()), $source);
+            PageView::add($this->pages->knownPath($request->string('path')->toString()), Source::fromRequest($request));
         }
 
         return response()->noContent()->header('Cache-Control', 'no-store');
@@ -43,18 +42,5 @@ final readonly class VisitController
             // Only the admin sets this cookie, so this is somebody of the company.
             && ! $request->cookies->has(config()->string('session.cookie'))
             && RateLimiter::attempt("visit:{$request->ip()}", self::MAX_PER_VISITOR, static fn (): bool => true);
-    }
-
-    /** As in the sitemap, or '' for any other address: those are endless. */
-    private function path(string $sent): string
-    {
-        $wanted = mb_strtolower(trim(rawurldecode($sent), '/'));
-        foreach ($this->pages->knownPaths() as $path) {
-            if (mb_strtolower($path) === $wanted) {
-                return "/{$path}";
-            }
-        }
-
-        return '';
     }
 }

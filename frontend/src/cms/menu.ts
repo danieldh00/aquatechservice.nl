@@ -63,6 +63,12 @@ export const CONTENT: MenuItem[] = [
     under: ['/google-cijfers'],
     icon: '<path d="M4 4v16h16"/><path d="m7 15 4-5 3 3 5-7"/>',
   },
+  {
+    label: 'Clarity-cijfers',
+    path: '/clarity-cijfers',
+    under: ['/clarity-cijfers'],
+    icon: '<path d="m5 3 6 17 2.5-7L20 10.5z"/><path d="m14 14 6 6"/>',
+  },
 ]
 
 export const CONTACT: MenuItem[] = [
@@ -114,6 +120,7 @@ export const SETTINGS_MENU: SettingsGroup[] = [
     items: [
       { label: 'Microsoft 365 (mail)', path: '/instellingen/microsoft' },
       { label: 'Google Search Console', path: '/instellingen/search-console' },
+      { label: 'Microsoft Clarity', path: '/instellingen/clarity' },
       { label: 'AI-voorstellen', path: '/instellingen/ai' },
     ],
   },

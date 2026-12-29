@@ -3,6 +3,7 @@
 namespace App\Domains\Contact;
 
 use App\Domains\Site\DatabasePages;
+use App\Domains\Statistics\Source;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -60,6 +61,7 @@ final class ContactController
         }
 
         $photo = $request->file('photo');
+        $source = Source::fromRequest($request);
         $sent = ContactRequest::query()->create([
             'first_name' => $request->string('first_name')->toString(),
             'last_name' => $request->string('last_name')->toString(),
@@ -68,6 +70,8 @@ final class ContactController
             'address' => $this->address($request, $lookup),
             'message' => $request->string('message')->toString(),
             'photo' => $photo instanceof UploadedFile ? $photo->store('contact', 'local') : null,
+            'source' => $source?->value,
+            'campaign' => $source === Source::Ad ? $this->campaign($request) : null,
         ]);
         // After the answer: the visitor does not wait for Microsoft, and the request is safe when mailing fails.
         defer(static fn (): bool => $mails->send($sent));
@@ -87,6 +91,14 @@ final class ContactController
         }
 
         return $found ?? (implode(' ', array_filter($typed, static fn (string $part): bool => $part !== '')) ?: null);
+    }
+
+    /** From the address of the advertisement. Never a reason to refuse the form. */
+    private function campaign(Request $request): ?string
+    {
+        $campaign = $request->string('campaign')->trim()->toString();
+
+        return preg_match('/^[\pL\pN _.,:+|()-]{1,100}$/Du', $campaign) === 1 ? $campaign : null;
     }
 
     private function answer(Request $request, string $path): JsonResponse|RedirectResponse
