@@ -171,6 +171,7 @@ back_up_images() { # <folder>
 back_up() { # <nacht|update|herstel|hand> [back-up that has to stay]
   local name partial keep old
   name="$(date -u +%Y%m%d-%H%M%S)-$1"; partial="$BACKUPS/.bezig"
+  while [ -e "$BACKUPS/$name" ]; do sleep 1; name="$(date -u +%Y%m%d-%H%M%S)-$1"; done
   install -d -m 0700 "$BACKUPS"; rm -rf "$partial"; mkdir "$partial"
   compose up --detach --wait --wait-timeout 60 db >/dev/null 2>&1 || return 1
   compose exec -T db pg_dump -U app -Fc aquatechservice >"$partial/database.dump" || return 1
