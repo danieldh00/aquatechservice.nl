@@ -10,7 +10,7 @@ final readonly class Field
     /**
      * @param  'text'|'textarea'|'html'|'image'|'number'|'select'|'slug'|'checkbox'|'password'  $type
      * @param  list<mixed>  $rules
-     * @param  array<int, string>  $options  Choices of a select, by id
+     * @param  array<int|string, string>  $options  Choices of a select, by value
      * @param  bool  $saved  False when it is only checked and no column of the item
      */
     private function __construct(
@@ -76,6 +76,12 @@ final readonly class Field
         return new self($name, $label, 'select', ['integer'], required: true, options: $options);
     }
 
+    /** @param  array<string, string>  $options */
+    public static function choice(string $name, string $label, array $options, string $section = '', ?string $hint = null): self
+    {
+        return new self($name, $label, 'select', ['in:'.implode(',', array_keys($options))], $section, $hint, options: $options);
+    }
+
     /** @return array<string, mixed> */
     public function toArray(): array
     {
@@ -87,7 +93,7 @@ final readonly class Field
             'hint' => $this->hint,
             'required' => $this->required,
             'options' => array_map(
-                static fn (int $id, string $label): array => ['value' => (string) $id, 'label' => $label],
+                static fn (int|string $id, string $label): array => ['value' => (string) $id, 'label' => $label],
                 array_keys($this->options),
                 array_values($this->options),
             ),

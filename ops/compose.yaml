@@ -56,7 +56,7 @@ services:
       INERTIA_SSR_ENSURE_BUNDLE_EXISTS: 'false'
     secrets: [app_key, db_password]
     volumes: ['app:/var/www/html/storage']
-    # `outbound` is only for Microsoft 365: the mail of the contact form.
+    # `outbound` is for Microsoft 365 (the mail of the contact form) and Anthropic (the AI suggestions in the admin).
     networks: [data, web, ssr, outbound]
     mem_limit: 256m
     depends_on:

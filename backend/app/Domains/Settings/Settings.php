@@ -37,6 +37,11 @@ final class Settings
 
     public const string CLARITY_ID = 'microsoft_clarity_id';
 
+    /** Key for the API of Anthropic (Claude); '' when there are no AI suggestions. */
+    public const string AI_KEY = 'ai_key';
+
+    public const string AI_MODEL = 'ai_model';
+
     private const array DEFAULTS = [
         self::SUBJECT => 'Nieuwe aanvraag via aquatechservice.nl',
         self::SEND_COPY => '1',
@@ -47,7 +52,7 @@ final class Settings
     ];
 
     /** Never shown again after saving, and encrypted in the database. */
-    public const array SECRETS = [self::CLIENT_SECRET];
+    public const array SECRETS = [self::CLIENT_SECRET, self::AI_KEY];
 
     /** @var array<string, string>|null */
     private ?array $saved = null;

@@ -2,6 +2,7 @@
 
 use App\Domains\Cms\Http\CmsPage;
 use App\Domains\Cms\MakeUserCommand;
+use App\Domains\Settings\Settings;
 use App\Domains\Site\PageCache;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RemoveTrailingSlash;
@@ -35,6 +36,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+        // Never in the session, as passwords.
+        $exceptions->dontFlash([Settings::AI_KEY]);
         // A form that stood open longer than the session: back to it instead of an error page.
         $exceptions->respond(static fn (Response $response): Response => $response->getStatusCode() === 419
             ? back()->withErrors(['session' => 'Je sessie was verlopen. Probeer het nog eens.'])

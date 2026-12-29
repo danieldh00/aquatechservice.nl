@@ -14,6 +14,7 @@ use App\Domains\Cms\Http\UpdateController;
 use App\Domains\Cms\Resources\ContactRequests;
 use App\Domains\Cms\Resources\Resource;
 use App\Domains\Seo\SeoController;
+use App\Domains\Seo\SeoSuggestionController;
 use Illuminate\Support\Facades\Route;
 
 // The CMS, at the addresses of the old one. What was a plain link there but changed something is a DELETE or POST here.
@@ -32,6 +33,10 @@ Route::middleware('auth')->group(function (): void {
     Route::get(SettingsController::MEASURING, [SettingsController::class, 'measuring']);
     Route::post(SettingsController::MEASURING, [SettingsController::class, 'saveMeasuring']);
     Route::get(GraphSetupController::PATH, [SettingsController::class, 'microsoft']);
+    Route::get(SettingsController::AI, [SettingsController::class, 'ai']);
+    Route::post(SettingsController::AI, [SettingsController::class, 'saveAi']);
+    Route::delete(SettingsController::AI, [SettingsController::class, 'removeAiKey']);
+    Route::post(SettingsController::AI.'/test', [SettingsController::class, 'testAi'])->middleware('throttle:10,10');
     Route::post(SettingsController::PATH.'/testmail', [SettingsController::class, 'test']);
     Route::post(GraphSetupController::PATH, [GraphSetupController::class, 'start'])->middleware('throttle:10,10');
     Route::post(GraphSetupController::PATH.'/afronden', [GraphSetupController::class, 'finish']);
@@ -40,6 +45,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get(UpdateController::PATH.'/status', [UpdateController::class, 'state']);
     Route::post(UpdateController::PATH, [UpdateController::class, 'store'])->middleware('throttle:20,10');
     Route::get(SeoController::PATH, SeoController::class);
+    Route::post(SeoSuggestionController::PATH.'/{key}', SeoSuggestionController::class)->where('key', '(pages|services|projects):[0-9]{1,9}');
     Route::post('/sitemap/generate', SitemapController::class);
 
     foreach (Resource::all() as $resource) {

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { SeoFinding } from '../model'
+import type { SeoFinding, SeoOffer } from '../model'
 import { byCheck } from '../seo'
+import SeoSuggest from './SeoSuggest.vue'
 import SeoTip from './SeoTip.vue'
 import UiCard from './ui/UiCard.vue'
 
 /** The SEO tips for the item of a form. They are about what is saved, so they follow after every save. */
-const { tips } = defineProps<{ tips: SeoFinding[] }>()
+const { tips } = defineProps<{ tips: SeoFinding[]; ai: SeoOffer | null }>()
+const emit = defineEmits<{ fill: [field: string, text: string] }>()
 const groups = computed(() => byCheck(tips))
 </script>
 
@@ -21,6 +23,7 @@ const groups = computed(() => byCheck(tips))
         </li>
       </ul>
     </SeoTip>
+    <SeoSuggest v-if="ai" :offer="ai" @fill="(field, text) => emit('fill', field, text)" />
   </UiCard>
 </template>
 
