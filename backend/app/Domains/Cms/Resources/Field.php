@@ -11,6 +11,7 @@ final readonly class Field
      * @param  'text'|'textarea'|'html'|'image'|'number'|'select'|'slug'|'checkbox'|'password'  $type
      * @param  list<mixed>  $rules
      * @param  array<int, string>  $options  Choices of a select, by id
+     * @param  bool  $saved  False when it is only checked and no column of the item
      */
     private function __construct(
         public string $name,
@@ -21,6 +22,7 @@ final readonly class Field
         public ?string $hint = null,
         public bool $required = false,
         public array $options = [],
+        public bool $saved = true,
     ) {}
 
     public static function text(string $name, string $label, bool $required = false, string $section = '', ?string $hint = null): self
@@ -50,9 +52,10 @@ final readonly class Field
         return new self($name, $label, 'checkbox', ['in:1'], $section);
     }
 
-    public static function password(string $name, string $label, string $section = ''): self
+    /** Its value never goes to the browser, and empty means that it stays as it is. */
+    public static function password(string $name, string $label, string $section = '', ?string $hint = null, bool $required = false, bool $saved = true): self
     {
-        return new self($name, $label, 'password', ['string', 'max:255'], $section);
+        return new self($name, $label, 'password', ['string', 'max:255'], $section, $hint, $required, saved: $saved);
     }
 
     public static function number(string $name, string $label): self
