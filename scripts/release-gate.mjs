@@ -5,17 +5,21 @@
  * --open makes one pull request to main of exactly those, on a branch of its own that later merges cannot change.
  * It never merges: the required checks and reviews do that, through auto-merge. Runbook: docs/pull-requests.md.
  *
- * Usage: node scripts/release-gate.mjs [--requests <file.json>]... [--approved 70,71] [--open]
+ * Usage: node scripts/release-gate.mjs [--requests <file.json>]... [--approved 70,71] [--tested <commit>] [--audited <commit>] [--open]
  *   --requests  the unchanged answer of the dashboard tool list-open-requests or get-request
  *   --approved  numbers of pull requests that Daniël approved in his own words, for work without a melding
+ *   --tested    the commit of develop that ran on the test site when somebody went through docs/abuse-checks.md there
+ *   --audited   the same for the short audit of the whole, that only a large release needs
  *   --open      act: open the release, or close an open one that lost its approval. Without it nothing is changed.
  * An approval of a melding counts when a person gave it with the button in the dashboard, after the test site had the last
  * change of that melding. One that Claude gave does not: Daniël wants to see it himself first (2026-12-29).
+ * A release only opens when --tested has everything that is in it, and the test site runs that and passes check-test-site.mjs now.
  * Exit code: 0 = ready, opened or nothing to do; 3 = something has to happen first; 1 = error.
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
+import { checkTestSite } from './check-test-site.mjs'
 
 const REPOSITORY = process.env.RELEASE_REPOSITORY ?? 'danieldh00/aquatechservice.nl'
 const MAIN = 'origin/main'
@@ -25,10 +29,17 @@ const ROLLOUT_MINUTES = 25
 /** Nothing of this shows on the site. It goes along with a release and does not start one. */
 const TECHNICAL = /^(\.github|\.claude|docs|scripts|vps)\/|^[^/]+\.md$/
 
+/** A release is large with this many visible changes, or with one of these files: the server, signing in, the form and its mail, the cache. */
+const LARGE = 5
+const SENSITIVE =
+  /^(ops\/(?!smoke-test)|vps\/scripts\/)|^backend\/(bootstrap|config)\/|^backend\/app\/(Support|Domains\/(Contact|Mail|Updates))\/|^backend\/app\/Domains\/(Cms\/.*(Login|Mfa|Password|User|Account)|Site\/PageCache)/
+
 const { values: options } = parseArgs({
   options: {
     requests: { type: 'string', multiple: true, default: [] },
     approved: { type: 'string', default: '' },
+    tested: { type: 'string', default: '' },
+    audited: { type: 'string', default: '' },
     open: { type: 'boolean', default: false },
   },
 })
@@ -93,6 +104,7 @@ function readChanges(head) {
       number: pull?.number ?? null,
       codes: pull ? meldingen(pull) : [],
       // No files: a merge that left something of main out.
+      sensitive: files.some((file) => SENSITIVE.test(file)),
       technical: files.length > 0 && files.every((file) => TECHNICAL.test(file)),
     })
   }
@@ -149,6 +161,35 @@ function printReleased(waiting) {
   }
 }
 
+/** What still has to be checked before these changes may go live. */
+function unchecked(part) {
+  const head = part.at(-1).sha
+  const covers = (option) => {
+    const commit = options[option]
+    if (!/^[0-9a-f]{7,40}$/.test(commit)) return false
+    try {
+      return isAncestor(head, commit) && isAncestor(commit, DEVELOP)
+    } catch {
+      return false // Not a commit of this repository.
+    }
+  }
+  const missing = []
+  if (!covers('tested')) missing.push(`loop docs/abuse-checks.md na op de testsite, daarna --tested <commit>, ${head.slice(0, 12)} of nieuwer`)
+  const large = part.filter((change) => !change.technical).length >= LARGE || part.some((change) => change.sensitive)
+  if (large && !covers('audited')) missing.push(`grote release: doe eerst de korte audit uit docs/abuse-checks.md, daarna --audited <commit>, ${head.slice(0, 12)} of nieuwer`)
+  const { commit, problems } = checkTestSite()
+  if (commit) {
+    let runs = false
+    try {
+      runs = isAncestor(head, commit) && isAncestor(commit, DEVELOP)
+    } catch {
+      // Not a commit of this repository.
+    }
+    if (!runs) missing.push(`de testsite draait ${commit}, zonder alles van deze release`)
+  }
+  return [...missing, ...problems.map((problem) => `testsite: ${problem}`)]
+}
+
 /** Only the GitHub proxy of a cloud session has this address. The next run tries again. */
 function turnOnAutoMerge(pull) {
   try {
@@ -174,7 +215,7 @@ function openRelease(part) {
     base: 'main',
     title: title.length > 200 ? `${title.slice(0, 199)}…` : title,
     body:
-      `<!-- release-codes: ${codes.join(', ')} -->\n<!-- release-approved: ${part.map((change) => change.number).filter((number) => approvedPulls.has(number)).join(', ')} -->\nWhat was approved on the test site, up to commit ${head} of \`develop\`. Merge with a merge commit.\n` +
+      `<!-- release-tested: ${git('rev-parse', options.tested)} -->\n<!-- release-codes: ${codes.join(', ')} -->\n<!-- release-approved: ${part.map((change) => change.number).filter((number) => approvedPulls.has(number)).join(', ')} -->\nWhat was approved on the test site, up to commit ${head} of \`develop\`. Merge with a merge commit.\n` +
       list('Approved', visible) +
       list('Technical, goes along', part.filter((change) => change.technical)),
   })
@@ -213,6 +254,9 @@ function main() {
     return 3
   }
   for (const change of ready) console.log(`KLAAR: ${name(change)}`)
+  const missing = unchecked(ready)
+  for (const what of missing) console.log(`EERST NAKIJKEN: ${what}`)
+  if (missing.length) return 3
   if (options.open) openRelease(ready)
   else console.log('Met --open wordt dit een release')
   return 0
