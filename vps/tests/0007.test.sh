@@ -42,7 +42,7 @@ SH
 printf '#!/bin/sh\nprintf "HTTP/2 200 \\r\\nx-robots-tag: noindex, nofollow\\r\\n"\n' >"$WORK/bin/curl"
 printf '#!/bin/sh\necho "$2:x:0:0::$FAKE/home:/bin/sh"\n' >"$WORK/bin/getent"
 printf '#!/bin/sh\necho "$*" >>"$FAKE/systemctl"\n' >"$WORK/bin/systemctl"
-printf '#!/bin/sh\ncat "$FAKE/df"\n' >"$WORK/bin/df"; printf 'Size Avail\n60000M 20000M\n' >"$WORK/df"
+printf '#!/bin/sh\ncat "$FAKE/df"; [ ! -e "$FAKE/df-next" ] || mv "$FAKE/df-next" "$FAKE/df"\n' >"$WORK/bin/df"; printf 'Size Avail\n60000M 20000M\n' >"$WORK/df"
 mkdir "$WORK/units"
 chmod +x "$WORK/bin/"*
 fail() { echo "FAIL: $*" >&2; cat "$WORK/out" >&2; exit 1; }
@@ -145,6 +145,8 @@ echo spoiled >"$vps/$one/database.dump"; mv "$vps/$two" "$WORK/aside/"; three="$
 bad="$(night '4 hours ago')"; back_up "$bad"; echo nonsense >"$vps/$bad/database.dump"; before="$(copies)"
 if run kopie; then fail "took a broken database"; fi; says 'geen goede database'; [ "$(copies)" = "$before" ] && [ ! -e "$map/.bezig" ] || fail "kept a broken one"; back_up "$bad"
 printf 'Size Avail\n60000M 5999M\n' >"$WORK/df"; if run kopie; then fail "filled the disk"; fi; says 'te weinig ruimte'; [ "$(copies)" = "$before" ] || fail "filled the disk"
+printf 'Size Avail\n60000M 20000M\n' >"$WORK/df"; printf 'Size Avail\n60000M 5999M\n' >"$WORK/df-next"
+if run kopie; then fail "believed the size that the VPS gave"; fi; says 'werd te vol'; [ "$(copies)" = "$before" ] && [ ! -e "$map/.bezig" ] || fail "kept what did not fit"
 printf 'Size Avail\n60000M 20000M\n' >"$WORK/df"; run kopie || fail "fetch again"
 mkdir "$map/20200101-000000-nacht"; run kopie || fail "old copies"; [ ! -e "$map/20200101-000000-nacht" ] || fail "old copies stay"
 touch "$WORK/offline"; if run kopie; then fail "hid that the VPS is away"; fi; rm "$WORK/offline"
