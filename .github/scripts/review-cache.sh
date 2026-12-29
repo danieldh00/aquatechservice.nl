@@ -2,7 +2,7 @@
 # Review cache for the Claude reviews: a review covers the pull request's own change, not its base.
 # A rebase or a merge of the base branch that leaves the own diff unchanged needs no new review.
 #
-#   review-cache.sh hash <base-ref> <head-ref>     prints the key of the own diff (patch-id, without line numbers)
+#   review-cache.sh hash <base-ref> <head-ref>     prints the key of the own diff (patch-id, without line numbers, with spaces)
 #   review-cache.sh lookup <kind> <key> <pr>       exit 0 when exactly this key was approved before
 #   review-cache.sh store <kind> <key> <pr>        records an approval (call only after an approving verdict)
 #
@@ -10,11 +10,11 @@
 # Raise CACHE_VERSION when the review prompts change: older approvals no longer count then.
 # Needs (lookup/store): GH_TOKEN, GITHUB_REPOSITORY, gh. Copied from danieldh00/Aquatech.
 set -uo pipefail
-CACHE_VERSION=1
+CACHE_VERSION=2
 
 case "${1:-}" in
   hash)
-    patch=$(git diff --no-color --binary "$2...$3" | git patch-id --stable | cut -d' ' -f1) || exit 1
+    patch=$(git diff --no-color --binary "$2...$3" | git patch-id --verbatim | cut -d' ' -f1) || exit 1
     [ -n "$patch" ] || { echo "lege diff" >&2; exit 1; }
     printf '%s:%s' "$CACHE_VERSION" "$patch" | sha256sum | cut -d' ' -f1
     ;;
