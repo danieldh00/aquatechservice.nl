@@ -16,12 +16,6 @@ class PagesTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->withoutVite();
-    }
-
     /** @return iterable<string, array{string, string}> */
     public static function pages(): iterable
     {
