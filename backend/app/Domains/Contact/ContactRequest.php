@@ -32,6 +32,7 @@ class ContactRequest extends Model
         return match (true) {
             $this->mail_error !== null => 'Mislukt',
             $this->mailed_at !== null => 'Verstuurd',
+            $this->old_id !== null => 'Geïmporteerd',
             default => 'Nog niet verstuurd',
         };
     }

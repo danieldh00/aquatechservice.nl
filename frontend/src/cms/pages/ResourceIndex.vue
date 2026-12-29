@@ -16,7 +16,7 @@ const props = defineProps<{
   singular: string
   path: string
   createPath: string | null
-  actions: { label: string; path: string }[]
+  actions: { label: string; path: string; opens?: boolean }[]
   search: string | null
   filter: { name: string; value: string; options: Option[] } | null
   columns: { key: string; label: string }[]
@@ -36,8 +36,9 @@ function show(page = 1): void {
   router.get(props.path, query, { preserveState: true })
 }
 
-function run(path: string): void {
-  router.post(path, {}, { preserveScroll: true })
+function run(action: { path: string; opens?: boolean }): void {
+  if (action.opens) router.visit(action.path)
+  else router.post(action.path, {}, { preserveScroll: true })
 }
 
 async function remove(path: string): Promise<void> {
@@ -49,7 +50,7 @@ async function remove(path: string): Promise<void> {
   <Head :title="title" />
   <UiPageHeader :title="title">
     <template #actions>
-      <UiButton v-for="action in actions" :key="action.path" @click="run(action.path)">{{
+      <UiButton v-for="action in actions" :key="action.path" @click="run(action)">{{
         action.label
       }}</UiButton>
       <UiButton v-if="createPath" variant="primary" @click="router.visit(createPath)"

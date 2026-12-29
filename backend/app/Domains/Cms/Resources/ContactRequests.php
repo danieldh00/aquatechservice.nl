@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Model;
 
 final class ContactRequests extends Resource
 {
+    public const string IMPORT = '/contact/importeren';
+
     /** @return Builder<ContactRequest> */
     public function query(): Builder
     {
@@ -55,9 +57,15 @@ final class ContactRequests extends Resource
         return "/contact/{$id}/destroy";
     }
 
-    public function newestFirst(): bool
+    /** Newest first; those of the old CMS come after the ones of this site, by their old number. */
+    public function sort(Builder $query): void
     {
-        return true;
+        $query->orderByRaw('old_id desc nulls first')->orderByDesc('id');
+    }
+
+    public function actions(): array
+    {
+        return [['label' => 'Oude inzendingen importeren', 'path' => self::IMPORT, 'opens' => true]];
     }
 
     public function searchIn(): array
@@ -73,7 +81,7 @@ final class ContactRequests extends Resource
     public function row(Model $item): array
     {
         return $item instanceof ContactRequest ? [
-            'date' => $item->created_at?->timezone('Europe/Amsterdam')->format('d-m-Y H:i'),
+            'date' => $item->created_at?->timezone('Europe/Amsterdam')->format('d-m-Y H:i') ?? 'Onbekend',
             'name' => $item->fullName(),
             'email' => $item->email,
             'phone' => $item->phone,

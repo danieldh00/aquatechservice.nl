@@ -132,6 +132,43 @@ final class ContactTest extends TestCase
         $this->assertSame(0, ContactRequest::query()->count());
     }
 
+    public function test_requests_of_the_old_cms_are_imported_once_and_not_mailed(): void
+    {
+        $path = '/contact/importeren';
+        $old = [...array_diff_key(self::FORM, ['my_name' => '']), 'old_id' => 57, 'sent_at' => ''];
+        $this->postJson($path, $old)->assertUnauthorized();
+
+        $this->actingAs($this->user());
+        $new = ContactRequest::query()->create([...array_diff_key(self::FORM, ['my_name' => '']), 'first_name' => 'Nieuw']);
+        $photo = ['old_id' => 58, 'sent_at' => '2026-02-06T12:59:56.000Z', 'photo' => $this->photo()];
+        $this->postJson($path, [...$old, ...$photo])->assertExactJson(['added' => true]);
+        $this->postJson($path, $old)->assertExactJson(['added' => true]);
+        $this->postJson($path, [...$old, 'message' => 'Anders'])->assertExactJson(['added' => false]);
+        $this->postJson($path, ['photo' => $this->file('x.jpg', '<?php echo 1;')])->assertStatus(422)
+            ->assertJsonStructure(['errors' => ['old_id', 'first_name', 'message', 'photo']]);
+
+        $this->assertSame(3, ContactRequest::query()->count());
+        Http::assertNothingSent();
+        $dated = ContactRequest::query()->where('old_id', 58)->sole();
+        $this->assertSame('2026-02-06 12:59:56', $dated->created_at?->toDateTimeString());
+        Storage::disk('local')->assertExists((string) $dated->photo);
+        $this->get('/contact/index')->assertInertia(static fn (AssertableInertia $page) => $page
+            ->where('rows.0.id', $new->id)
+            ->where('rows.1.cells.date', '06-02-2026 13:59')
+            ->where('rows.2.cells.date', 'Onbekend')->where('rows.2.cells.mail', 'Geïmporteerd'));
+        $this->get($path)->assertInertia(static fn (AssertableInertia $page) => $page->component('ContactImportPage', false)->where('known', [58, 57]));
+    }
+
+    /** Years later a visitor must not get the thanks for sending the form. */
+    public function test_an_imported_request_is_only_mailed_to_the_company(): void
+    {
+        $request = ContactRequest::query()->create([...array_diff_key(self::FORM, ['my_name' => '']), 'old_id' => 5]);
+        $this->connect();
+        $this->graph(202);
+        $this->actingAs($this->user())->post("/contact/mail/{$request->id}")->assertSessionHas('status');
+        $this->assertCount(1, Http::recorded(static fn (Request $sent): bool => str_ends_with($sent->url(), '/sendMail')));
+    }
+
     public function test_the_settings_do_not_touch_the_connection(): void
     {
         $this->actingAs($this->user());
