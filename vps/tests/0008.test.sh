@@ -29,6 +29,8 @@ case "$*" in
   'image ls '*) cat "$FAKE/images" 2>/dev/null || true ;;
   *pg_database_size*) cat "$FAKE/dbsize" 2>/dev/null || echo 5 ;;
   *' du -sm '*) echo 3 ;;
+  *' exec -T db psql -qX '*) cat >"$FAKE/emptied" ;;
+  *'-type f -delete'*) touch "$FAKE/files-gone" ;;
   *' run --detach --no-deps web') create web ;;
   *' --no-recreate --scale '*) create "${*: -1}" >/dev/null ;;
   *' PG_VERSION'* | *'/PG_VERSION'*) echo 17 ;;
@@ -255,6 +257,14 @@ address aquatechservice.nl; run || fail "release"; [ "$(version)" = "$release" ]
 address test.example.com; rm -f "$WORK/built"; run || fail "develop without the running version"; says 'niets ouders'; [ "$(version)" = "$release" ] && [ ! -e "$WORK/built" ] || fail "went back"
 repo merge -q --no-ff main -m sync; run || fail "develop with the running version"; [ "$(version)" = "$(repo rev-parse develop)" ] || fail "develop with the running version"
 echo "ok the test site follows develop, the real site only gets what was released"
+
+address aquatechservice.nl; before="$(cat "$WORK/site/secrets/app_key")"; echo old >"$WORK/site/secrets/app_key.20261229-000000"
+if run --empty; then fail "emptied the real site"; fi; says 'echte site'; address test.example.com; run --dry-run --empty || fail "dry run"
+[ ! -e "$WORK/emptied" ] && [ -d "$backups" ] && [ "$(cat "$WORK/site/secrets/app_key")" = "$before" ] || fail "emptied something"
+run --empty || fail "empty"; grep -q 'DELETE FROM contact_requests;' "$WORK/emptied" && [ -e "$WORK/files-gone" ] || fail "empty"
+[ "$(cat "$WORK/site/secrets/app_key")" != "$before" ] && [ ! -e "$WORK/site/secrets/app_key.20261229-000000" ] && [ -s "$WORK/site/secrets/db_password" ] && [ ! -e "$backups" ] && only_version "$(version)" || fail "after emptying"
+run || fail "after emptying"
+echo "ok empties the test site, never the real one"
 
 if grep -vE '^image rm aquatechservice-' "$WORK/docker" | grep -E '^(image|builder|system|volume|network|container) prune|^image rm|^(rm|stop|kill|restart) ' | grep -vE '^(stop|rm|rm --force) (app|ssr|web|tunnel)-[0-9]+$|^restart --time 10 web-[0-9]+$'; then fail "touched something that is not of the site"; fi
 if grep -E '^compose ' "$WORK/docker" | grep -v -- "--env-file $WORK/site/.env"; then fail "compose without the settings of the site"; fi
