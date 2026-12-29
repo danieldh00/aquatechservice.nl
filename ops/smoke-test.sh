@@ -81,4 +81,47 @@ expect "$asset" 'function'
 # What a page from before an update asks for: the web container keeps the built files of earlier releases on a volume.
 docker compose exec -T web sh -c 'echo earlier-build > /srv/kept/build/assets/earlier.js'
 expect /build/assets/earlier.js earlier-build
+expect /release local
+release="$(docker compose exec -T web curl -s -o /dev/null -w '%{http_code}' -H 'Host: aquatechservice.nl' http://127.0.0.1:8080/release)"
+[ "$release" = 404 ] || { echo 'WRONG the real address tells its version' >&2; exit 1; }
+
+# From here on somebody means harm (docs/abuse-checks.md). A container of its own, on the side of the tunnel.
+attack() { # <shell script>
+  docker run --rm --init --network "${STACK_NAME}_edge" --entrypoint sh "${WEB_IMAGE:-aquatechservice-web:local}" -c "$1"
+}
+# Every container has an end to its memory and its log, or one of them takes the server down with it.
+docker compose config --format json | jq -e 'all(.services[]; (.mem_limit | tonumber) > 0 and .logging.options["max-size"] != null and .logging.options["max-file"] != null)' >/dev/null \
+  || { echo 'WRONG a container without a limit on its memory or log' >&2; exit 1; }
+echo 'ok    limits of the containers'
+
+# Uploads that hardly move, from ten visitors: more than there are PHP workers. Everybody else still gets a page that is not in the cache.
+attack 'head -c 1000000 /dev/zero > /tmp/slow
+  for visitor in 1 2 3 4 5 6 7 8 9 10; do for path in contact/vraag/indienen contact/vraag/indienen login bezoek; do
+    curl -s -o /dev/null --limit-rate 1k -H "Cf-Connecting-Ip: 198.51.100.$visitor" -F "photo=@/tmp/slow" "http://web:8080/$path" &
+  done; done
+  sleep 2
+  jobs | grep -c Running > /tmp/slow-running; [ "$(cat /tmp/slow-running)" -ge 20 ] || { echo "only $(cat /tmp/slow-running) slow uploads" >&2; exit 1; }
+  for try in 1 2 3; do curl -sf -m 10 -o /dev/null "http://web:8080/contact?slow=$try" || exit 1; done' \
+  || { echo 'WRONG slow uploads stop the site' >&2; exit 1; }
+echo 'ok    slow uploads'
+
+# Many visitors at once on pages that are not in the cache: slower is fine, an error is not.
+answers="$(attack 'curl -s --parallel --parallel-max 40 -m 45 -o /dev/null -w "%{http_code}\n" "http://web:8080/contact?busy=[1-120]" | sort | uniq -c')"
+[ "$(tr -s ' ' <<< "$answers")" = ' 120 200' ] || { echo "WRONG many visitors at once: $answers" >&2; exit 1; }
+echo 'ok    many visitors at once'
+
+# Other ways to ask for the same page may not each leave a copy on the disk.
+kept() { docker compose exec -T app sh -c 'find storage/framework/cache/pages -type f | wc -l'; }
+get /diensten >/dev/null
+before="$(kept)"
+attack 'for path in "%64iensten" "d%69ensten" "di%65nsten" "die%6esten" "/diensten" "diensten/" "Diensten" "diensten?a=1" "diensten?b=2" "hvtberegening/%25" "hvtberegening/_"; do
+  curl -s -o /dev/null "http://web:8080/$path"; curl -s -o /dev/null -H "Accept-Language: $path" -H "Cookie: a=$path" "http://web:8080/$path"; done'
+[ "$(kept)" = "$before" ] || { echo "WRONG the page cache went from $before to $(kept) files" >&2; exit 1; }
+echo 'ok    page cache does not grow'
+
+for id in $(docker compose ps --all --quiet); do
+  state="$(docker inspect --format '{{.Name}} {{.State.Status}} restarts={{.RestartCount}} oom={{.State.OOMKilled}}' "$id")"
+  [[ "$state" == *' running restarts=0 oom=false' ]] || { echo "WRONG after the abuse: $state" >&2; exit 1; }
+done
+echo 'ok    every container is still up'
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' $(docker compose ps -q)
