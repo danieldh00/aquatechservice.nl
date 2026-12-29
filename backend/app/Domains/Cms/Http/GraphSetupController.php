@@ -9,7 +9,7 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** Connecting Microsoft 365 from the screen Instellingen, which asks every few seconds whether it is done. */
+/** Connecting Microsoft 365 from its screen under Instellingen, which asks every few seconds whether it is done. */
 final readonly class GraphSetupController
 {
     public const string PATH = SettingsController::PATH.'/microsoft';

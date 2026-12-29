@@ -174,7 +174,7 @@ final class ContactTest extends TestCase
         $this->actingAs($this->user());
         $settings = app(Settings::class);
         $settings->save([Settings::CLIENT_SECRET => 'heel-geheim', Settings::CLIENT_ID => 'client', Settings::SENDER => 'info@example.com']);
-        $values = [Settings::RECIPIENTS => "een@example.com\ntwee@example.com", Settings::ANALYTICS_ID => '', Settings::SEND_COPY => ''];
+        $values = [Settings::RECIPIENTS => "een@example.com\ntwee@example.com", Settings::SEND_COPY => ''];
         $this->post('/instellingen', [...$values, Settings::CLIENT_SECRET => 'anders', Settings::CLIENT_ID => 'anders', Settings::SENDER => 'anders@example.com'])->assertSessionHasNoErrors();
 
         $this->assertSame(['heel-geheim', 'client', 'info@example.com'], [$settings->get(Settings::CLIENT_SECRET), $settings->get(Settings::CLIENT_ID), $settings->get(Settings::SENDER)]);
@@ -184,8 +184,19 @@ final class ContactTest extends TestCase
         $this->get('/instellingen')->assertOk()->assertDontSee('heel-geheim')
             ->assertSee('"name":"contact_recipients', false)->assertDontSee('"name":"graph_', false);
 
-        $this->post('/instellingen', [...$values, Settings::RECIPIENTS => 'geen-adres', Settings::ANALYTICS_ID => "G-1');"])
-            ->assertSessionHasErrors([Settings::RECIPIENTS, Settings::ANALYTICS_ID]);
+        $this->post('/instellingen', [...$values, Settings::RECIPIENTS => 'geen-adres'])->assertSessionHasErrors(Settings::RECIPIENTS);
+    }
+
+    public function test_every_screen_saves_only_its_own_settings(): void
+    {
+        $this->actingAs($this->user());
+        $this->post('/instellingen/metingen', [Settings::ANALYTICS_ID => 'G-ABC123', Settings::RECIPIENTS => 'anders@example.com'])->assertSessionHasNoErrors();
+        $this->post('/instellingen', [Settings::RECIPIENTS => 'een@example.com', Settings::ANALYTICS_ID => 'G-ANDERS'])->assertSessionHasNoErrors();
+
+        $settings = app(Settings::class);
+        $this->assertSame(['G-ABC123', ['een@example.com']], [$settings->get(Settings::ANALYTICS_ID), $settings->recipients()]);
+        $this->get('/instellingen/metingen')->assertOk()->assertSee('G-ABC123')->assertDontSee('een@example.com');
+        $this->post('/instellingen/metingen', [Settings::ANALYTICS_ID => "G-1');"])->assertSessionHasErrors(Settings::ANALYTICS_ID);
     }
 
     public function test_the_test_mail_shows_the_answer(): void

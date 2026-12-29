@@ -1,19 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import { Link, router, usePage } from '@inertiajs/vue3'
-import {
-  CONTACT,
-  CONTENT,
-  currentItem,
-  DASHBOARD,
-  SETTINGS,
-  SITE_ICON,
-  UPDATES,
-  USERS,
-} from '../menu'
+import { CONTACT, CONTENT, currentItem, DASHBOARD, SETTINGS, SITE_ICON } from '../menu'
 import type { CmsProps } from '../model'
 import logoMark from '../styles/logo-icon.png'
 import NavItem from './NavItem.vue'
+import SettingsMenu from './SettingsMenu.vue'
 import UiAlert from './ui/UiAlert.vue'
 
 /** Header bar and sidebar of the CMS, built like those of the Aquatech project; the classes are in styles/shell.css. */
@@ -158,9 +150,7 @@ const initials = computed(() => {
       />
     </div>
     <div class="at-nav-list at-nav-foot">
-      <NavItem v-bind="USERS" :current="current === USERS" />
       <NavItem v-bind="SETTINGS" :current="current === SETTINGS" />
-      <NavItem v-bind="UPDATES" :current="current === UPDATES" />
       <NavItem label="Site bekijken" path="/" :icon="SITE_ICON" external />
     </div>
     <button
@@ -180,7 +170,11 @@ const initials = computed(() => {
   <main class="app-main">
     <UiAlert v-if="sessionError" tone="warning">{{ sessionError }}</UiAlert>
     <UiAlert v-else-if="page.props.flash" tone="success">{{ page.props.flash }}</UiAlert>
-    <slot />
+    <div v-if="current === SETTINGS" class="with-menu">
+      <SettingsMenu />
+      <div class="with-menu__content"><slot /></div>
+    </div>
+    <slot v-else />
   </main>
 </template>
 
@@ -192,8 +186,29 @@ const initials = computed(() => {
   padding: 20px var(--space-page) 32px;
 }
 
-.app-main > :deep(.ui-page-header) {
+.app-main :deep(.ui-page-header) {
   margin-bottom: 0;
+}
+
+.with-menu {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.with-menu__content {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+@media (max-width: 1100px) {
+  .with-menu {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
 }
 
 /* The menu items are in one open list, so they show in the rail too. */
