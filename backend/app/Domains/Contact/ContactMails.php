@@ -51,7 +51,7 @@ final readonly class ContactMails
         $this->mailer->send(new Mail(
             to: $to,
             subject: $this->settings->get(Settings::SUBJECT).': '.$request->fullName(),
-            html: $this->html($request, null, url("/contact/edit/{$request->id}"), match (true) {
+            html: $this->html($request, null, rtrim(config()->string('app.url'), '/')."/contact/edit/{$request->id}", match (true) {
                 $photo === null => null,
                 $fits => 'Zie de bijlage',
                 default => 'Te groot voor de mail, zie het beheer',
