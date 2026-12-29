@@ -13,6 +13,7 @@ case "$4 $path" in
   'GET pulls?state=open'*) cat "$FAKE/open" ;;
   'GET pulls?state=closed'*) cat "$FAKE/closed" ;;
   'POST pulls') cat >"$FAKE/created"; echo '{"number":90,"html_url":"https://example.com/90"}' ;;
+  *auto_merge) [ ! -e "$FAKE/refuse" ] || { echo 'Not Found' >&2; exit 1; }; echo "$4 $path $(cat)" >>"$FAKE/calls" ;;
   *) echo "$4 $path $(cat)" >>"$FAKE/calls" ;;
 esac
 SH
@@ -47,14 +48,15 @@ echo "ok waits for the button of a person, after the last change"
 change 3 frontend/b 'New header' 'See TAK-0001'
 want=0; request approved dashboard now; gate --requests "$WORK/requests"; says 'KLAAR: New footer (#2)'; says 'WACHT: New header (#3): geen melding'
 [ ! -e "$WORK/created" ] || fail "changed something without --open"
-gate --requests "$WORK/requests" --open; says 'RELEASE GEOPEND'
+touch "$WORK/refuse"; gate --requests "$WORK/requests" --open; says 'RELEASE GEOPEND'; says 'LET OP: auto-merge staat niet aan'; rm "$WORK/refuse"
 branch="$(jq -r .head "$WORK/created")"; release="$(git -C "$WORK/origin" rev-parse "$branch")"
 [ "$(git rev-parse "$release^1")" = "$first" ] && [ "$(git rev-parse "$release^2")" = "$(git rev-parse main)" ] && [ ! "$release" = "$first" ] || fail "the release has something else in it"
-[ "$(jq -r '.title + .base' "$WORK/created")" = 'Release: New footermain' ] && grep -q 'PUT pulls/90/ccr/auto_merge {"merge_method":"merge"}' "$WORK/calls" || fail "pull request"
+[ "$(jq -r '.title + .base' "$WORK/created")" = 'Release: New footermain' ] || fail "pull request"
 echo "ok releases the approved oldest part only"
 
 jq -n --arg sha "$release" --arg ref "$branch" '[{number: 90, html_url: "https://example.com/90", head: {sha: $sha, ref: $ref, repo: {full_name: "x/site"}}}]' >"$WORK/open"
 gate --requests "$WORK/requests" --open; says 'RELEASE STAAT OPEN'
+grep -q 'PUT pulls/90/ccr/auto_merge {"merge_method":"merge"}' "$WORK/calls" || fail "auto-merge not tried again"
 want=3; request waiting '' now; gate --requests "$WORK/requests" --open; says 'MOET DICHT'; grep -q 'PATCH pulls/90 {"state":"closed"}' "$WORK/calls" || fail "not closed"
 echo "ok closes a release that lost its approval"
 
