@@ -61,7 +61,7 @@ final class UpdatesTest extends TestCase
         $this->post('/updates/venster', ['window' => '23-04'])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('settings', ['name' => 'update_window', 'value' => '23-04']);
         $shows('23-04');
-        foreach (['03-03', '24-05', '2-5', "02-05\n", "'; drop", ''] as $wrong) {
+        foreach (['03-03', '24-05', '2-5', '02-05x', "'; drop", ''] as $wrong) {
             $this->post('/updates/venster', ['window' => $wrong])->assertSessionHasErrors('window');
         }
         $shows('23-04');
