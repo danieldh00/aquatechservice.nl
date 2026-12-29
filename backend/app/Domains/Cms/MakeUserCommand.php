@@ -28,8 +28,6 @@ final class MakeUserCommand extends Command
         }
         $password = Str::password(20, symbols: false);
         $user->password = $password;
-        // Signs out browsers that were remembered with the old password.
-        $user->setRememberToken(Str::random(60));
         $user->save();
 
         $this->info(($user->wasRecentlyCreated ? 'Gebruiker gemaakt' : 'Nieuw wachtwoord ingesteld').": {$email}");

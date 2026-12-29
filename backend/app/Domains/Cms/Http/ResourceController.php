@@ -97,7 +97,9 @@ final class ResourceController
     public function update(Request $request, int $id): RedirectResponse
     {
         $resource = $this->resource($request);
-        $this->save($request, $resource, $resource->query()->findOrFail($id));
+        $item = $resource->query()->findOrFail($id);
+        abort_if($resource->updatePath($id) === null, 403);
+        $this->save($request, $resource, $item);
 
         return back()->with('status', "{$resource->singular()} is opgeslagen.");
     }
@@ -105,7 +107,9 @@ final class ResourceController
     public function destroy(Request $request, int $id): RedirectResponse
     {
         $resource = $this->resource($request);
-        $resource->query()->findOrFail($id)->delete();
+        $item = $resource->query()->findOrFail($id);
+        abort_if($resource->destroyPath($id) === null, 403);
+        $item->delete();
 
         return redirect($resource->indexPath())->with('status', "{$resource->singular()} is verwijderd.");
     }
@@ -126,7 +130,11 @@ final class ResourceController
 
                 return [
                     ...$field->toArray(),
-                    'value' => $field->type === 'image' ? Images::url($value) : ($value ?? ''),
+                    'value' => match ($field->type) {
+                        'image' => Images::url($value),
+                        'password' => '',
+                        default => $value ?? '',
+                    },
                     'locked' => $item !== null && $resource->locked($field, $item),
                 ];
             }, $resource->fields()),
@@ -156,6 +164,9 @@ final class ResourceController
                     $item->setAttribute($field->name, Images::store($file));
                 }
 
+                continue;
+            }
+            if (! $field->saved || ($field->type === 'password' && ! $request->filled($field->name))) {
                 continue;
             }
             $item->setAttribute($field->name, $request->input($field->name));
