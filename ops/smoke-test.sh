@@ -40,6 +40,8 @@ expect /sitemap.xml '<loc>https://aquatechservice.nl/contact</loc>'
 headers="$(docker compose exec -T web wget -qSO /dev/null http://127.0.0.1:8080/over-ons 2>&1)"
 grep -qi 'X-Page-Cache: hit' <<< "$headers" || { echo "WRONG /over-ons does not come from the cache" >&2; exit 1; }
 ! grep -qi 'Set-Cookie' <<< "$headers" || { echo "WRONG the public site sets a cookie" >&2; exit 1; }
+headers="$(docker compose exec -T web wget -qSO - --header 'Host: 127.0.0.1:1234' http://127.0.0.1:8080/over-ons 2>&1)"
+{ grep -qi 'X-Page-Cache: hit' <<< "$headers" && ! grep -qF '127.0.0.1:1234' <<< "$headers"; } || { echo "WRONG a port in the address makes another page" >&2; exit 1; }
 echo 'ok    page cache'
 expect /login 'LoginPage'
 # First the whole answer, then grep: in a pipe `grep -q` stops at the first hit, and with pipefail the broken pipe of the command

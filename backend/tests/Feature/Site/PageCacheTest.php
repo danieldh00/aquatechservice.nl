@@ -61,6 +61,12 @@ final class PageCacheTest extends TestCase
         $visit('/over-ons')->assertHeader('X-Page-Cache', 'miss')->assertJsonPath('url', '/over-ons');
         $visit('/o%76er-ons')->assertHeader('X-Page-Cache', 'hit')->assertJsonPath('url', '/over-ons');
 
+        // With a port in the address.
+        $visit('http://localhost:1234/diensten')->assertHeader('X-Page-Cache', 'miss');
+        $visit('http://localhost/diensten')->assertHeader('X-Page-Cache', 'miss');
+        $visit('http://localhost:1235/diensten')->assertHeader('X-Page-Cache', 'hit');
+        $visit('http://localhost/diensten')->assertHeader('X-Page-Cache', 'hit');
+
         Page::query()->where('name', 'like', Page::LOCATION.'%')->firstOrFail()->update(['name' => Page::LOCATION.'nieuwe één']);
         $visit('/hvtberegening/nieuwe%20%C3%A9%C3%A9n')->assertHeader('X-Page-Cache', 'miss');
         $visit('/hvtberegening/nieuwe%20%C3%A9%C3%A9n')->assertHeader('X-Page-Cache', 'hit');
