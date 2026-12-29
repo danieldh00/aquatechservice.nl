@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { watch } from 'vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
-import type { ContactInfo, FormField, Photo, SeoFinding } from '../model'
+import type { ContactInfo, FormField, Photo, SeoFinding, SeoOffer } from '../model'
 import { slugFrom } from '../slug'
 import { showFirstError, valuesOf } from '../values'
 import { useUnsavedGuard } from '../unsaved'
@@ -26,6 +26,8 @@ const props = defineProps<{
   fields: FormField[]
   /** Null for a new item and for content without a page of its own. */
   seoTips: SeoFinding[] | null
+  /** Null when AI has nothing to add to the tips. */
+  seoAi: SeoOffer | null
   contact?: ContactInfo
   photos?: { storePath: string; items: Photo[] }
 }>()
@@ -56,6 +58,11 @@ function save(): void {
   })
 }
 
+/** Puts a proposal of AI in its field; only Opslaan saves it. */
+function fill(field: string, text: string): void {
+  form[field] = text
+}
+
 async function remove(): Promise<void> {
   if (props.destroyPath !== null && (await askDelete(props.singular)))
     router.delete(props.destroyPath)
@@ -74,7 +81,7 @@ async function remove(): Promise<void> {
   <UiAlert v-if="form.hasErrors" tone="error">Niet opgeslagen: kijk de rode meldingen na.</UiAlert>
 
   <ContactCard v-if="contact" v-bind="contact" />
-  <SeoCard v-if="seoTips" :tips="seoTips" />
+  <SeoCard v-if="seoTips" :tips="seoTips" :ai="seoAi" @fill="fill" />
   <form class="stack" novalidate @submit.prevent="save">
     <FormSections :form="form" :fields="fields" />
     <div><UiButton type="submit" variant="primary" :busy="form.processing">Opslaan</UiButton></div>

@@ -194,7 +194,7 @@ final class SeoTest extends TestCase
         $tips = app(SeoTips::class)->for($item);
         $this->assertNotNull($tips);
 
-        return array_values(array_unique(array_map(static fn (array $tip): string => $tip['check'] ?? '', $tips)));
+        return array_values(array_unique(array_map(static fn (array $tip): string => $tip['check'], $tips)));
     }
 
     /**

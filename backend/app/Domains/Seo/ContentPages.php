@@ -53,6 +53,11 @@ final readonly class ContentPages
         ];
     }
 
+    public function find(string $key): ?ContentPage
+    {
+        return array_find($this->all(), static fn (ContentPage $page): bool => $page->key === $key);
+    }
+
     /** @return list<ContentPage> */
     private function pages(): array
     {
