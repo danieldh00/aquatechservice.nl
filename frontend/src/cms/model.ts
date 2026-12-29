@@ -205,16 +205,20 @@ export interface KpiBar {
   visits: number | null
 }
 
-/** The figures on the dashboard (backend/app/Domains/Statistics/Kpis.php). */
-export interface Kpis {
+/** The totals of a period (backend/app/Domains/Statistics/Kpis.php). */
+export interface KpiSummary {
   days: number
-  from: string
-  until: string
   /** First day with visits, 'd-m-Y'; null as long as there are none. */
   since: string | null
   now: KpiTotals
   /** `has…`: whether that whole period was counted, so that it can be compared. */
   before: KpiTotals & { hasRequests: boolean; hasVisits: boolean }
+}
+
+/** With everything behind them. */
+export interface Kpis extends KpiSummary {
+  from: string
+  until: string
   bars: KpiBar[]
   /** `path` is '' for all addresses outside the sitemap; `visits` is how many started there. */
   pages: { path: string; views: number; visits: number }[]

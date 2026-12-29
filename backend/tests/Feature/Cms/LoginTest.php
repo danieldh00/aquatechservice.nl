@@ -18,7 +18,7 @@ final class LoginTest extends TestCase
     public static function screens(): array
     {
         return [
-            ['GET', '/dashboard'], ['GET', '/profiel'], ['POST', '/profiel'], ['POST', '/sitemap/generate'],
+            ['GET', '/dashboard'], ['GET', '/bezoekcijfers'], ['GET', '/profiel'], ['POST', '/profiel'], ['POST', '/sitemap/generate'],
             ['GET', '/page/content/index'], ['GET', '/page/edit/1'], ['POST', '/page/update/1'], ['POST', '/page/content/store'],
             ['GET', '/projecten/beheren'], ['DELETE', '/projecten/destroy/1/destroy'], ['GET', '/works/beheren'],
             ['POST', '/works/1/photos'], ['POST', '/workImage/update/1'], ['DELETE', '/workImage/destroy/1'],

@@ -1,17 +1,12 @@
 import { expect, test } from 'vitest'
 import { axisTop, barName, kpiTiles, minutes } from './kpi'
-import type { Kpis } from './model'
+import type { KpiSummary } from './model'
 
-const kpis: Kpis = {
+const kpis: KpiSummary = {
   days: 28,
-  from: '02-12-2026',
-  until: '29-12-2026',
   since: '29-12-2026',
   now: { requests: 3, visits: 60, views: 1200, rate: 0.05 },
   before: { requests: 0, visits: 0, views: 0, rate: null, hasRequests: false, hasVisits: false },
-  bars: [],
-  pages: [],
-  sources: [],
 }
 
 test('the axis ends on a round number with a whole number halfway', () => {
@@ -27,13 +22,13 @@ test('a bar is a day or a range', () => {
 })
 
 test('nothing is compared with a time that was not counted', () => {
-  expect(kpiTiles(kpis).map((tile) => [tile.value, tile.hint])).toEqual([
+  expect(Object.values(kpiTiles(kpis)).map((tile) => [tile.value, tile.hint])).toEqual([
     ['3', 'Nog geen eerdere periode om mee te vergelijken'],
     ['60', 'Geteld sinds 29-12-2026'],
     ['1.200', 'Geteld sinds 29-12-2026'],
     ['5%', 'Geteld sinds 29-12-2026'],
   ])
-  expect(kpiTiles({ ...kpis, since: null })[1]).toMatchObject({
+  expect(kpiTiles({ ...kpis, since: null }).visits).toMatchObject({
     value: '–',
     hint: 'Nog niets geteld',
   })
@@ -48,7 +43,7 @@ test('with a full period before it, that is next to it', () => {
     hasRequests: true,
     hasVisits: true,
   }
-  expect(kpiTiles({ ...kpis, before }).map((tile) => tile.hint)).toEqual([
+  expect(Object.values(kpiTiles({ ...kpis, before })).map((tile) => tile.hint)).toEqual([
     '2 in de 4 weken ervoor',
     '50 in de 4 weken ervoor',
     '90 in de 4 weken ervoor',

@@ -6,7 +6,7 @@ use App\Domains\Contact\ContactRequest;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
-/** The figures on the dashboard: new requests and visits, next to the same number of days before. */
+/** The figures on /bezoekcijfers, with the totals also on the dashboard: new requests and visits, next to the same number of days before. */
 final class Kpis
 {
     /** Days of a period and how many of them share a bar. Whole weeks, so that both periods have as many weekends. */

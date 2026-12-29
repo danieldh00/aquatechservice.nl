@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/vue3'
 
 /**
- * Tells the server which page is shown, for the totals on the dashboard of the CMS. It keeps nothing in the browser and
+ * Tells the server which page is shown, for the figures in the CMS. It keeps nothing in the browser and
  * sends nothing about the visitor, only the page and, for the first one, the name of the site
  * with the link and whether it was an advertisement.
  */

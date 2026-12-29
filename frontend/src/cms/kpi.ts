@@ -1,4 +1,4 @@
-import type { Kpis, KpiBar } from './model'
+import type { KpiBar, KpiSummary } from './model'
 import { count } from './search'
 
 const percent = new Intl.NumberFormat('nl-NL', { style: 'percent', maximumFractionDigits: 1 })
@@ -40,23 +40,26 @@ export interface Tile {
 }
 
 /** The figures at the top. Without a full period before it, a tile says since when it counts instead of comparing. */
-export function kpiTiles(kpis: Kpis): Tile[] {
+export function kpiTiles(kpis: KpiSummary): Record<'requests' | 'visits' | 'views' | 'rate', Tile> {
   const { now, before, since } = kpis
   const than = `in de ${periodName(kpis.days)} ervoor`
   const start = since === null ? 'Nog niets geteld' : `Geteld sinds ${since}`
   const visits = (value: string) => (before.hasVisits ? `${value} ${than}` : start)
   const known = (value: number) => (since === null ? '–' : count(value))
-  return [
-    {
+  return {
+    requests: {
       label: 'Nieuwe aanvragen',
       value: count(now.requests),
       hint: before.hasRequests
         ? `${count(before.requests)} ${than}`
         : 'Nog geen eerdere periode om mee te vergelijken',
-      path: '/contact/index',
     },
-    { label: 'Bezoeken', value: known(now.visits), hint: visits(count(before.visits)) },
-    { label: 'Bekeken pagina’s', value: known(now.views), hint: visits(count(before.views)) },
-    { label: 'Aanvragen per bezoek', value: rate(now.rate), hint: visits(rate(before.rate)) },
-  ]
+    visits: { label: 'Bezoeken', value: known(now.visits), hint: visits(count(before.visits)) },
+    views: {
+      label: 'Bekeken pagina’s',
+      value: known(now.views),
+      hint: visits(count(before.views)),
+    },
+    rate: { label: 'Aanvragen per bezoek', value: rate(now.rate), hint: visits(rate(before.rate)) },
+  }
 }

@@ -57,6 +57,24 @@ export const CONTENT: MenuItem[] = [
     under: ['/seo-tips'],
     icon: '<circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/><path d="m8 11.5 2 2 4-4.5"/>',
   },
+]
+
+export const CONTACT: MenuItem[] = [
+  {
+    label: 'Contactformulier',
+    path: '/contact/index',
+    under: ['/contact/'],
+    icon: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
+  },
+]
+
+export const FIGURES: MenuItem[] = [
+  {
+    label: 'Bezoekcijfers',
+    path: '/bezoekcijfers',
+    under: ['/bezoekcijfers'],
+    icon: '<path d="M4 20h16"/><path d="M7 20v-7"/><path d="M12 20V5"/><path d="M17 20v-10"/>',
+  },
   {
     label: 'Google-cijfers',
     path: '/google-cijfers',
@@ -68,15 +86,6 @@ export const CONTENT: MenuItem[] = [
     path: '/clarity-cijfers',
     under: ['/clarity-cijfers'],
     icon: '<path d="m5 3 6 17 2.5-7L20 10.5z"/><path d="m14 14 6 6"/>',
-  },
-]
-
-export const CONTACT: MenuItem[] = [
-  {
-    label: 'Contactformulier',
-    path: '/contact/index',
-    under: ['/contact/'],
-    icon: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
   },
 ]
 
@@ -101,7 +110,7 @@ export const SITE_ICON =
 
 /** The menu item an address belongs to. */
 export function currentItem(url: string): MenuItem | undefined {
-  return [DASHBOARD, ...CONTENT, ...CONTACT, ...ADMIN, SETTINGS].find((item) =>
+  return [DASHBOARD, ...CONTENT, ...CONTACT, ...FIGURES, ...ADMIN, SETTINGS].find((item) =>
     item.under.some((start) => url.startsWith(start)),
   )
 }

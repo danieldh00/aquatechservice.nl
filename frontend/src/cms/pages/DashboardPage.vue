@@ -1,60 +1,64 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { Head, Link, usePage } from '@inertiajs/vue3'
-import type { CmsProps, Kpis } from '../model'
-import KpiOverview from '../components/KpiOverview.vue'
+import type { CmsProps, KpiSummary, Row } from '../model'
+import { kpiTiles, periodName } from '../kpi'
+import DataTable from '../components/DataTable.vue'
+import KpiTiles from '../components/KpiTiles.vue'
+import UiAlert from '../components/ui/UiAlert.vue'
+import UiCard from '../components/ui/UiCard.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 
-defineProps<{
-  periods: number[]
-  kpis: Kpis
-  tiles: { label: string; path: string; count: number }[]
+const props = defineProps<{
+  kpis: KpiSummary
+  figuresPath: string
+  requestsPath: string
+  /** The newest requests. */
+  latest: Row[]
+  /** Requests of which the mail did not go out. */
+  failedMails: number
 }>()
 const page = usePage<CmsProps>()
+
+const tiles = computed(() => {
+  const all = kpiTiles(props.kpis)
+  return [
+    { ...all.requests, path: props.requestsPath },
+    { ...all.visits, path: props.figuresPath },
+    { ...all.rate, path: props.figuresPath },
+  ]
+})
 </script>
 
 <template>
   <Head title="Dashboard" />
   <UiPageHeader
     :title="`Welkom, ${page.props.user?.name ?? ''}`"
-    subtitle="Beheer hier de inhoud van aquatechservice.nl."
+    :subtitle="`De afgelopen ${periodName(kpis.days)} op aquatechservice.nl.`"
   />
-  <KpiOverview :kpis="kpis" :periods="periods" />
-  <h2>Inhoud</h2>
-  <div class="tiles">
-    <Link v-for="tile in tiles" :key="tile.path" :href="tile.path" class="card">
-      <strong>{{ tile.count }}</strong>
-      <span>{{ tile.label }}</span>
-    </Link>
-  </div>
+  <UiAlert v-if="failedMails > 0" tone="error"
+    >{{
+      failedMails === 1
+        ? 'Van 1 aanvraag is de mail niet verstuurd.'
+        : `Van ${String(failedMails)} aanvragen is de mail niet verstuurd.`
+    }}
+    <Link :href="requestsPath">Bekijk de aanvragen</Link></UiAlert
+  >
+  <KpiTiles :tiles="tiles" />
+  <UiCard title="Laatste aanvragen">
+    <template #actions><Link :href="requestsPath">Alle aanvragen</Link></template>
+    <DataTable
+      label="Laatste aanvragen"
+      :columns="[
+        { key: 'date', label: 'Datum' },
+        { key: 'name', label: 'Naam' },
+        { key: 'phone', label: 'Telefoon', short: true },
+      ]"
+      :rows="latest"
+    >
+      <template #actions="{ row }">
+        <Link v-if="row.editPath" :href="row.editPath">Bekijken</Link>
+      </template>
+    </DataTable>
+  </UiCard>
 </template>
-
-<style scoped>
-h2 {
-  margin: 28px 0 12px;
-  color: var(--at-navy);
-  font-size: 18px;
-}
-
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 16px;
-}
-
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: var(--color-text);
-  text-decoration: none;
-}
-
-.card:hover {
-  border-color: var(--at-green);
-}
-
-strong {
-  color: var(--at-navy);
-  font-size: 26px;
-}
-</style>

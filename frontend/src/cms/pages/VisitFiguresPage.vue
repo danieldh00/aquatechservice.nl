@@ -1,19 +1,20 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Link } from '@inertiajs/vue3'
+import { Head, Link } from '@inertiajs/vue3'
 import type { Kpis, Row } from '../model'
 import { barName, kpiTiles, pageName, rate } from '../kpi'
 import { count } from '../search'
-import BarChart from './BarChart.vue'
-import DataTable from './DataTable.vue'
-import KpiTiles from './KpiTiles.vue'
-import PeriodPicker from './PeriodPicker.vue'
-import UiCard from './ui/UiCard.vue'
+import BarChart from '../components/BarChart.vue'
+import DataTable from '../components/DataTable.vue'
+import KpiTiles from '../components/KpiTiles.vue'
+import PeriodPicker from '../components/PeriodPicker.vue'
+import UiCard from '../components/ui/UiCard.vue'
+import UiPageHeader from '../components/ui/UiPageHeader.vue'
 
 /** New requests and visits in one period, with where the visitors came from and what they looked at. */
 const props = defineProps<{ kpis: Kpis; periods: number[] }>()
 
-const tiles = computed(() => kpiTiles(props.kpis))
+const tiles = computed(() => Object.values(kpiTiles(props.kpis)))
 const charts = computed(() => [
   {
     title: 'Aanvragen',
@@ -63,8 +64,13 @@ const sources = computed(() =>
 </script>
 
 <template>
+  <Head title="Bezoekcijfers" />
+  <UiPageHeader
+    title="Bezoekcijfers"
+    subtitle="Aanvragen en bezoeken op aquatechservice.nl, geteld door de website zelf."
+  />
   <section class="stack" aria-label="Aanvragen en bezoeken">
-    <PeriodPicker path="/dashboard" :periods="periods" :days="kpis.days" :only="['kpis']"
+    <PeriodPicker path="/bezoekcijfers" :periods="periods" :days="kpis.days" :only="['kpis']"
       >{{ kpis.from }} tot en met vandaag</PeriodPicker
     >
     <KpiTiles :tiles="tiles" />
