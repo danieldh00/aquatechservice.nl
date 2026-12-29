@@ -1,0 +1,21 @@
+// TinyMCE with only the parts the CMS uses, in a chunk that loads with the first editor.
+import tinymce from 'tinymce'
+import 'tinymce/icons/default'
+import 'tinymce/themes/silver'
+import 'tinymce/models/dom'
+import 'tinymce/skins/ui/oxide/skin'
+import 'tinymce/skins/ui/oxide/content'
+import 'tinymce/skins/content/default/content'
+import 'tinymce/plugins/advlist'
+import 'tinymce/plugins/anchor'
+import 'tinymce/plugins/autolink'
+import 'tinymce/plugins/charmap'
+import 'tinymce/plugins/code'
+import 'tinymce/plugins/image'
+import 'tinymce/plugins/link'
+import 'tinymce/plugins/lists'
+import 'tinymce/plugins/pagebreak'
+import 'tinymce/plugins/preview'
+import 'tinymce-i18n/langs8/nl'
+
+export default tinymce

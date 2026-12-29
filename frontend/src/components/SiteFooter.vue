@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { photoBackground } from '../site/background'
 import { DOCUMENTS, EMAIL, FOOTER_MENU, PHONE } from '../site/company'
+import { useMeasuring } from '../site/measuring'
 import type { SharedProps } from '../site/model'
 import FooterColumn from './FooterColumn.vue'
 import FooterLinks from './FooterLinks.vue'
@@ -8,6 +9,7 @@ import SocialIcons from './SocialIcons.vue'
 
 defineProps<{ footer: SharedProps['footer'] }>()
 
+const { services, ask } = useMeasuring()
 const year = new Date().getFullYear()
 </script>
 
@@ -38,6 +40,14 @@ const year = new Date().getFullYear()
           8072 GP Nunspeet
         </p>
         <FooterLinks :links="DOCUMENTS" />
+        <a
+          v-if="services.length > 0"
+          href="#"
+          role="button"
+          class="item_click cookies_change"
+          @click.prevent="ask"
+          >Cookies</a
+        >
       </FooterColumn>
     </div>
   </div>

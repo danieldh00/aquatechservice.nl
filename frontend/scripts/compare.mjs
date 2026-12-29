@@ -16,6 +16,8 @@ import { chromium } from 'playwright'
 const APP = process.env.APP_URL ?? 'http://127.0.0.1:8000'
 const OLD = 'https://aquatechservice.nl'
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
+/** The old pages. Their images, PDFs and stylesheet are in the root: the new site uses those too. */
+const PAGES = join(ROOT, 'old-site')
 const OUTPUT = fileURLToPath(new URL('../compare-output', import.meta.url))
 const WORKERS = 4
 const ATTEMPTS = 3
@@ -43,6 +45,16 @@ const SAMPLE = [
 /** Not built yet (login) or a redirect. */
 const SKIP = new Set(['/login', '/quotation', '/levering/producten'])
 
+/**
+ * Shows another page than the old site, on purpose: the old site took the first name with the text in it, so that Doorn
+ * showed Apeldoorn. Daniël chose on 2026-12-29 to show the page of that name; PagesTest checks it.
+ */
+const CHANGED = new Set([
+  '/hvtberegening/doorn',
+  '/hvtberegening/huizen',
+  '/hvtberegening/waterbron-laten-maken-nunspeet',
+])
+
 const TYPES = {
   '.html': 'text/html; charset=UTF-8',
   '.css': 'text/css',
@@ -54,34 +66,23 @@ const TYPES = {
 
 /** All captured pages, as paths. */
 async function capturedPaths() {
-  const other = new Set([
-    'backend',
-    'frontend',
-    'ops',
-    'vps',
-    'css',
-    'img',
-    'pdf',
-    'storage',
-    '.git',
-  ])
   const paths = []
   async function walk(directory) {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
-      if (entry.isDirectory() && !(directory === ROOT && other.has(entry.name))) {
+      if (entry.isDirectory()) {
         await walk(join(directory, entry.name))
       } else if (entry.name === 'index.html') {
-        paths.push(`/${relative(ROOT, directory)}`)
+        paths.push(`/${relative(PAGES, directory)}`)
       }
     }
   }
-  await walk(ROOT)
-  return paths.filter((path) => !SKIP.has(path)).sort()
+  await walk(PAGES)
+  return paths.filter((path) => !SKIP.has(path) && !CHANGED.has(path)).sort()
 }
 
 const oldFile = (path) => {
   const name = decodeURIComponent(path)
-  return join(ROOT, extname(name) === '' ? `${name}/index.html` : name)
+  return extname(name) === '' ? join(PAGES, name, 'index.html') : join(ROOT, name)
 }
 const address = (origin, path) => origin + encodeURI(path)
 
@@ -109,13 +110,25 @@ function outline({ html, origins }) {
   ]
   const ignored = 'script, style, link, noscript, [name="_token"], [id^="my_name_"][id$="_wrap"]'
   for (const element of page.body.querySelectorAll(ignored)) element.remove()
+  // The new form asks for a postcode and house number instead of an address, on purpose. The place must be the same.
+  for (const input of page.querySelectorAll('.contact_form [name="address"]')) {
+    input.closest('.item').replaceWith(page.createElement('address-fields'))
+  }
+  for (const fields of page.querySelectorAll('.contact_form .address_fields')) {
+    fields.replaceWith(page.createElement('address-fields'))
+  }
 
   const walk = (node, depth) => {
     if (node.nodeType === Node.TEXT_NODE) {
       const text = node.data.replace(/[ \t\r\n]+/g, ' ').trim()
       if (text !== '') lines.push(' '.repeat(depth) + text)
     } else if (node.nodeType === Node.ELEMENT_NODE) {
-      const attributes = [...node.attributes].map(({ name, value }) => {
+      // Keeps what a visitor fills in out of the recordings of Microsoft Clarity; the old site did not have that.
+      // An empty value says nothing, and the new form leaves it out on purpose (FormField.vue).
+      const old = [...node.attributes].filter(
+        ({ name, value }) => name !== 'data-clarity-mask' && !(name === 'value' && value === ''),
+      )
+      const attributes = old.map(({ name, value }) => {
         if (name === 'class') return `class=${[...node.classList].sort().join(' ')}`
         if (name === 'style') return `style=${own(node.style.cssText)}`
         if (name === 'href' || name === 'src' || name === 'action') {
@@ -149,10 +162,13 @@ async function pixelDifference([before, after]) {
   const size = (image) => `${image.canvas.width}x${image.canvas.height}`
   if (size(a) !== size(b)) return { count: -1, note: `size ${size(a)} became ${size(b)}` }
   let count = 0
-  const old = new Uint32Array(a.pixels.data.buffer)
+  const old = a.pixels.data
   const now = new Uint32Array(b.pixels.data.buffer)
-  for (let index = 0; index < old.length; index++) {
-    if (old[index] === now[index]) continue
+  // The browser rounds the edge of a border differently by a step or two of 255 when something else on the page changed.
+  const same = (index) =>
+    [0, 1, 2].every((color) => Math.abs(old[index + color] - b.pixels.data[index + color]) <= 2)
+  for (let index = 0; index < now.length; index++) {
+    if (same(index * 4)) continue
     count++
     now[index] = 0xff0000ff
   }
@@ -222,6 +238,12 @@ async function screenshot(context, url) {
   for (const slider of await sliders.all()) {
     await slider.and(page.locator('.slick-initialized')).waitFor({ state: 'attached' })
   }
+  // The file field looks better than on the old site, on purpose: the same space without a picture on both.
+  // The notice about cookies and its link in the footer are new, and so are the fields for the address, also on purpose.
+  await page.addStyleTag({
+    content:
+      ".contact_form .item:has([name='address']), .address_fields { display: none !important } .cookies, .cookies_change { display: none !important } input[type='file'] { height: 37px !important; visibility: hidden !important }",
+  })
   await page.evaluate(() => document.fonts.ready)
   const image = await page.screenshot({ fullPage: true, animations: 'disabled' })
   await page.close()
@@ -244,7 +266,9 @@ async function compareScreens(browser, paths) {
       else await route.fulfill({ body, contentType: TYPES[extname(file)] })
     })
     // No measurements in the statistics of the real site.
-    await context.route(/googletagmanager|google-analytics|leadinfo/, (route) => route.abort())
+    await context.route(/googletagmanager|google-analytics|clarity\.ms|leadinfo/, (route) =>
+      route.abort(),
+    )
     await each(paths, async (path) => {
       // The browser sometimes draws a letter one pixel differently. A real difference is there every time.
       let before, after, result

@@ -36,10 +36,38 @@ expect / 'data-server-rendered="true"'
 expect /over-ons '<title data-inertia>Over Aquatech Service</title>'
 expect '/diensten/water-&-pomptechniek' 'Op zoek naar een waterpomp?'
 expect /sitemap.xml '<loc>https://aquatechservice.nl/contact</loc>'
+# Only a page that the ssr container rendered is kept, so this tests both.
+headers="$(docker compose exec -T web wget -qSO /dev/null http://127.0.0.1:8080/over-ons 2>&1)"
+grep -qi 'X-Page-Cache: hit' <<< "$headers" || { echo "WRONG /over-ons does not come from the cache" >&2; exit 1; }
+! grep -qi 'Set-Cookie' <<< "$headers" || { echo "WRONG the public site sets a cookie" >&2; exit 1; }
+echo 'ok    page cache'
+expect /login 'LoginPage'
+# First the whole answer, then grep: in a pipe `grep -q` stops at the first hit, and with pipefail the broken pipe of the command
+# before it then fails the test now and then.
+made="$(docker compose exec -T app php artisan cms:gebruiker smoke@example.com)"
+grep -q Wachtwoord <<< "$made" || { echo 'WRONG cms:gebruiker' >&2; exit 1; }
+docker compose exec -T app php artisan search-console:bijwerken
+# An image from the CMS is on the volume of `app`, one of the old site in the image of `web`.
+docker compose exec -T app sh -c 'mkdir -p storage/app/public/images && echo smoke-image > storage/app/public/images/1_smoke.png'
+expect /storage/images/1_smoke.png smoke-image
+expect /storage/images/1716884972_hvt-beregening-beregeningstechniek.webp WEBP
+# Kept first, mailed after the answer; without settings that ends in an error with the request.
+answer="$(docker compose exec -T web wget -qO - --header 'Accept: application/json' \
+  --post-data 'first_name=Smoke&last_name=Test&email=smoke@example.com&message=Test' \
+  http://127.0.0.1:8080/contact/vraag/indienen)"
+grep -qF 'bedankt' <<< "$answer" || { echo 'WRONG the answer of the contact form' >&2; exit 1; }
+sleep 1
+[ "$(docker compose exec -T db psql -U app -d aquatechservice -Atc 'select count(mail_error) from contact_requests')" = 1 ] \
+  || { echo 'WRONG the contact form' >&2; exit 1; }
+echo 'ok    contact form'
 expect /robots.txt 'Sitemap:'
+headers="$(docker compose exec -T web wget -qSO /dev/null http://127.0.0.1:8080/css/style.css 2>&1)"
+grep -qi 'X-Robots-Tag: noindex' <<< "$headers" || { echo 'WRONG no noindex outside aquatechservice.nl' >&2; exit 1; }
+echo 'ok    noindex outside aquatechservice.nl'
 expect /css/style.css 'service_block'
-asset="$(get / | grep -oE '/build/assets/app-[^"]+\.js' | head -1)"
+asset="$(get / | grep -oE '/build/assets/app-[^"]+\.js' | sed -n 1p)"
 expect "$asset" 'function'
-docker compose exec -T app sh -c 'DB_PASSWORD=$(cat "$DB_PASSWORD_FILE") php -r "new PDO(\"pgsql:host=db;dbname=aquatechservice\", \"app\", getenv(\"DB_PASSWORD\"));"'
-echo 'ok    PostgreSQL'
+# What a page from before an update asks for: the web container keeps the built files of earlier releases on a volume.
+docker compose exec -T web sh -c 'echo earlier-build > /srv/kept/build/assets/earlier.js'
+expect /build/assets/earlier.js earlier-build
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' $(docker compose ps -q)

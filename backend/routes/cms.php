@@ -1,0 +1,99 @@
+<?php
+
+use App\Domains\Clarity\ConnectionController as ClarityConnectionController;
+use App\Domains\Clarity\FiguresController as ClarityFiguresController;
+use App\Domains\Cms\Http\AccountController;
+use App\Domains\Cms\Http\ArchiveController;
+use App\Domains\Cms\Http\ContactImportController;
+use App\Domains\Cms\Http\ContactRequestController;
+use App\Domains\Cms\Http\DashboardController;
+use App\Domains\Cms\Http\GraphSetupController;
+use App\Domains\Cms\Http\LoginController;
+use App\Domains\Cms\Http\ProjectPhotoController;
+use App\Domains\Cms\Http\ResourceController;
+use App\Domains\Cms\Http\SettingsController;
+use App\Domains\Cms\Http\SitemapController;
+use App\Domains\Cms\Http\UpdateController;
+use App\Domains\Cms\Resources\ContactRequests;
+use App\Domains\Cms\Resources\Resource;
+use App\Domains\SearchConsole\ConnectionController;
+use App\Domains\SearchConsole\FiguresController;
+use App\Domains\Seo\SeoController;
+use App\Domains\Seo\SeoSuggestionController;
+use App\Domains\Statistics\FiguresController as VisitFiguresController;
+use Illuminate\Support\Facades\Route;
+
+// The CMS, at the addresses of the old one. What was a plain link there but changed something is a DELETE or POST here.
+Route::middleware('guest')->group(function (): void {
+    Route::get('/login', [LoginController::class, 'show'])->name('login');
+    Route::post('/login', [LoginController::class, 'store']);
+});
+
+Route::middleware('auth')->group(function (): void {
+    Route::post('/logout', [LoginController::class, 'destroy']);
+    Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get(VisitFiguresController::PATH, VisitFiguresController::class);
+    Route::get('/profiel', [AccountController::class, 'edit']);
+    Route::post('/profiel', [AccountController::class, 'update']);
+    Route::get(SettingsController::PATH, [SettingsController::class, 'contact']);
+    Route::post(SettingsController::PATH, [SettingsController::class, 'saveContact']);
+    Route::get(SettingsController::MEASURING, [SettingsController::class, 'measuring']);
+    Route::post(SettingsController::MEASURING, [SettingsController::class, 'saveMeasuring']);
+    Route::get(GraphSetupController::PATH, [SettingsController::class, 'microsoft']);
+    Route::get(SettingsController::AI, [SettingsController::class, 'ai']);
+    Route::post(SettingsController::AI, [SettingsController::class, 'saveAi']);
+    Route::delete(SettingsController::AI, [SettingsController::class, 'removeAiKey']);
+    Route::post(SettingsController::AI.'/test', [SettingsController::class, 'testAi'])->middleware('throttle:10,10');
+    Route::post(SettingsController::PATH.'/testmail', [SettingsController::class, 'test']);
+    Route::post(GraphSetupController::PATH, [GraphSetupController::class, 'start'])->middleware('throttle:10,10');
+    Route::post(GraphSetupController::PATH.'/afronden', [GraphSetupController::class, 'finish']);
+    Route::delete(GraphSetupController::PATH, [GraphSetupController::class, 'cancel']);
+    Route::get(UpdateController::PATH, [UpdateController::class, 'show']);
+    Route::get(UpdateController::PATH.'/status', [UpdateController::class, 'state']);
+    Route::post(UpdateController::PATH, [UpdateController::class, 'store'])->middleware('throttle:20,10');
+    Route::post(UpdateController::PATH.'/venster', [UpdateController::class, 'saveWindow']);
+    Route::get(SeoController::PATH, SeoController::class);
+    Route::post(SeoSuggestionController::PATH.'/{key}', SeoSuggestionController::class)->where('key', '(pages|services|projects):[0-9]{1,9}');
+    Route::get(ConnectionController::PATH, [ConnectionController::class, 'show']);
+    Route::post(ConnectionController::PATH, [ConnectionController::class, 'store'])->middleware('throttle:10,10');
+    Route::post(ConnectionController::PATH.'/controleren', [ConnectionController::class, 'connect'])->middleware('throttle:20,10');
+    Route::delete(ConnectionController::PATH, [ConnectionController::class, 'destroy']);
+    Route::get(FiguresController::PATH, [FiguresController::class, 'show']);
+    Route::post(FiguresController::PATH.'/indexering', [FiguresController::class, 'index'])->middleware('throttle:60,10');
+    Route::get(ClarityConnectionController::PATH, [ClarityConnectionController::class, 'show']);
+    Route::post(ClarityConnectionController::PATH, [ClarityConnectionController::class, 'store'])->middleware('throttle:5,60');
+    Route::delete(ClarityConnectionController::PATH, [ClarityConnectionController::class, 'destroy']);
+    Route::get(ClarityFiguresController::PATH, ClarityFiguresController::class);
+    Route::post('/sitemap/generate', SitemapController::class);
+    Route::get(ArchiveController::PATH, [ArchiveController::class, 'index']);
+    Route::post(ArchiveController::PATH.'/terugzetten', [ArchiveController::class, 'restore']);
+    Route::post(ArchiveController::PATH.'/verwijderen', [ArchiveController::class, 'destroy']);
+
+    foreach (Resource::all() as $resource) {
+        // A path for item 0 becomes one with a parameter.
+        $item = static fn (?string $path): ?string => $path === null ? null : str_replace('/0', '/{id}', $path);
+        $routes = [
+            ['GET', $resource->indexPath(), 'index'],
+            ['GET', $resource->createPath(), 'create'],
+            ['POST', $resource->storePath(), 'store'],
+            ['GET', $item($resource->editPath(0)), 'edit'],
+            ['POST', $item($resource->updatePath(0)), 'update'],
+            ['DELETE', $item($resource->destroyPath(0)), 'destroy'],
+            ['POST', $resource->bulkDestroy()['path'] ?? null, 'destroyMany'],
+        ];
+        foreach ($routes as [$method, $path, $action]) {
+            if ($path !== null) {
+                Route::match([$method], $path, [ResourceController::class, $action])
+                    ->defaults('resource', $resource::class)->where('id', '[0-9]{1,9}');
+            }
+        }
+    }
+
+    Route::get(ContactRequests::IMPORT, [ContactImportController::class, 'show']);
+    Route::post(ContactRequests::IMPORT, [ContactImportController::class, 'store']);
+    Route::get('/contact/photo/{id}', [ContactRequestController::class, 'photo'])->where('id', '[0-9]{1,9}');
+    Route::post('/contact/mail/{id}', [ContactRequestController::class, 'mail'])->where('id', '[0-9]{1,9}');
+    Route::post('/works/{id}/photos', [ProjectPhotoController::class, 'store'])->where('id', '[0-9]{1,9}');
+    Route::post('/workImage/update/{id}', [ProjectPhotoController::class, 'update'])->where('id', '[0-9]{1,9}');
+    Route::delete('/workImage/destroy/{id}', [ProjectPhotoController::class, 'destroy'])->where('id', '[0-9]{1,9}');
+});

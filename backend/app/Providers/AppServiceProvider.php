@@ -2,18 +2,27 @@
 
 namespace App\Providers;
 
-use App\Domains\Site\Captured\CapturedPageReader;
-use App\Domains\Site\Captured\CapturedPages;
+use App\Domains\Settings\Settings;
+use App\Domains\Site\DatabasePages;
+use App\Domains\Site\PageCache;
 use App\Domains\Site\PageContent;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->singleton(PageContent::class, static fn (): PageContent => new CapturedPages(
-            config()->string('site.captured_path'),
-            new CapturedPageReader,
-        ));
+        $this->app->bind(PageContent::class, DatabasePages::class);
+        // Read once per request.
+        $this->app->scoped(Settings::class);
+    }
+
+    public function boot(): void
+    {
+        // Every change of the content, wherever it comes from.
+        Event::listen(['eloquent.saved: App\Domains\Site\Models\*', 'eloquent.deleted: App\Domains\Site\Models\*'], static function (): void {
+            PageCache::clear();
+        });
     }
 }

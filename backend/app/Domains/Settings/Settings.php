@@ -1,0 +1,129 @@
+<?php
+
+namespace App\Domains\Settings;
+
+use App\Domains\Site\PageCache;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\Crypt;
+
+/** What can be set in the CMS. Everything is text; a name that was never saved has its default. */
+final class Settings
+{
+    public const string RECIPIENTS = 'contact_recipients';
+
+    public const string SUBJECT = 'contact_subject';
+
+    public const string SEND_COPY = 'contact_send_copy';
+
+    public const string COPY_SUBJECT = 'contact_copy_subject';
+
+    public const string COPY_TEXT = 'contact_copy_text';
+
+    public const string TENANT_ID = 'graph_tenant_id';
+
+    public const string CLIENT_ID = 'graph_client_id';
+
+    public const string CLIENT_SECRET = 'graph_client_secret';
+
+    /** The last day of the secret, as 2026-12-31; '' when it is not known. */
+    public const string CLIENT_SECRET_UNTIL = 'graph_client_secret_until';
+
+    /** The identity of the app in Entra ID, when it may only mail from the mailbox of the sender; '' when from every one. */
+    public const string LIMITED_APP = 'graph_limited_app';
+
+    public const string SENDER = 'graph_sender';
+
+    public const string ANALYTICS_ID = 'google_analytics_id';
+
+    public const string CLARITY_ID = 'microsoft_clarity_id';
+
+    /** Token to read the figures of Clarity. */
+    public const string CLARITY_TOKEN = 'microsoft_clarity_token';
+
+    /** Key for the API of Anthropic (Claude); '' when there are no AI suggestions. */
+    public const string AI_KEY = 'ai_key';
+
+    public const string AI_MODEL = 'ai_model';
+
+    /** Address and private key of the service account that reads Google Search Console. */
+    public const string SEARCH_EMAIL = 'search_console_email';
+
+    public const string SEARCH_KEY = 'search_console_key';
+
+    /** The property it reads; '' until that works. */
+    public const string SEARCH_SITE = 'search_console_site';
+
+    /** Name of the file on the site that proves to Google that the account belongs to it. Not a secret. */
+    public const string SEARCH_FILE = 'search_console_file';
+
+    /** When the site updates by itself (App\Domains\Updates\UpdateWindow); the update script reads it from the database. */
+    public const string UPDATE_WINDOW = 'update_window';
+
+    private const array DEFAULTS = [
+        self::SUBJECT => 'Nieuwe aanvraag via aquatechservice.nl',
+        self::SEND_COPY => '1',
+        self::COPY_SUBJECT => 'Uw aanvraag bij Aquatech Service',
+        self::COPY_TEXT => 'Bedankt voor uw aanvraag. Wij nemen zo snel mogelijk contact met u op. Hieronder ziet u wat u heeft ingevuld.',
+        // The account of the old site.
+        self::ANALYTICS_ID => 'G-2NH9WDVCWF',
+    ];
+
+    /** Never shown again after saving, and encrypted in the database. */
+    public const array SECRETS = [self::CLIENT_SECRET, self::AI_KEY, self::SEARCH_KEY, self::CLARITY_TOKEN];
+
+    /** @var array<string, string>|null */
+    private ?array $saved = null;
+
+    public function get(string $name): string
+    {
+        $value = $this->saved()[$name] ?? null;
+        if ($value === null) {
+            return self::DEFAULTS[$name] ?? '';
+        }
+        if (! in_array($name, self::SECRETS, true) || $value === '') {
+            return $value;
+        }
+        try {
+            return Crypt::decryptString($value);
+        } catch (DecryptException) {
+            // Another APP_KEY, after a restore for example: the same as not set, so that the screen asks for it again.
+            return '';
+        }
+    }
+
+    /** @param  array<string, string>  $values */
+    public function save(array $values): void
+    {
+        foreach ($values as $name => $value) {
+            $isSecret = in_array($name, self::SECRETS, true) && $value !== '';
+            Setting::query()->updateOrCreate(['name' => $name], ['value' => $isSecret ? Crypt::encryptString($value) : $value]);
+        }
+        $this->saved = null;
+        PageCache::clear();
+    }
+
+    /** @return list<string> Addresses that get the requests of the contact form. */
+    public function recipients(): array
+    {
+        return self::addresses($this->get(self::RECIPIENTS));
+    }
+
+    /** @return list<string> One per line, or with a comma or semicolon in between. */
+    public static function addresses(string $text): array
+    {
+        return array_values(array_unique(array_filter(preg_split('/[\s,;]+/', $text) ?: [], static fn (string $address): bool => $address !== '')));
+    }
+
+    /** @return array<string, string> */
+    private function saved(): array
+    {
+        if ($this->saved === null) {
+            $this->saved = [];
+            foreach (Setting::query()->get() as $setting) {
+                $this->saved[$setting->name] = $setting->value;
+            }
+        }
+
+        return $this->saved;
+    }
+}

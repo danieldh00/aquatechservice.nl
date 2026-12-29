@@ -5,22 +5,122 @@
 | `backend/` | The new site: Laravel 13, PHP 8.5 |
 | `frontend/` | The pages and components of the new site: Vue 3, rendered on the server with Inertia SSR |
 | `ops/` | The new site in Docker: PHP-FPM, SSR, nginx and PostgreSQL, each in its own container |
-| `vps/` | The old sites on a VPS, see `vps/README.md` |
-| everything else | The captured copy of the old site, see `MISSING.md` |
+| `vps/` | Server scripts: the new site on apps01 and the old sites on a VPS, see `vps/README.md` |
+| `old-site/` | The captured pages of the old site, which `npm run compare` puts next to the new ones, see `MISSING.md` |
+| `css/`, `img/`, `pdf/`, `storage/`, `favicon.ico` | Files of the old site that the new site uses too |
 
 ## Status of the new site
-All public pages are there and equal to the old ones. Their content comes straight from the captured copy: `CapturedPages`
-reads it, behind the interface `PageContent`. Nothing is imported yet.
+All public pages are there, equal to the old ones, and come from PostgreSQL (`DatabasePages`). The migrations make the tables
+and put in the content of the old CMS as it was on 2026-12-29 (`backend/database/content/site.json`).
 
-This waits until the CMS of the old site has been seen: the tables, the import, the admin with its login, and sending the
-contact and quote forms (they are shown, but there is no route that receives them). A version that reads the database then
-takes the place of `CapturedPages` in `AppServiceProvider`; the Vue side keeps its data (`frontend/src/site/model.ts`).
+The admin and the contact and quote forms are there too, see below.
+
+The addresses are those of the old site and must stay that way. The less obvious rules, with tests in `PagesTest`:
+- `/hvtberegening/<text>` shows the first page that has the text in its name, so `/hvtberegening/maarsbergen` works although
+  that page has another kind of name. A page with exactly that name goes first, unlike on the old site, where
+  `/hvtberegening/doorn` showed Apeldoorn. Without a match it goes to the homepage.
+- Capitals and accents do not matter after `/hvtberegening/`, `/diensten/` and `/project/`.
+- An address with a slash at the end goes to the one without (301).
+
+## The admin
+On `/login`, with the screens and the addresses of the old CMS and the look of the Aquatech project. Make a user with
+`php artisan cms:gebruiker <email> --naam=<name>` (in the `app` container); it prints the password once.
+- `backend/app/Domains/Cms/Resources/`: one class per kind of content describes its list and form. `ResourceController` and the
+  pages `ResourceIndex` and `ResourceForm` do the rest, so a new kind of content is one class and a line in the menu.
+- `frontend/src/cms/`: its own Vite entry, so the public site loads nothing of it.
+- Uploaded images are in `backend/storage/app/public/images`, on the volume `app`.
+- Under Versie en updates (`App\Domains\Updates`) the server can be asked to look for a new version or to install it; how that
+  works is in `vps/README.md`. Without `SITE_UPDATE_PATH`, as in development, the screen only says that it is not set up.
+
+## The archive
+What is deleted in the admin goes to `/archief` first (`App\Domains\Cms\Archive`, soft deletes of Laravel): it is off the site at
+once and can be put back with the same address, or be deleted for good. Nothing leaves the archive by itself.
+- An address or e-mail address in the archive can be used again. Then the archived item only comes back once it is free.
+- Photos go and come back with their service or project. The files stay until it is deleted for good, and an uploaded photo keeps
+  working at its own address until then; the photo of a contact request is only for the admin.
+- An archived user loses the password, so putting one back gives no access until somebody sets a new one.
+- Never go back to a version from before the archive while something is in it: that version shows all of it on the site.
+- Pages cannot be deleted. A new kind of content needs `SoftDeletes`, the column `deleted_at` and a line in `Archive::KINDS`.
+
+## Visits and requests
+`App\Domains\Statistics` counts the visits itself, because Google Analytics misses everybody who refuses its cookies. The browser
+tells the server which page it shows (`frontend/src/site/count-visit.ts`, `POST /bezoek`), as pages come from caches. There are no
+cookies and no visitor numbers: `page_views` only has totals per day, page and kind of source, and it must stay that way, or
+visitors have to be asked first. A visit is a page that was opened from outside the site. Left out are known bots, and browsers with
+the session cookie of the admin. `Kpis` puts the visits next to the new requests; imported requests of the old CMS do not count, and
+a period is only compared with the one before when that was counted as a whole. All of it is on `/bezoekcijfers`. The dashboard only has
+what matters now: three totals of the last four weeks, the newest requests and failed mails. Give other figures their own screen.
+
+The kind of source goes along with the contact form too, from the memory of the page, so that a request can come from an
+advertisement. That is seen by the marks that Google and Microsoft put in the address (`gclid`, `gad_source`, `msclkid`) or by
+`utm_medium=cpc`; only the campaign is kept, never the number of the click.
+
+## Microsoft Clarity
+`App\Domains\Clarity` shows on `/clarity-cijfers` where visitors get stuck. Clarity only hands out the last three days, ten times
+a day, so `clarity:bijwerken` keeps the figures of a day in `clarity_days` every night. The token is under Instellingen, Microsoft
+Clarity. Microsoft documents only a part of the answer: what is missing counts as zero and is named on the screen. Recordings and heatmaps
+are only at Clarity itself. Clarity sees the visitors who agreed, so its numbers are lower than those on `/bezoekcijfers`.
+
+## SEO tips
+`App\Domains\Seo` measures the stored content and shows on `/seo-tips`, and above the form of a page, service or project, what
+can be better. `Check` has every check with its explanation and the page of Google it comes from; the limits of our own are in
+`Rules` and are called "vuistregel" on the screen. The tips change nothing and never ask for another address or page name. The
+outcome is kept in the page cache, so it is measured again after every change of the content. A field that a page newly shows also
+goes in `ContentPages`; `SeoTest` fails when the two differ. After a change in `img/`, `pdf/` or `storage/`, update
+`site-files.json` (the app container does not have those files).
+
+AI can write a proposal for the title, the description and alt texts (`SeoSuggester`), with the API of Anthropic and the key and
+model from Instellingen, AI-voorstellen. Only when the user clicks, at most 100 times a day, and kept for the same content. Only
+the stored content of that one page goes to Anthropic, never a contact request. The answer is untrusted text: it is cleaned, a
+proposal with a number that is not on the page is dropped, and nothing is saved until the user saves the form.
+
+## Google Search Console
+`App\Domains\SearchConsole` shows on `/google-cijfers` how the site does in Google: searches, pages, the state of the sitemap and
+which pages are in the index. The figures only need the scope `webmasters.readonly`. Google does not allow the sign-in with a code of
+Microsoft 365 for this, so it works with the key of a service account: Instellingen, Google Search Console has the command that
+makes it and takes the key file (kept encrypted). Google has refused the address of a new service account as a user since April
+2026 ("email not found"), so the site proves itself: Koppelen asks the Site Verification API for a file name, `/google….html`
+answers with it (`VerificationFileController`), and the account becomes an owner of `https://aquatechservice.nl/`. That works only
+on the real site, and the file has to stay. When the owner did add the account to the domain property, it uses that. The figures are
+kept for six hours. Every fifteen minutes the app container runs `search-console:bijwerken` (`UpdateCommand`, only on the real
+site): it submits the sitemap when pages came or went, the only thing the site writes at Google, and asks per page whether it is in
+the index, twice a day and far within the limit of Google of 2000 questions a day. A new property is empty for the first days.
+
+## The contact form
+A sent form is kept in `contact_requests` first and mailed after the answer to the visitor, through Microsoft Graph
+(`GraphMailer`). When that fails the request stays in the admin with the reason, and a button there mails it again. The photo is
+on the private disk, only the admin shows it, and it goes away when the request is deleted for good.
+
+Instead of the address field of the old site there are a postcode and house number (`AddressFields.vue`); `/contact/adres` gives the
+street and town from the BAG, through PDOK without a key (`AddressLookup`, kept for a day). It is only a help: the server looks the
+address up again when the form is sent and otherwise keeps what the visitor typed, so an unknown address or a PDOK that is down
+never stops the form. The request still has one line with the address.
+
+Recipients, sender, texts and the connection are in the admin under Instellingen, with a test mail. The connection takes one
+sign-in at Microsoft with a code (`GraphSetup`, as in the Aquatech Hub): it makes the app registration, the permission Mail.Send and
+a secret for 24 months. That permission is for every mailbox; an app for only the mailbox of the sender gets it in Exchange Online
+instead, with the commands on the screen. Google Analytics and Microsoft Clarity are set there too, under Statistieken. They only
+work on the hosts in `backend/config/site.php`, and only after the visitor agreed: `frontend/src/site/measuring.ts` holds what may
+measure, `CookieNotice.vue` asks. A test address shows the notice but never measures. Clarity records visits; the contact form has
+`data-clarity-mask`, so that it does not record what a visitor fills in.
+
+Contactformulier has an import for the requests of the old CMS (`contact-import.ts`): the browser reads the file with all of
+them and sends them one by one. Their old number (`old_id`) stops doubles, nothing is mailed, and a date that the old CMS did
+not have stays unknown. The list deletes one request or all ticked ones. A new import does not bring a deleted one back, also
+not when it is gone for good: `deleted_old_contact_requests` keeps its old number.
+
+## Page cache
+`PageCache` keeps every finished public page of the sitemap, as a document and as an Inertia visit. A saved or deleted model of
+`App\Domains\Site\Models` clears all of them, and so does a start of the container. A change straight in the database does not:
+run `php artisan cache:clear pages`. The response header `X-Page-Cache` says `hit`, `miss` or `bypass`. The public site has no
+session and no cookies; keep it that way, or the pages cannot be shared between visitors.
 
 ## Development
-Needs PHP 8.5 (with `pdo_pgsql`), Composer and Node 24.
+Needs PHP 8.5 (with `pdo_pgsql`), Composer, Node 24 and a PostgreSQL server with a role `app` that may make databases
+(`DB_*` in `backend/.env`). The tests use a database of their own, `aquatechservice_test`.
 
 ```bash
-cd backend && composer install && cp .env.example .env && php artisan key:generate
+cd backend && composer install && cp .env.example .env && php artisan key:generate && php artisan migrate
 cd ../frontend && npm ci && npm run build
 
 # in two terminals, both in backend/
@@ -39,5 +139,5 @@ The site is then on http://127.0.0.1:8000. For work on the Vue side, `npm run de
 
 ## Containers
 `ops/compose.yaml` publishes no ports: a tunnel in the network `edge` reaches `web` on port 8080. It needs `APP_URL` and
-`SECRETS_DIR`, a folder with the files `app_key` and `db_password`, readable for the containers. The script that sets this
-up on the server follows with the switch to the new site.
+`SECRETS_DIR`, a folder with the files `app_key` and `db_password`, readable for the containers. `ops/compose.tunnel.yaml`
+adds that tunnel. `vps/scripts/0007-nieuwe-site-apps01.sh` sets it all up on apps01, see `vps/README.md`.

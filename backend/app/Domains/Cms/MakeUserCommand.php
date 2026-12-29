@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Domains\Cms;
+
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Signature;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+
+#[Signature('cms:gebruiker {email} {--naam= : Name in the CMS; by default the part before the @}')]
+#[Description('Makes a user of the CMS, or gives an existing one a new password')]
+final class MakeUserCommand extends Command
+{
+    public function handle(): int
+    {
+        $email = Str::lower($this->argument('email'));
+        if (Validator::make(['email' => $email], ['email' => 'required|email|max:255'])->fails()) {
+            $this->error("{$email} is geen geldig e-mailadres.");
+
+            return self::FAILURE;
+        }
+
+        $user = User::query()->firstOrNew(['email' => $email]);
+        $name = $this->option('naam');
+        if (is_string($name) || ! $user->exists) {
+            $user->name = is_string($name) ? $name : Str::before($email, '@');
+        }
+        $password = Str::password(20, symbols: false);
+        $user->password = $password;
+        $user->save();
+
+        $this->info(($user->wasRecentlyCreated ? 'Gebruiker gemaakt' : 'Nieuw wachtwoord ingesteld').": {$email}");
+        $this->line("Wachtwoord: {$password}");
+        $this->line('Dit wachtwoord is hierna niet meer op te vragen. Wijzig het in het beheer onder Mijn profiel.');
+
+        return self::SUCCESS;
+    }
+}

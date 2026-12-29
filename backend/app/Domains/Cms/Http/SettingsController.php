@@ -1,0 +1,226 @@
+<?php
+
+namespace App\Domains\Cms\Http;
+
+use App\Domains\Cms\Resources\Field;
+use App\Domains\Mail\GraphMailer;
+use App\Domains\Mail\GraphSetup;
+use App\Domains\Mail\Mail;
+use App\Domains\Mail\MailFailed;
+use App\Domains\Seo\AiFailed;
+use App\Domains\Seo\AiModels;
+use App\Domains\Seo\ClaudeApi;
+use App\Domains\Settings\Settings;
+use Closure;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\RateLimiter;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** The screens under Instellingen: the contact form, the measuring and the connection with Microsoft 365. */
+final readonly class SettingsController
+{
+    public const string PATH = '/instellingen';
+
+    public const string MEASURING = self::PATH.'/metingen';
+
+    public const string AI = self::PATH.'/ai';
+
+    public function __construct(private Settings $settings) {}
+
+    public function contact(GraphMailer $mailer): Response
+    {
+        return $this->screen('Contactformulier', 'Wie een aanvraag krijgt en wat de bezoeker terugkrijgt.', self::PATH, $this->contactFields(), $mailer->isReady() ? null : GraphSetupController::PATH);
+    }
+
+    public function saveContact(Request $request): RedirectResponse
+    {
+        return $this->save($request, $this->contactFields(), [Settings::RECIPIENTS => [
+            static function (string $name, string $value, Closure $fail): void {
+                foreach (Settings::addresses($value) as $address) {
+                    if (filter_var($address, FILTER_VALIDATE_EMAIL) === false) {
+                        $fail("{$address} is geen geldig e-mailadres.");
+                    }
+                }
+            },
+        ]]);
+    }
+
+    public function measuring(): Response
+    {
+        return $this->screen('Statistieken', 'Meet het bezoek. Werkt alleen op aquatechservice.nl, niet op een testadres en nooit in het beheer.', self::MEASURING, $this->measuringFields());
+    }
+
+    public function saveMeasuring(Request $request): RedirectResponse
+    {
+        return $this->save($request, $this->measuringFields(), [
+            Settings::ANALYTICS_ID => ['regex:/^G-[A-Z0-9]+$/'],
+            Settings::CLARITY_ID => ['regex:/^[a-z0-9]{6,20}$/'],
+        ]);
+    }
+
+    public function ai(): Response
+    {
+        return Inertia::render('AiPage', [
+            'path' => self::AI,
+            'hasKey' => $this->settings->get(Settings::AI_KEY) !== '',
+            'fields' => $this->values($this->aiFields()),
+        ]);
+    }
+
+    public function saveAi(Request $request): RedirectResponse
+    {
+        return $this->save($request, $this->aiFields(), [Settings::AI_KEY => ['regex:/^\s*sk-ant-[\w-]+\s*$/']]);
+    }
+
+    public function removeAiKey(): RedirectResponse
+    {
+        $this->settings->save([Settings::AI_KEY => '']);
+
+        return back()->with('status', 'De sleutel is verwijderd. Er zijn geen AI-voorstellen meer.');
+    }
+
+    public function testAi(ClaudeApi $claude): RedirectResponse
+    {
+        try {
+            $claude->test();
+        } catch (AiFailed $failed) {
+            return back()->withErrors(['test' => $failed->getMessage()]);
+        }
+
+        return back()->with('status', 'De sleutel werkt met het gekozen model.');
+    }
+
+    public function microsoft(GraphMailer $mailer, GraphSetup $setup): Response
+    {
+        return Inertia::render('MicrosoftPage', [
+            'testPath' => self::PATH.'/testmail',
+            'canTest' => $mailer->isReady(),
+            'connection' => [
+                'path' => GraphSetupController::PATH,
+                'sender' => $this->settings->get(Settings::SENDER),
+                'commands' => $setup->commands(),
+                ...$this->secretUntil(),
+            ],
+        ]);
+    }
+
+    /** With the saved settings, to one address, with the answer of Microsoft on the screen. */
+    public function test(Request $request, GraphMailer $mailer): RedirectResponse
+    {
+        $request->validate(['to' => ['required', 'string', 'email', 'max:255']], attributes: ['to' => 'Testmail naar']);
+        if (! RateLimiter::attempt('testmail', 10, static fn (): bool => true, 600)) {
+            return back()->withErrors(['to' => 'Er zijn net al tien testmails verstuurd. Probeer het over tien minuten opnieuw.']);
+        }
+        $to = $request->string('to')->toString();
+        try {
+            $mailer->send(new Mail([$to], 'Testmail van aquatechservice.nl', '<p>Deze testmail is verstuurd vanuit het beheer van aquatechservice.nl. De koppeling met Microsoft 365 werkt.</p>'));
+        } catch (MailFailed $failed) {
+            return back()->withErrors(['to' => $failed->getMessage()]);
+        }
+
+        return back()->with('status', "De testmail aan {$to} is door Microsoft 365 aangenomen.");
+    }
+
+    /** @return array{until: string|null, endsSoon: bool} */
+    private function secretUntil(): array
+    {
+        $saved = $this->settings->get(Settings::CLIENT_SECRET_UNTIL);
+        if ($saved === '') {
+            return ['until' => null, 'endsSoon' => false];
+        }
+        $until = Date::parse($saved);
+
+        return ['until' => $until->format('d-m-Y'), 'endsSoon' => $until->isBefore(now()->addMonth())];
+    }
+
+    /** @param  list<Field>  $fields */
+    private function screen(string $title, string $subtitle, string $path, array $fields, ?string $connectPath = null): Response
+    {
+        return Inertia::render('SettingsPage', [
+            'title' => $title,
+            'subtitle' => $subtitle,
+            'savePath' => $path,
+            'connectPath' => $connectPath,
+            'fields' => $this->values($fields),
+        ]);
+    }
+
+    /**
+     * @param  list<Field>  $fields
+     * @return list<array<string, mixed>>
+     */
+    private function values(array $fields): array
+    {
+        return array_map(fn (Field $field): array => [
+            ...$field->toArray(),
+            // A secret never goes back to the browser.
+            'value' => $field->type === 'password' ? '' : $this->settings->get($field->name),
+            'locked' => false,
+        ], $fields);
+    }
+
+    /**
+     * Saves only the fields of one screen; the others stay as they are.
+     *
+     * @param  list<Field>  $fields
+     * @param  array<string, list<mixed>>  $extraRules
+     */
+    private function save(Request $request, array $fields, array $extraRules): RedirectResponse
+    {
+        $rules = [];
+        $labels = [];
+        foreach ($fields as $field) {
+            $rules[$field->name] = ['nullable', ...$field->rules, ...($extraRules[$field->name] ?? [])];
+            $labels[$field->name] = $field->label;
+        }
+        $request->validate($rules, attributes: $labels);
+
+        $values = [];
+        foreach ($fields as $field) {
+            $value = trim($request->string($field->name)->toString());
+            // An empty secret means that the saved one stays.
+            if ($field->type !== 'password' || $value !== '') {
+                $values[$field->name] = $value;
+            }
+        }
+        $this->settings->save($values);
+
+        return back()->with('status', 'De instellingen zijn opgeslagen.');
+    }
+
+    /** @return list<Field> */
+    private function contactFields(): array
+    {
+        $request = 'Aanvraag';
+        $copy = 'Kopie voor de bezoeker';
+
+        return [
+            Field::textarea(Settings::RECIPIENTS, 'Aanvragen mailen naar', section: $request, hint: 'Een of meer e-mailadressen, elk op een eigen regel.'),
+            Field::text(Settings::SUBJECT, 'Onderwerp', section: $request, hint: 'De naam van de bezoeker komt erachter.'),
+            Field::checkbox(Settings::SEND_COPY, 'De bezoeker krijgt een kopie', section: $copy),
+            Field::text(Settings::COPY_SUBJECT, 'Onderwerp van de kopie', section: $copy),
+            Field::textarea(Settings::COPY_TEXT, 'Tekst boven de kopie', section: $copy),
+        ];
+    }
+
+    /** @return list<Field> */
+    private function aiFields(): array
+    {
+        return [
+            Field::password(Settings::AI_KEY, 'API-sleutel', hint: 'Maak hem op platform.claude.com onder API keys. Begint met sk-ant-. Laat leeg om de opgeslagen sleutel te houden.'),
+            Field::choice(Settings::AI_MODEL, 'Model', AiModels::SELECTABLE, hint: 'Zonder keuze: '.AiModels::SELECTABLE[AiModels::DEFAULT].'.'),
+        ];
+    }
+
+    /** @return list<Field> */
+    private function measuringFields(): array
+    {
+        return [
+            Field::text(Settings::ANALYTICS_ID, 'Meet-ID', section: 'Google Analytics', hint: 'Begint met G-. Leeg is uit.'),
+            Field::text(Settings::CLARITY_ID, 'Project-ID', section: 'Microsoft Clarity', hint: 'De code in het adres van je project, na clarity.microsoft.com/projects/view/. Leeg is uit. Clarity neemt het bezoek op, pas na akkoord op de cookiemelding. Het contactformulier is daarin onleesbaar.'),
+        ];
+    }
+}

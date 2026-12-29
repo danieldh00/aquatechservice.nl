@@ -1,0 +1,109 @@
+/* House style of the admin, taken over from the Aquatech project (danieldh00/Aquatech): font, colours and sizes. */
+@font-face {
+  font-family: Montserrat;
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('fonts/montserrat-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: Montserrat;
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('fonts/montserrat-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: Montserrat;
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('fonts/montserrat-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: Montserrat;
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('fonts/montserrat-latin-800-normal.woff2') format('woff2');
+}
+
+:root {
+  --at-navy: #172f5e;
+  --at-surface: #fff;
+  --at-line: #dde3e8;
+  --at-preview-bg: #f4f6f8;
+  --at-green: #137a41;
+  --at-green-dark: #137a41;
+  --at-green-soft: #e7f5ed;
+  --at-green-light: #5fd08f;
+  --at-teal: #2cb0c0;
+  --at-danger: #c62828;
+  --at-warn: #b45309;
+
+  --font-sans: Montserrat, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --color-bg: #f4f6f8;
+  --color-surface: #ffffff;
+  --color-column: #e9edf2;
+  --color-border: #dde3e8;
+  --color-border-strong: #c3ccd7;
+  --color-text: #1f2a33;
+  --color-text-muted: #5c6b77;
+  --color-inverse-bg: var(--at-navy);
+  --color-inverse-text: #ffffff;
+  --color-inverse-muted: #c5d0e3;
+  --color-inverse-border: rgba(255, 255, 255, 0.22);
+  --color-inverse-hover: rgba(255, 255, 255, 0.1);
+  --color-inverse-active: rgba(255, 255, 255, 0.2);
+  --color-backdrop: rgba(15, 23, 42, 0.45);
+  --color-warning: var(--at-warn);
+  --color-accent: var(--at-navy);
+  --color-accent-text: #ffffff;
+  --color-danger: var(--at-danger);
+
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-pill: 22px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-page: 24px;
+  --target-min: 44px;
+  --topbar-height: 60px;
+  --sidebar-width: 232px;
+  --sidebar-width-compact: 64px;
+  --color-nav-line: rgba(255, 255, 255, 0.12);
+  --color-nav-hover: rgba(255, 255, 255, 0.08);
+  --color-nav-active: rgba(255, 255, 255, 0.12);
+  --color-nav-text: rgba(255, 255, 255, 0.85);
+  --color-nav-text-dim: rgba(255, 255, 255, 0.65);
+  --color-nav-subhead: rgba(255, 255, 255, 0.55);
+  --color-nav-outline: rgba(255, 255, 255, 0.35);
+  --color-nav-search: rgba(255, 255, 255, 0.1);
+  --color-shadow: rgba(0, 0, 0, 0.18);
+  --color-popup-shadow: rgba(23, 47, 94, 0.22);
+  --color-popup-hover: #eef3f8;
+  --color-line-soft: #e6eaee;
+  --color-neutral-soft: #eceff1;
+  --color-neutral-text: #455a64;
+  --color-neutral-mark: #90a4ae;
+  --color-ok: #2e7d32;
+  --color-ok-soft: #e8f5e9;
+  --color-warn-soft: #fff3e0;
+  --color-danger-soft: #ffebee;
+  --color-note-soft: #fff8e1;
+  --color-th: #fafbfc;
+  --color-bulk-bg: #f1f6f8;
+  --color-danger-line: #f1c4bf;
+  --color-info-soft: #e7f5ed;
+  --color-warn-text: #b45309;
+}
+
+/* Narrow screen: smaller page margin. */
+@media (max-width: 600px) {
+  :root {
+    --space-page: 16px;
+  }
+}

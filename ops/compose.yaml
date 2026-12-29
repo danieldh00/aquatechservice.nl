@@ -1,15 +1,24 @@
 # The new site: every part in its own container. No ports on the host; the Cloudflare tunnel reaches `web` on 8080.
-# Memory limits are sized for a small VPS that is shared with other sites (together about 700 MB at most).
+# Sized for a server that is shared with the Hub: together about 700 MB at most, and when memory or CPU runs out these
+# containers give way first.
 # The old sites have their own stack in vps/.
+# During an update app, ssr and web of two releases run side by side for a moment. The names app-<RELEASE> and ssr-<RELEASE>
+# keep each release to itself. vps/scripts/0008-nieuwe-site-bijwerken.sh sets RELEASE and does the switch.
 name: ${STACK_NAME:-aquatechservice-site}
 
 x-defaults: &defaults
   restart: unless-stopped
+  oom_score_adj: 500
+  cpu_shares: 256
   security_opt: ['no-new-privileges:true']
   cap_drop: [ALL]
   logging:
     driver: json-file
     options: { max-size: 10m, max-file: '5' }
+
+# 0008 recognises the containers of a release by this.
+x-release: &release
+  nl.aquatechservice.release: ${RELEASE:-local}
 
 services:
   db:
@@ -38,7 +47,13 @@ services:
     image: ${APP_IMAGE:-aquatechservice-app:local}
     read_only: true
     tmpfs: ['/tmp', '/var/www/html/bootstrap/cache:uid=82,gid=82']
+    labels: *release
+    # Longer than process_control_timeout in fpm.conf.
+    stop_grace_period: 60s
     environment:
+      RELEASE: ${RELEASE:-local}
+      # Not on the volume, that two releases can use at the same time.
+      VIEW_COMPILED_PATH: /tmp/views
       APP_NAME: Aquatech Service
       APP_URL: ${APP_URL:?APP_URL is missing}
       APP_KEY_FILE: /run/secrets/app_key
@@ -48,14 +63,18 @@ services:
       SESSION_DRIVER: file
       CACHE_STORE: file
       QUEUE_CONNECTION: sync
-      INERTIA_SSR_URL: http://ssr:13714
+      INERTIA_SSR_URL: http://ssr-${RELEASE:-local}:13714
       # The bundle is in the ssr container.
       INERTIA_SSR_ENSURE_BUNDLE_EXISTS: 'false'
-      GOOGLE_ANALYTICS_ID: ${GOOGLE_ANALYTICS_ID:-}
-      LEADINFO_ID: ${LEADINFO_ID:-}
     secrets: [app_key, db_password]
     volumes: ['app:/var/www/html/storage']
-    networks: [data, web, ssr]
+    # `outbound` is for Microsoft 365 (the mail of the contact form), PDOK (its addresses), Anthropic (the AI suggestions in the
+    # admin), Google (Search Console) and Microsoft Clarity (its figures).
+    networks:
+      data:
+      web: { aliases: ['app-${RELEASE:-local}'] }
+      ssr:
+      outbound:
     mem_limit: 256m
     depends_on:
       db: { condition: service_healthy }
@@ -69,11 +88,13 @@ services:
   ssr:
     <<: *defaults
     image: ${APP_IMAGE:-aquatechservice-app:local}
+    labels: *release
     command: ['ssr']
     init: true
     read_only: true
     tmpfs: ['/tmp']
-    networks: [ssr]
+    networks:
+      ssr: { aliases: ['ssr-${RELEASE:-local}'] }
     mem_limit: 128m
     healthcheck:
       test: ['CMD', 'node', '-e', 'fetch("http://127.0.0.1:13714/health").then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))']
@@ -87,6 +108,11 @@ services:
     image: ${WEB_IMAGE:-aquatechservice-web:local}
     read_only: true
     tmpfs: ['/tmp']
+    environment: { RELEASE: '${RELEASE:-local}' }
+    labels: *release
+    # A visitor may be sending a photo.
+    stop_grace_period: 60s
+    volumes: ['build:/srv/kept']
     networks: [web, edge]
     mem_limit: 64m
     depends_on:
@@ -102,6 +128,8 @@ services:
 volumes:
   db:
   app:
+  # Built files of the last releases, for pages that were opened before an update.
+  build:
 
 secrets:
   app_key: { file: '${SECRETS_DIR:?SECRETS_DIR is missing}/app_key' }
@@ -113,3 +141,4 @@ networks:
   ssr: { internal: true }
   # For the tunnel.
   edge: {}
+  outbound: {}

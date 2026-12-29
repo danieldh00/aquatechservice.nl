@@ -12,12 +12,17 @@ RUN npm run build-only
 FROM mirror.gcr.io/library/nginx:stable-alpine@sha256:f0727776f9401cbf050049551a438f4a5343b007220b14c9432af54a0bb9a849
 RUN apk upgrade --no-cache
 COPY ops/docker/web/nginx.conf /etc/nginx/nginx.conf
+COPY ops/docker/web/entrypoint.sh /usr/local/bin/web-entrypoint
 COPY backend/public/robots.txt favicon.ico /srv/public/
 COPY css /srv/public/css
 COPY img /srv/public/img
 COPY pdf /srv/public/pdf
 COPY storage /srv/public/storage
 COPY --from=pages /build/backend/public/build /srv/public/build
+# /srv/kept is a volume; a new one takes over the owner of this folder.
+RUN chmod 0755 /usr/local/bin/web-entrypoint && install -d -o nginx -g nginx /srv/kept
 USER nginx
 EXPOSE 8080
-ENTRYPOINT ["nginx", "-g", "daemon off;"]
+# Finish the running requests first.
+STOPSIGNAL SIGQUIT
+ENTRYPOINT ["web-entrypoint"]

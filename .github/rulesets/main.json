@@ -58,6 +58,10 @@
           {
             "context": "secrets",
             "integration_id": 15368
+          },
+          {
+            "context": "ci",
+            "integration_id": 15368
           }
         ]
       }

@@ -53,6 +53,12 @@ return [
             'lock_path' => storage_path('framework/cache/locks'),
         ],
 
+        // The finished public pages (App\Domains\Site\PageCache). Apart, so that clearing it leaves the login limits alone.
+        'pages' => [
+            'driver' => env('PAGE_CACHE_DRIVER', 'file'),
+            'path' => storage_path('framework/cache/pages'),
+        ],
+
         'storage' => [
             'driver' => 'storage',
             'disk' => env('CACHE_STORAGE_DISK'),

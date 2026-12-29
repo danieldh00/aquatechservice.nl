@@ -1,0 +1,149 @@
+<?php
+
+namespace App\Domains\Site;
+
+use App\Http\Middleware\HandleInertiaRequests;
+use Closure;
+use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response as Page;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Keeps the finished public pages, so that a visit takes no query and no rendering. Every change of the content clears
+ * all of them. Only the addresses of the sitemap are kept: the site also answers to endless variants of the locations,
+ * which would fill the disk.
+ */
+final readonly class PageCache
+{
+    private const int DAY = 86400;
+
+    public function __construct(private PageContent $content, private HandleInertiaRequests $inertia) {}
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        $key = $this->key($request);
+        $kept = $key === null ? null : self::store()->get($key);
+        if (is_array($kept) && is_string($kept['content'] ?? null) && is_array($kept['headers'] ?? null)) {
+            return $this->finish($request, new Page($kept['content'], 200, $kept['headers']), 'hit');
+        }
+
+        /** @var Response $response */
+        $response = $next($request);
+        if ($key !== null && $this->isComplete($request, $response)) {
+            self::store()->put($key, [
+                'content' => $response->getContent(),
+                'headers' => array_filter([
+                    'Content-Type' => $response->headers->get('Content-Type'),
+                    'Vary' => $response->headers->get('Vary'),
+                    'X-Inertia' => $response->headers->get('X-Inertia'),
+                ]),
+            ], self::DAY);
+        }
+
+        return $this->finish($request, $response, $key === null ? 'bypass' : 'miss');
+    }
+
+    public static function clear(): void
+    {
+        // A page that is being made right now with the old content still gets the old version in its key.
+        Cache::forever('pages.version', Str::random(12));
+        self::store()->clear();
+    }
+
+    /**
+     * Changes with the content and with the release: put it in the key of everything that is made from the content. During an
+     * update two releases use this cache at the same time.
+     */
+    public static function version(): string
+    {
+        $version = Cache::get('pages.version', '');
+
+        return config()->string('app.release').'.'.(is_string($version) ? $version : '');
+    }
+
+    public static function store(): Repository
+    {
+        return Cache::store('pages');
+    }
+
+    /** Null for a request that must not come from the cache. */
+    private function key(Request $request): ?string
+    {
+        $build = $this->inertia->version($request) ?? '';
+        $isVisit = $request->headers->has('X-Inertia');
+        if (! $request->isMethodCacheable()
+            || $request->getQueryString() !== null
+            || $request->headers->has('X-Inertia-Partial-Component')
+            // A browser that still has the previous build must hear that from Inertia.
+            || ($isVisit && $request->headers->get('X-Inertia-Version') !== $build)
+        ) {
+            return null;
+        }
+
+        $version = self::version();
+        $path = trim($request->decodedPath(), '/');
+        if (! in_array($path, $this->knownPaths(), true)) {
+            return null;
+        }
+
+        return hash('xxh128', implode('|', [$version, $build, $isVisit ? 'visit' : 'document', $request->url()]));
+    }
+
+    /**
+     * The paths that are kept, decoded and without slashes at the ends.
+     *
+     * @return list<string>
+     */
+    public function knownPaths(): array
+    {
+        return self::store()->remember('known.'.self::version(), self::DAY, fn (): array => $this->known());
+    }
+
+    /** The path as in the sitemap, with a slash in front, or '' for any other address: those are endless. */
+    public function knownPath(string $sent): string
+    {
+        $wanted = mb_strtolower(trim(rawurldecode($sent), '/'));
+        foreach ($this->knownPaths() as $path) {
+            if (mb_strtolower($path) === $wanted) {
+                return "/{$path}";
+            }
+        }
+
+        return '';
+    }
+
+    /** @return list<string> */
+    private function known(): array
+    {
+        return [
+            ...array_map(static fn (string $path): string => trim(rawurldecode($path), '/'), $this->content->sitemapPaths()),
+            DatabasePages::THANKS,
+            'sitemap.xml',
+        ];
+    }
+
+    /** Without the server that renders the pages Laravel sends an empty one: fine for a browser, not to keep. */
+    private function isComplete(Request $request, Response $response): bool
+    {
+        return $response->getStatusCode() === 200
+            && ($request->headers->has('X-Inertia')
+                || $request->is('sitemap.xml')
+                || str_contains((string) $response->getContent(), 'data-server-rendered="true"'));
+    }
+
+    /** The browser keeps the page too, but asks every time whether it changed. */
+    private function finish(Request $request, Response $response, string $result): Response
+    {
+        $response->headers->set('X-Page-Cache', $result);
+        if ($response->getStatusCode() === 200) {
+            $response->headers->set('Cache-Control', 'public, no-cache');
+            $response->setEtag(hash('xxh128', (string) $response->getContent()), true);
+            $response->isNotModified($request);
+        }
+
+        return $response;
+    }
+}
