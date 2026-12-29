@@ -44,6 +44,11 @@ A sent form is kept in `contact_requests` first and mailed after the answer to t
 (`GraphMailer`). When that fails the request stays in the admin with the reason, and a button there mails it again. The photo is
 on the private disk, only the admin shows it, and it goes away with the request.
 
+Instead of the address field of the old site there are a postcode and house number (`AddressFields.vue`); `/contact/adres` gives the
+street and town from the BAG, through PDOK without a key (`AddressLookup`, kept for a day). It is only a help: the server looks the
+address up again when the form is sent and otherwise keeps what the visitor typed, so an unknown address or a PDOK that is down
+never stops the form. The request still has one line with the address.
+
 Recipients, sender, texts and the connection are in the admin under Instellingen, with a test mail. The connection takes one
 sign-in at Microsoft with a code (`GraphSetup`, as in the Aquatech Hub): it makes the app registration, the permission Mail.Send and
 a secret for 24 months. That permission is for every mailbox; an app for only the mailbox of the sender gets it in Exchange Online

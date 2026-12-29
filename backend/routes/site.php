@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Cms\Http\ImageController;
+use App\Domains\Contact\AddressController;
 use App\Domains\Contact\ContactController;
 use App\Domains\Site\DatabasePages;
 use App\Domains\Site\PageCache;
@@ -32,6 +33,7 @@ Route::get('/sitemap.xml', SitemapController::class);
 
 // The contact and the quote form.
 Route::post('/contact/vraag/indienen', ContactController::class)->withoutMiddleware([PageCache::class, HandleInertiaRequests::class]);
+Route::get('/contact/adres', AddressController::class)->withoutMiddleware([PageCache::class, HandleInertiaRequests::class]);
 
 // Images uploaded in the CMS; the web server serves the ones of the old site itself.
 Route::get('/storage/images/{file}', ImageController::class)->where('file', '[\w.-]+\.(jpg|jpeg|png|webp|gif)')
