@@ -6,8 +6,10 @@ use App\Domains\Cms\Http\RequireMfa;
 use App\Domains\Cms\MicrosoftLogin;
 use App\Domains\Cms\User;
 use App\Domains\Settings\Settings;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
@@ -210,6 +212,15 @@ final class MicrosoftLoginTest extends TestCase
     private function code(User $user): string
     {
         return (new Google2FA)->oathTotp((string) $user->mfa_secret, intdiv(now()->getTimestamp(), 30));
+    }
+
+    /** Signed in, with the code when the user has MFA. */
+    #[\Override]
+    public function actingAs(Authenticatable $user, $guard = null): static
+    {
+        Auth::login($user);
+
+        return $this;
     }
 
     private function user(string $email = 'beheer@example.com'): User

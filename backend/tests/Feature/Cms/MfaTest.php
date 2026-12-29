@@ -4,6 +4,7 @@ namespace Tests\Feature\Cms;
 
 use App\Domains\Cms\Http\RequireMfa;
 use App\Domains\Cms\User;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
@@ -174,6 +175,40 @@ final class MfaTest extends TestCase
         $this->assertFalse($user->refresh()->hasMfa());
     }
 
+    public function test_setting_up_or_changing_mfa_ends_the_other_sessions(): void
+    {
+        $user = $this->user();
+        $this->login()->assertRedirect('/dashboard');
+        $this->get('/profiel')->assertOk();
+
+        // As if it was turned on in another browser.
+        User::query()->findOrFail($user->id)->update(['mfa_secret' => (new Google2FA)->generateSecretKey(32)]);
+        $this->app->make('auth')->forgetGuards();
+        $this->getJson('/updates/status')->assertUnauthorized();
+        $this->assertGuest();
+        $this->get('/profiel')->assertRedirect('/login');
+    }
+
+    public function test_the_cookie_of_staying_signed_in_counts_until_mfa_changes(): void
+    {
+        $user = $this->withMfa();
+        $name = Auth::guard('web')->getRecallerName();
+        $this->login(['remember' => true]);
+        $cookie = $this->post('/login/code', ['code' => $this->code((string) $user->mfa_secret)])->getCookie($name)?->getValue();
+        $this->assertIsString($cookie);
+        $this->flushSession();
+        $this->app->make('auth')->forgetGuards();
+        $this->withCookie($name, $cookie)->get('/login')->assertRedirect('/dashboard');
+        $this->app->make('auth')->forgetGuards();
+        $this->get('/dashboard')->assertOk();
+    }
+
+    public function test_without_mfa_a_request_for_data_gets_no_page(): void
+    {
+        $this->actingAs($this->user())->getJson('/updates/status')->assertForbidden();
+        $this->get('/contact/photo/1')->assertRedirect('/profiel');
+    }
+
     public function test_a_colleague_can_take_mfa_off(): void
     {
         $colleague = $this->withMfa('collega@example.com');
@@ -210,6 +245,15 @@ final class MfaTest extends TestCase
     private function code(string $secret): string
     {
         return (new Google2FA)->oathTotp($secret, intdiv(now()->getTimestamp(), 30));
+    }
+
+    /** Signed in, with the code when the user has MFA. */
+    #[\Override]
+    public function actingAs(Authenticatable $user, $guard = null): static
+    {
+        Auth::login($user);
+
+        return $this;
     }
 
     private function user(string $email = 'beheer@example.com'): User

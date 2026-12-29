@@ -15,6 +15,8 @@ final class CmsPage
     {
         Inertia::setRootView('cms');
         Inertia::disableSsr();
+        // So that logging out can make the screens in the history of the browser unreadable.
+        Inertia::encryptHistory();
         Inertia::share([
             'user' => static function () use ($request): ?array {
                 $user = $request->user();
