@@ -18,6 +18,11 @@ esac
 body="$(event .pull_request.body)"
 tested="$(sed -nE 's/^<!-- release-tested: ([0-9a-f]{40}) -->\r?$/\1/p' <<<"$body" | sed -n 1p)"
 [ -n "$tested" ] || no 'In deze release staat niet welke versie op de testsite is nagekeken. Maak hem met scripts/release-gate.mjs.'
-# The first parent is the commit of develop that is released; on top of it is only the merge with main.
-git merge-base --is-ancestor "$head^1" "$tested" 2>/dev/null || no "Deze release heeft meer dan wat op de testsite is nagekeken (${tested:0:12})."
+# A release is one merge: the first parent is the commit of develop that is released, the second is main. Its content has to be
+# exactly what git makes of those two, so nothing else can come along.
+on() { git merge-base --is-ancestor "$1" "$2" 2>/dev/null; }
+on "$tested" origin/develop || no "De nagekeken versie (${tested:0:12}) staat niet op develop."
+on "$head^1" "$tested" || no "Deze release heeft meer dan wat op de testsite is nagekeken (${tested:0:12})."
+on "$head^2" "$base" && [ "$(git merge-tree --write-tree "$head^1" "$head^2")" = "$(git rev-parse "$head^{tree}")" ] ||
+  no 'Deze release is niet precies develop met main erin. Maak hem opnieuw met scripts/release-gate.mjs.'
 echo "Checked on the test site: ${tested:0:12}."
