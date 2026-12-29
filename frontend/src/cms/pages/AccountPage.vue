@@ -54,7 +54,7 @@ function save(): void {
 <template>
   <Head title="Mijn profiel" />
   <UiPageHeader title="Mijn profiel" />
-  <form class="account-form" novalidate @submit.prevent="save">
+  <form novalidate @submit.prevent="save">
     <UiCard>
       <UiField
         v-for="field in fields"
@@ -77,9 +77,3 @@ function save(): void {
     </UiCard>
   </form>
 </template>
-
-<style scoped>
-.account-form {
-  max-width: 480px;
-}
-</style>

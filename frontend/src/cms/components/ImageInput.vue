@@ -46,8 +46,20 @@ function onPick(event: Event): void {
   gap: 8px 14px;
 }
 
-input {
+.image-input input {
   flex: 1 1 260px;
+  height: 38px;
+  border-color: var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+}
+
+.image-input input::file-selector-button {
+  height: 36px;
+}
+
+.image-input input[aria-invalid='true'] {
+  border-color: var(--color-danger);
 }
 
 img {
