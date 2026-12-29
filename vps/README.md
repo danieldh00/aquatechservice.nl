@@ -26,9 +26,11 @@ Cloudflare DNS -> own tunnel -> apps01: tunnel (cloudflared) -> web (nginx) -> a
   (`BRANCH` in `/opt/aquatechservice-site/.env`, default `main`), checks the pages and goes back to the previous version when
   they fail. By hand, on the host: `aquatechservice-site controleren` (only looks) and `aquatechservice-site bijwerken` (at once).
   `aquatechservice-site` is the copy of 0007 that it puts in `/usr/local/sbin`; running a newer 0007 replaces it.
-- **Later in the admin.** 0008 writes the running and the available version to `/opt/aquatechservice-site/update/status/status.json`.
-  Mount that folder read-only in `app`. For the buttons, let the admin write a request file that a systemd path unit on apps01
-  picks up, as `0006-updaten-vanuit-de-app.sh` of the Hub does; the app never gets the Docker socket.
+- **From the admin**, under "Versie en updates" (`/updates`): the running and the newest version, "Controleren", "Nu bijwerken" and
+  the steps of the last update. apps01 writes `update/status/status.json` and `run.json`, which the app can only read. A button
+  leaves an empty file `check` or `update` in `update/request/`; `aquatechservice-site-request.path` sees it and starts
+  `0008 --requested`. Only the name of the file counts: the app cannot choose what is installed and never gets the Docker socket.
+  Mounted by `ops/compose.update.yaml`. When a request stays: `systemctl status aquatechservice-site-request.path`.
 - **Search engines.** nginx sends `X-Robots-Tag: noindex, nofollow` for every address except `aquatechservice.nl`.
 - **Users of the admin.** `aquatechservice-site gebruiker <e-mail>` on the host makes a user or gives an existing one a new
   password. It shows the password once, on that terminal only.

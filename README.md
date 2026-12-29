@@ -27,6 +27,8 @@ On `/login`, with the screens and the addresses of the old CMS and the look of t
   pages `ResourceIndex` and `ResourceForm` do the rest, so a new kind of content is one class and a line in the menu.
 - `frontend/src/cms/`: its own Vite entry, so the public site loads nothing of it.
 - Uploaded images are in `backend/storage/app/public/images`, on the volume `app`.
+- Under Versie en updates (`App\Domains\Updates`) the server can be asked to look for a new version or to install it; how that
+  works is in `vps/README.md`. Without `SITE_UPDATE_PATH`, as in development, the screen only says that it is not set up.
 
 ## The contact form
 A sent form is kept in `contact_requests` first and mailed after the answer to the visitor, through Microsoft Graph

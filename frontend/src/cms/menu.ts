@@ -76,12 +76,19 @@ export const SETTINGS: MenuItem = {
   icon: '<path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="8" cy="17" r="2"/>',
 }
 
+export const UPDATES: MenuItem = {
+  label: 'Versie en updates',
+  path: '/updates',
+  under: ['/updates'],
+  icon: '<path d="M20 11a8 8 0 0 0-14.3-4L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4L20 15"/><path d="M20 20v-5h-5"/>',
+}
+
 export const SITE_ICON =
   '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>'
 
 /** The menu item an address belongs to. */
 export function currentItem(url: string): MenuItem | undefined {
-  return [DASHBOARD, ...CONTENT, ...CONTACT, USERS, SETTINGS].find((item) =>
+  return [DASHBOARD, ...CONTENT, ...CONTACT, USERS, SETTINGS, UPDATES].find((item) =>
     item.under.some((start) => url.startsWith(start)),
   )
 }

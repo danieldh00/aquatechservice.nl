@@ -9,20 +9,23 @@
 #               --status  show the version, the containers and the tunnel; changes nothing
 #               --backup  back up the database and the uploaded files now (--backup-nightly: the same, for the timer)
 #               --restore put a back-up back (a name from <SITE_DIR>/back-ups), after a back-up of what is there now
+#               --requested do what the admin of the site asked for; started by aquatechservice-site-request.path
 #               --user    make a user for the admin, or a new password; the password is shown once and stored nowhere
 # Neighbours: the Hub runs on the same server. The site is a compose project of its own; images are built in a builder with a
 #             limit on memory and CPU, and only with enough memory and disk to spare. Nothing global is pruned.
 # Settings:   SITE_DIR (/opt/aquatechservice-site). In <SITE_DIR>/.env: APP_URL and BRANCH (default main).
 #             <SITE_DIR>/secrets/tunnel_token: token of the Cloudflare tunnel; without it the site runs but is not public.
-# Status:     <SITE_DIR>/update/status/status.json holds the running and the available version after every check and update.
-#             The admin can show it later from a read-only mount; it never needs rights on Docker or on this machine.
+# Admin:      <SITE_DIR>/update/status/ is mounted read-only in the app: status.json (running version, newest version and the changes
+#             in between) and run.json (the last update: step and result). <SITE_DIR>/update/request/ is the only place where the app
+#             can write: a file `check` or `update` there starts --requested. Only its name counts, so the app has no rights on
+#             Docker or on this machine and cannot choose what gets installed.
 # Back-ups:   <SITE_DIR>/back-ups/<time>-<kind>/ with database.dump (pg_dump, custom format) and, except before an update,
 #             files/: storage/app of the site, so the images of the admin and the photos of visitors (personal data).
 #             A file that did not change is a hard link to the previous back-up. Kept: 14 nightly, 10 before an update, 5 others,
 #             and nothing older than 30 days. Passwords in the settings are encrypted with secrets/app_key: without that file they are lost.
 #             They are on the same disk as the site, so they do not replace the back-up of the whole VM.
 # Idempotent: yes; secrets and the database are never replaced.
-# Undo:       systemctl disable --now aquatechservice-site.timer aquatechservice-site-backup.timer; docker compose -p aquatechservice-site down;
+# Undo:       systemctl disable --now aquatechservice-site.timer aquatechservice-site-backup.timer aquatechservice-site-request.path; docker compose -p aquatechservice-site down;
 #             docker buildx rm aquatechservice
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -35,6 +38,9 @@ REPO_DIR="$(cd "$VPS_DIR/.." && pwd)"
 ENV_FILE="$SITE_DIR/.env"
 SECRETS="$SITE_DIR/secrets"
 BACKUPS="$SITE_DIR/back-ups"
+STATUS_DIR="$SITE_DIR/update/status"
+REQUESTS="$SITE_DIR/update/request"
+APP_UID=82
 SERVICES=(db app ssr web)
 BUILDER=aquatechservice
 BUILDKIT_IMAGE="moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c"
@@ -43,6 +49,8 @@ BUILD_MEMORY_MB=1024
 compose() {
   local files=(-f "$REPO_DIR/ops/compose.yaml")
   if [ -s "$SECRETS/tunnel_token" ]; then files+=(-f "$REPO_DIR/ops/compose.tunnel.yaml"); fi
+  # Not in a version from before this file, and not before make_settings made the folders.
+  if [ -f "$REPO_DIR/ops/compose.update.yaml" ] && [ -n "$(env_get UPDATE_DIR "$ENV_FILE")" ]; then files+=(-f "$REPO_DIR/ops/compose.update.yaml"); fi
   docker compose --env-file "$ENV_FILE" "${files[@]}" "$@"
 }
 
@@ -83,13 +91,16 @@ make_settings() {
     [ -n "$(env_get APP_URL "$ENV_FILE")" ] || set_kv "$ENV_FILE" APP_URL "${APP_URL:?APP_URL ontbreekt}"
     [ -n "$(env_get BRANCH "$ENV_FILE")" ] || set_kv "$ENV_FILE" BRANCH "${BRANCH:-main}"
     set_kv "$ENV_FILE" SECRETS_DIR "$SECRETS"
+    install -d -m 0755 "$SITE_DIR/update" "$STATUS_DIR"
+    install -d -m 0755 -o "$APP_UID" -g "$APP_UID" "$REQUESTS"
+    set_kv "$ENV_FILE" UPDATE_DIR "$SITE_DIR/update"
   fi
   make_secret app_key base64: 32
   make_secret db_password '' 24
 }
 
 make_timer() {
-  if [ "$DRY_RUN" = 1 ]; then log "[dry-run] timers aanzetten: bijwerken elk kwartier, back-up elke nacht"; return 0; fi
+  if [ "$DRY_RUN" = 1 ]; then log "[dry-run] timers aanzetten: bijwerken elk kwartier, back-up elke nacht, verzoeken uit het beheer"; return 0; fi
   cat >"$SYSTEMD_DIR/aquatechservice-site.service" <<UNIT
 [Unit]
 Description=New aquatechservice.nl site: install the newest version
@@ -127,8 +138,30 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 UNIT
+  cat >"$SYSTEMD_DIR/aquatechservice-site-request.service" <<UNIT
+[Unit]
+Description=New aquatechservice.nl site: do what the admin asked for
+After=network-online.target docker.service
+StartLimitIntervalSec=60
+StartLimitBurst=10
+[Service]
+Type=oneshot
+ExecStart=$VPS_DIR/scripts/0008-nieuwe-site-bijwerken.sh --requested
+TimeoutStartSec=7200
+UNIT
+  cat >"$SYSTEMD_DIR/aquatechservice-site-request.path" <<UNIT
+[Unit]
+Description=New aquatechservice.nl site: watch for requests of the admin
+[Path]
+PathExists=$REQUESTS/check
+PathExists=$REQUESTS/update
+[Install]
+WantedBy=multi-user.target
+UNIT
   systemctl daemon-reload
-  systemctl enable --now aquatechservice-site.timer aquatechservice-site-backup.timer >/dev/null 2>&1
+  # After too many requests in a minute systemd stops watching; this starts it again.
+  systemctl reset-failed aquatechservice-site-request.service aquatechservice-site-request.path >/dev/null 2>&1 || true
+  systemctl enable --now aquatechservice-site.timer aquatechservice-site-backup.timer aquatechservice-site-request.path >/dev/null 2>&1
 }
 
 use_version() { # <commit>
@@ -192,6 +225,11 @@ list_back_ups() { # [kind]: oldest first
 take_lock() { # <seconds to wait>
   exec 9>"$SITE_DIR/.lock"
   flock -w "$1" 9 || die "er loopt al een update of back-up"
+  # With the lock in hand nothing else runs, so an open run was cut off, for example by a restart of the server.
+  if run_is_open; then
+    RUN_KIND="$(sed -n 's/.*"kind":"\([a-z]*\)".*/\1/p' "$STATUS_DIR/run.json")"; RUN_START="$(sed -n 's/.*"startedAt":"\([^"]*\)".*/\1/p' "$STATUS_DIR/run.json")"
+    write_run failed "$(run_step)" 'afgebroken, bijvoorbeeld door een herstart van de server'; RUN_KIND=''
+  fi
 }
 
 # The database goes back in one transaction: it is replaced completely or not at all. The app migrates an older one when it starts.
@@ -259,26 +297,65 @@ clean_up() {
   done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E '^aquatechservice-(app|web):[0-9a-f]{12}$' || true)
 }
 
-# For the admin of the site; only commits and times, so nothing needs escaping.
-write_status() { # <available commit>
-  local dir="$SITE_DIR/update/status" tmp
-  install -d -m 0755 "$SITE_DIR/update" "$dir"
-  tmp="$(mktemp "$dir/.status.XXXXXX")"
-  printf '{"current":"%s","available":"%s","failed":"%s","checkedAt":"%s"}\n' "$(cat "$SITE_DIR/versie" 2>/dev/null || true)" "$1" \
-    "$(cat "$SITE_DIR/mislukt" 2>/dev/null || true)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$tmp"
-  chmod 0644 "$tmp"; mv -f "$tmp" "$dir/status.json"
+json_text() { # <text>
+  local text
+  text="$(tr -d '\000-\037' <<<"$1")"; text="${text//\\/\\\\}"
+  printf '"%s"' "${text//\"/\\\"}"
+}
+json_version() { # <commit>: a merged pull request has its title in the body of the merge
+  local subject title number=null
+  subject="$(git -C "$REPO_DIR" log -1 --format=%s "$1" 2>/dev/null)" || { printf null; return 0; }
+  title="$subject"
+  if [[ "$subject" =~ ^Merge\ pull\ request\ \#([0-9]+)\  ]]; then
+    number="${BASH_REMATCH[1]}"; title="$(git -C "$REPO_DIR" log -1 --format=%b "$1" | grep -m1 . || echo "$subject")"
+  fi
+  printf '{"commit":"%s","date":"%s","pull":%s,"title":%s}' "$1" "$(git -C "$REPO_DIR" log -1 --format=%cI "$1")" "$number" "$(json_text "$title")"
+}
+write_json() { # <file>: replaces it in one step, so the admin never reads half a file
+  local tmp
+  install -d -m 0755 "$SITE_DIR/update" "$STATUS_DIR"
+  tmp="$(mktemp "$STATUS_DIR/.$1.XXXXXX")"
+  cat >"$tmp"; chmod 0644 "$tmp"; mv -f "$tmp" "$STATUS_DIR/$1"
+}
+now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+write_status() { # <newest commit>
+  local current changes='' commit
+  current="$(cat "$SITE_DIR/versie" 2>/dev/null || true)"
+  if [ -n "$current" ] && [ "$current" != "$1" ]; then
+    while read -r commit; do changes+="${changes:+,}$(json_version "$commit")"; done \
+      < <(git -C "$REPO_DIR" log --first-parent -n 20 --format=%H "$1" "^$current" 2>/dev/null || true)
+  fi
+  printf '{"current":%s,"available":%s,"changes":[%s],"failed":"%s","checkedAt":"%s"}\n' "$([ -z "$current" ] && printf null || json_version "$current")" \
+    "$(json_version "$1")" "$changes" "$(cat "$SITE_DIR/mislukt" 2>/dev/null || true)" "$(now)" | write_json status.json
 }
 
-fetch_newest() { # <branch>: prints the commit
-  git -C "$REPO_DIR" fetch --quiet --depth 1 origin "$1" || die "GitHub is niet bereikbaar"
+# The update that runs or ran last. It starts when there is something to do or to answer; the quarterly look alone is not one.
+RUN_KIND='' RUN_START=''
+write_run() { # <running|done|failed> <step> [message]
+  [ -n "$RUN_KIND" ] || return 0
+  printf '{"kind":"%s","state":"%s","step":"%s","startedAt":"%s","changedAt":"%s","message":%s}\n' "$RUN_KIND" "$1" "$2" "$RUN_START" "$(now)" \
+    "$(json_text "${3:-}")" | write_json run.json
+}
+start_run() { RUN_KIND="$1"; RUN_START="$(now)"; write_run running "$2"; } # <check|update> <step>
+run_is_open() { grep -qs '"state":"running"' "$STATUS_DIR/run.json"; }
+# Also from a subshell; the file knows whether the run already has an end.
+die() { log "FOUT: $*" >&2; write_run failed "$(run_step)" "$*"; exit 1; }
+run_step() { sed -n 's/.*"step":"\([a-z]*\)".*/\1/p' "$STATUS_DIR/run.json" 2>/dev/null || true; }
+at_exit() { if [ -n "$RUN_KIND" ] && run_is_open; then write_run failed "$(run_step)" 'onverwacht gestopt; kijk op apps01 met journalctl -u aquatechservice-site-request'; fi; }
+
+fetch_newest() { # <branch>: prints the commit; with some history, for the list of changes
+  git -C "$REPO_DIR" fetch --quiet --depth 30 origin "$1" || die "GitHub is niet bereikbaar"
   git -C "$REPO_DIR" rev-parse FETCH_HEAD
 }
 
-check_version() {
+check_version() { # [requested]: with the lock already in hand
   local new current
   [ -f "$ENV_FILE" ] || die "de site is hier nog niet ingericht"
-  exec 9>"$SITE_DIR/.lock"
-  flock -n 9 || { log "er loopt nu een update; kijk zo nog eens"; return 0; }
+  if [ "${1:-}" != requested ]; then
+    exec 9>"$SITE_DIR/.lock"
+    flock -n 9 || { log "er loopt nu een update; kijk zo nog eens"; return 0; }
+  fi
   new="$(fetch_newest "$(env_get BRANCH "$ENV_FILE")")"
   current="$(cat "$SITE_DIR/versie" 2>/dev/null || true)"
   write_status "$new"
@@ -297,12 +374,13 @@ show_status() {
 }
 
 main() {
+  trap at_exit EXIT
   local force=0 action=update value='' branch current new built=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --dry-run) DRY_RUN=1 ;;
       --force) force=1 ;;
-      --check | --status | --backup | --backup-nightly) action="${1#--}" ;;
+      --check | --status | --backup | --backup-nightly | --requested) action="${1#--}" ;;
       --restore | --user) action="${1#--}"; value="${2:-}"; [ -n "$value" ] || die "$1 heeft een waarde nodig"; shift ;;
       *) die "onbekende optie: $1" ;;
     esac
@@ -311,7 +389,21 @@ main() {
   require_root; require_cmd git flock docker
   if [ "$action" = status ]; then show_status; return; fi
   if [ "$action" = check ]; then check_version; return; fi
-  if [ "$action" != update ]; then
+  if [ "$action" = requested ]; then
+    [ -s "$SITE_DIR/versie" ] || die "de site is hier nog niet ingericht"
+    if [ "$DRY_RUN" = 1 ]; then log "[dry-run] verzoek uit het beheer uitvoeren: $(ls "$REQUESTS" 2>/dev/null | tr '\n' ' ')"; return; fi
+    take_lock 3000
+    # First the run, then the request away: in between the admin always sees one of the two. It is the app that writes here, so
+    # it can be anything with that name, also a folder.
+    if [ -e "$REQUESTS/update" ] || [ -L "$REQUESTS/update" ]; then
+      start_run update check; rm -rf "${REQUESTS:?}/update" "${REQUESTS:?}/check"
+      rm -f "$SITE_DIR/mislukt"
+    else
+      start_run check check; rm -rf "${REQUESTS:?}/check"
+      check_version requested; write_run "done" check
+      return
+    fi
+  elif [ "$action" != update ]; then
     [ -s "$SITE_DIR/versie" ] || die "de site is hier nog niet ingericht"
     case "$action" in
       restore) restore "$value" ;;
@@ -324,7 +416,7 @@ main() {
     return
   fi
 
-  if [ "$DRY_RUN" = 0 ]; then
+  if [ "$DRY_RUN" = 0 ] && [ "$action" != requested ]; then
     install -d -m 0755 "$SITE_DIR"
     take_lock "${LOCK_WAIT:-3000}"
   fi
@@ -342,21 +434,25 @@ main() {
 
   if [ "$force" = 0 ] && [ "$new" = "$current" ]; then
     start_site >/dev/null 2>&1 || die "de site antwoordt niet goed; kijk met --status"
-    start_tunnel; log "al bij: ${new:0:12}"; return
+    start_tunnel; log "al bij: ${new:0:12}"; write_run "done" check 'dit was al de nieuwste versie'; return
   fi
   if [ "$force" = 0 ] && [ "$new" = "$(cat "$SITE_DIR/mislukt" 2>/dev/null || true)" ]; then
     log "versie ${new:0:12} werkte eerder niet; wacht op een nieuwere (of --force)"; return
   fi
 
+  [ -n "$RUN_KIND" ] || start_run update check
   require_room
+  write_run running backup
   if [ -n "$current" ]; then back_up update || die "back-up vóór de update mislukt; er is niets bijgewerkt"; fi
   log "versie ${new:0:12} bouwen"
+  write_run running build
   use_version "$new"
-  if build_images && built=1 && start_site; then
+  if build_images && built=1 && write_run running start && start_site; then
     printf '%s\n' "$new" >"$SITE_DIR/versie"; rm -f "$SITE_DIR/mislukt"; write_status "$new"
     log "versie ${new:0:12} draait"
     clean_up "$new" "${current:-$new}"
     start_tunnel
+    write_run "done" start
     return
   fi
   compose logs --tail 30 app ssr web 2>&1 | cut -c1-300 || true
