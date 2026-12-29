@@ -18,7 +18,7 @@ class ContactRequest extends Model
     /** The numbers in the old CMS of imported requests that were deleted for good: a new import leaves them out. */
     public const string DELETED_OLD = 'deleted_old_contact_requests';
 
-    protected $casts = ['mailed_at' => 'datetime'];
+    protected $casts = ['mailed_at' => 'datetime', 'mail_due_at' => 'datetime', 'mail_attempts' => 'integer'];
 
     protected static function booted(): void
     {
@@ -45,6 +45,14 @@ class ContactRequest extends Model
         $source = Source::tryFrom((string) $this->source)?->label();
 
         return $source === null || $this->campaign === null ? $source : "{$source}, campagne {$this->campaign}";
+    }
+
+    /** For the CMS: why the mail failed and when the next attempt is; null when it did not fail. */
+    public function mailProblem(): ?string
+    {
+        return $this->mail_error === null || $this->mailed_at !== null || $this->mail_due_at?->isFuture() !== true
+            ? $this->mail_error
+            : "{$this->mail_error} Volgende poging: {$this->mail_due_at->timezone('Europe/Amsterdam')->format('d-m-Y H:i')}.";
     }
 
     /** For the CMS: whether the mail about this request went out. */

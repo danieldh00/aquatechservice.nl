@@ -38,6 +38,10 @@ if [ "${1:-app}" = app ]; then
     php artisan clarity:bijwerken || true
     touch storage/framework/background-round
   done &
+  # The mails of the contact form, apart from the rounds: a slow one of those must not hold a request.
+  while sleep 30; do
+    php artisan aanvragen:mailen || true
+  done &
   exec php-fpm --nodaemonize
 fi
 exec "$@"

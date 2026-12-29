@@ -3,6 +3,7 @@
 namespace App\Domains\Mail;
 
 use App\Domains\Settings\Settings;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
@@ -26,6 +27,14 @@ final readonly class GraphMailer
         }
 
         return true;
+    }
+
+    /** The last day of the client secret; null when that is not known. */
+    public function secretEnds(): ?CarbonImmutable
+    {
+        $saved = $this->settings->get(Settings::CLIENT_SECRET_UNTIL);
+
+        return $saved === '' ? null : CarbonImmutable::parse($saved);
     }
 
     /** @throws MailFailed */

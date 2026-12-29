@@ -3,6 +3,7 @@
 namespace App\Domains\Cms\Http;
 
 use App\Domains\Cms\User;
+use App\Domains\Contact\MailQueue;
 use App\Domains\Mail\GraphSetup;
 use App\Domains\Mail\MailFailed;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -26,10 +27,15 @@ final readonly class GraphSetupController
         }
     }
 
-    public function finish(#[CurrentUser] User $user): JsonResponse
+    public function finish(#[CurrentUser] User $user, MailQueue $queue): JsonResponse
     {
         try {
-            return response()->json(['done' => $this->setup->finish($user->id)]);
+            $done = $this->setup->finish($user->id);
+            if ($done) {
+                $queue->retryNow();
+            }
+
+            return response()->json(['done' => $done]);
         } catch (MailFailed $failed) {
             return response()->json(['error' => $failed->getMessage()]);
         }

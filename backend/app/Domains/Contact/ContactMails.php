@@ -38,10 +38,14 @@ final readonly class ContactMails
             Log::warning('The mail about a contact request was not sent.', ['request' => $request->id, 'error' => $error]);
         }
         // The confirmation goes out once: not again when the mail to the company is sent again, and not for a request of the old site.
-        if ($request->mailed_at === null && $request->old_id === null && $error === null) {
+        $confirm = $request->mailed_at === null && $request->old_id === null && $error === null;
+        // First: when the confirmation is cut off, the company does not get the request again.
+        $request->update($error === null
+            ? ['mail_error' => null, 'mailed_at' => now(), 'mail_due_at' => null]
+            : ['mail_error' => $error]);
+        if ($confirm) {
             $this->confirm($request);
         }
-        $request->update(['mail_error' => $error, 'mailed_at' => $error === null ? now() : $request->mailed_at]);
 
         return $error === null;
     }
@@ -90,7 +94,7 @@ final readonly class ContactMails
                 html: $this->html($text, []),
                 replyTo: $this->settings->recipients()[0] ?? null,
             ));
-        } catch (MailFailed $failed) {
+        } catch (Throwable $failed) {
             // The company has the request, so this is not a reason to send that mail again.
             Log::warning('The confirmation to the visitor was not sent.', ['request' => $request->id, 'error' => $failed->getMessage()]);
         }
