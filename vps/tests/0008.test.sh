@@ -36,6 +36,7 @@ git clone -q --depth 1 "file://$WORK/origin" "$WORK/site/repo"
 fail() { echo "FAIL: $*" >&2; cat "$WORK/out" >&2; exit 1; }
 run() { bash "$WORK/site/repo/vps/scripts/0008-nieuwe-site-bijwerken.sh" "$@" >"$WORK/out" 2>&1; }
 says() { grep -qF -- "$1" "$WORK/out" || fail "expected: $1"; }
+json() { jq -c -r "$2" "$WORK/site/update/status/$1.json"; }
 version() { cat "$WORK/site/versie"; }
 
 run --dry-run || fail "dry run"
@@ -49,9 +50,10 @@ echo "ok waits when the build would get in the way of the Hub"
 
 run || fail "install"
 one="$(repo rev-parse HEAD)"; [ "$(version)" = "$one" ] || fail "version"; says 'nog geen tunnel-token'
-grep -qF "{\"current\":\"$one\",\"available\":\"$one\",\"failed\":\"\"" "$WORK/site/update/status/status.json" || fail "status file"
+[ "$(json status .current.commit)" = "$one" ] && [ "$(json status .available.commit)" = "$one" ] && [ "$(json status .changes)" = '[]' ] || fail "status file"
+[ "$(json run .state)" = "done" ] && [ "$(json run .step)" = start ] || fail "run file"
 [ "$(stat -c %a "$WORK/site/secrets")" = 700 ] || fail "secrets folder"
-grep -q 'enable --now aquatechservice-site.timer aquatechservice-site-backup.timer' "$WORK/systemctl" || fail "timer"
+grep -q 'enable --now aquatechservice-site.timer aquatechservice-site-backup.timer aquatechservice-site-request.path' "$WORK/systemctl" || fail "timer"
 before="$(cat "$WORK/site/secrets/"*)"; rm "$WORK/built"
 run || fail "second run"; says 'al bij'
 [ ! -e "$WORK/built" ] && [ "$(cat "$WORK/site/secrets/"*)" = "$before" ] || fail "built again or changed the secrets"
@@ -59,14 +61,14 @@ echo "ok install, and a second run builds nothing"
 
 repo commit -q --allow-empty -m two; two="$(repo rev-parse HEAD)"
 run --check || fail "check"; says "update beschikbaar: ${two:0:12} (two); nu draait ${one:0:12}"
-[ "$(version)" = "$one" ] && [ ! -e "$WORK/built" ] && grep -q "\"available\":\"$two\"" "$WORK/site/update/status/status.json" || fail "checking installed something"
+[ "$(version)" = "$one" ] && [ ! -e "$WORK/built" ] && [ "$(json status .available.commit)" = "$two" ] && [ "$(json status '.changes[0].title')" = two ] || fail "checking installed something"
 echo "ok checking only looks"
 echo "${two:0:12}" >"$WORK/broken"
 if run; then fail "a broken version passed"; fi; says 'draait weer'
 [ "$(version)" = "$one" ] && grep -q "aquatechservice-app:${one:0:12}" "$WORK/site/.env" || fail "rollback"
 [ "$(git -C "$WORK/site/repo" rev-parse HEAD)" = "$one" ] || fail "the files of the previous version are not back"
 rm "$WORK/built"; run || fail "skip"; says 'werkte eerder niet'; [ ! -e "$WORK/built" ] || fail "built the broken version again"
-run --check || fail "check"; says 'werkte eerder niet'; grep -q "\"failed\":\"$two\"" "$WORK/site/update/status/status.json" || fail "failed version in the status file"
+run --check || fail "check"; says 'werkte eerder niet'; [ "$(json status .failed)" = "$two" ] && [ "$(json run .state)" = failed ] && json run .message | grep -q 'draait weer' || fail "failed version in the status file"
 rm "$WORK/broken"; repo commit -q --allow-empty -m three
 touch "$WORK/failbuild"; if run; then fail "a failed build passed"; fi; says 'draait weer'; [ "$(version)" = "$one" ] || fail "failed build"
 rm "$WORK/failbuild"; run || fail "next version"; [ "$(version)" = "$(repo rev-parse HEAD)" ] || fail "next version"
@@ -103,6 +105,21 @@ echo oldest >"$backups/$oldest/database.dump"; run --restore "$oldest" || fail "
 if run --user 'x y'; then fail "strange address"; fi; run --user beheer@example.com || fail "user"; says 'geheim123'
 if grep -rqsF geheim123 "$WORK/site"; then fail "the password is stored"; fi
 echo "ok restores, and makes a user"
+
+requests="$WORK/site/update/request"
+[ "$(stat -c %u "$requests")" = 82 ] && [ "$(stat -c %u "$WORK/site/update/status")" = 0 ] || fail "rights of the folders"
+repo checkout -q -b feature; repo commit -q --allow-empty -m work; repo checkout -q main
+repo merge -q --no-ff feature -m 'Merge pull request #7 from x/feature' -m 'Say "hello" \ there'; new="$(repo rev-parse HEAD)"; before="$(version)"; rm -f "$WORK/built"
+touch "$requests/check"; run --requested || fail "requested check"
+[ "$(version)" = "$before" ] && [ ! -e "$requests/check" ] && [ ! -e "$WORK/built" ] || fail "a check installed something"
+[ "$(json run '.kind + .state')" = checkdone ] && [ "$(json status '.changes[0] | .title + " " + (.pull | tostring)')" = 'Say "hello" \ there 7' ] || fail "changes"
+echo "$new" >"$WORK/site/mislukt"; mkdir "$requests/update"; run --requested || fail "requested update"
+[ "$(version)" = "$new" ] && [ -z "$(ls "$requests")" ] && [ "$(json run '.kind + .state')" = updatedone ] || fail "requested update"
+started="$(json run .startedAt)"; run || fail "quiet run"; [ "$(json run .startedAt)" = "$started" ] || fail "a run without news replaced the last update"
+touch "$requests/update"; run --requested || fail "update without news"; json run .message | grep -q 'al de nieuwste' || fail "update without news"
+echo '{"kind":"update","state":"running","step":"build","startedAt":"2026-01-01T00:00:00Z"}' >"$WORK/site/update/status/run.json"
+run || fail "after a cut off run"; [ "$(json run '.state + .step + .startedAt')" = failedbuild2026-01-01T00:00:00Z ] || fail "an old run stays open"
+echo "ok does what the admin asks, tells how it goes, and closes a run that was cut off"
 
 if grep -E '^(image|builder|system|volume|network|container) prune|^(rm|stop|kill) ' "$WORK/docker"; then fail "touched something that is not of the site"; fi
 if grep -E '^compose ' "$WORK/docker" | grep -v -- "--env-file $WORK/site/.env"; then fail "compose without the settings of the site"; fi

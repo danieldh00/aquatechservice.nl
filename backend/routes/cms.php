@@ -9,6 +9,7 @@ use App\Domains\Cms\Http\ProjectPhotoController;
 use App\Domains\Cms\Http\ResourceController;
 use App\Domains\Cms\Http\SettingsController;
 use App\Domains\Cms\Http\SitemapController;
+use App\Domains\Cms\Http\UpdateController;
 use App\Domains\Cms\Resources\Resource;
 use Illuminate\Support\Facades\Route;
 
@@ -29,6 +30,9 @@ Route::middleware('auth')->group(function (): void {
     Route::post(GraphSetupController::PATH, [GraphSetupController::class, 'start'])->middleware('throttle:10,10');
     Route::post(GraphSetupController::PATH.'/afronden', [GraphSetupController::class, 'finish']);
     Route::delete(GraphSetupController::PATH, [GraphSetupController::class, 'cancel']);
+    Route::get(UpdateController::PATH, [UpdateController::class, 'show']);
+    Route::get(UpdateController::PATH.'/status', [UpdateController::class, 'state']);
+    Route::post(UpdateController::PATH, [UpdateController::class, 'store'])->middleware('throttle:20,10');
     Route::post('/sitemap/generate', SitemapController::class);
 
     foreach (Resource::all() as $resource) {

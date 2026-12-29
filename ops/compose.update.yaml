@@ -1,0 +1,8 @@
+# Version and updates in the admin, used by vps/scripts/0008-nieuwe-site-bijwerken.sh together with compose.yaml. The app reads the
+# status that apps01 writes, and leaves an empty file when somebody asks for a check or an update. It gets no other rights.
+services:
+  app:
+    environment: { SITE_UPDATE_PATH: /update }
+    volumes:
+      - { type: bind, source: '${UPDATE_DIR:?UPDATE_DIR is missing}/status', target: /update/status, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: '${UPDATE_DIR}/request', target: /update/request, bind: { create_host_path: false } }

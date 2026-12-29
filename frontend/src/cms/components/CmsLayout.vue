@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import { Link, router, usePage } from '@inertiajs/vue3'
-import { CONTACT, CONTENT, currentItem, DASHBOARD, SETTINGS, SITE_ICON } from '../menu'
+import { CONTACT, CONTENT, currentItem, DASHBOARD, SETTINGS, SITE_ICON, UPDATES } from '../menu'
 import type { CmsProps } from '../model'
 import logoMark from '../styles/logo-icon.png'
 import NavItem from './NavItem.vue'
@@ -150,6 +150,7 @@ const initials = computed(() => {
     </div>
     <div class="at-nav-list at-nav-foot">
       <NavItem v-bind="SETTINGS" :current="current === SETTINGS" />
+      <NavItem v-bind="UPDATES" :current="current === UPDATES" />
       <NavItem label="Site bekijken" path="/" :icon="SITE_ICON" external />
     </div>
     <button

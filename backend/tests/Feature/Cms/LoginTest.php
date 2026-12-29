@@ -23,6 +23,7 @@ final class LoginTest extends TestCase
             ['GET', '/projecten/beheren'], ['DELETE', '/projecten/destroy/1/destroy'], ['GET', '/works/beheren'],
             ['POST', '/works/1/photos'], ['POST', '/workImage/update/1'], ['DELETE', '/workImage/destroy/1'],
             ['GET', '/step/beheren'], ['GET', '/review/beheren'], ['GET', '/project/cms/images'],
+            ['GET', '/updates'], ['GET', '/updates/status'], ['POST', '/updates'],
         ];
     }
 

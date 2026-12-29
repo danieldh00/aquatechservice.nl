@@ -67,3 +67,40 @@ export interface Pages {
   to: number
   total: number
 }
+
+/** A version of the site: a commit on main, mostly a merged pull request. */
+export interface Version {
+  commit: string
+  date: string
+  pull: number | null
+  title: string
+}
+
+export type UpdateStep = 'check' | 'backup' | 'build' | 'start'
+
+/** The last check or update somebody asked for or that installed something, as the server wrote it down. */
+export interface UpdateRun {
+  kind: 'check' | 'update'
+  state: 'running' | 'done' | 'failed'
+  step: UpdateStep
+  startedAt: string
+  changedAt: string
+  message: string
+}
+
+export interface UpdateState {
+  /** False where the server does not take requests, for example on a computer of a developer. */
+  available: boolean
+  /** Asked for, but not picked up yet. */
+  requested: 'check' | 'update' | null
+  version: {
+    current: Version | null
+    available: Version | null
+    /** What is new in the available version, newest first. */
+    changes: Version[]
+    /** Commit of a version that did not work; the server only tries it again when somebody asks. */
+    failed: string
+    checkedAt: string
+  } | null
+  run: UpdateRun | null
+}
