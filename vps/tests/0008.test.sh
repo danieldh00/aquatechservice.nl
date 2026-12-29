@@ -4,7 +4,7 @@
 set -euo pipefail
 SCRIPTS="$(cd "$(dirname "$0")/../scripts" && pwd)"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
-mkdir -p "$WORK/bin" "$WORK/images" "$WORK/units" "$WORK/origin/vps/scripts" "$WORK/site"
+mkdir -p "$WORK/bin" "$WORK/files" "$WORK/units" "$WORK/origin/vps/scripts" "$WORK/site"
 export FAKE="$WORK" PATH="$WORK/bin:$PATH" SITE_DIR="$WORK/site" SYSTEMD_DIR="$WORK/units" APP_URL=https://test.example.com TUNNEL_TRIES=1 MEMINFO="$WORK/meminfo"
 echo 'MemAvailable: 3000000 kB' >"$WORK/meminfo"
 printf 'Size Avail\n60000M 20000M\n' >"$WORK/df"
@@ -17,7 +17,7 @@ case "$*" in
   *' build --builder aquatechservice') [ ! -e "$FAKE/failbuild" ] || exit 1; grep '^APP_IMAGE=' "$SITE_DIR/.env" >"$FAKE/built" ;;
   *' up '*web) if grep -qsF "$(cat "$FAKE/broken" 2>/dev/null || echo none)" "$SITE_DIR/.env"; then exit 1; fi ;;
   *' pg_dump '*) [ ! -e "$FAKE/faildump" ] || exit 1; echo dump ;;
-  *' run --rm --no-deps '*'exec tar -C "$d"'*) tar -C "$FAKE/images" -cf - . ;;
+  *' run --rm --no-deps '*'exec tar -C storage/app -cf'*) tar -C "$FAKE/files" -cf - . ;;
   *' run --rm --no-deps '*) tar -tf - >"$FAKE/restored" ;;
   *'DROP SCHEMA'*) cat >"$FAKE/restored-db" ;;
   *' cms:gebruiker '*) echo "Wachtwoord: geheim123" ;;
@@ -84,14 +84,15 @@ list() { find "$backups" -mindepth 1 -maxdepth 1 -name "*-$1" -printf "%f\n"; }
 [ -n "$(list update)" ] || fail "no back-up before the update"
 repo commit -q --allow-empty -m four; touch "$WORK/faildump"; rm -f "$WORK/built"; before="$(version)"
 if run; then fail "updated without a back-up"; fi; says 'er is niets bijgewerkt'; [ "$(version)" = "$before" ] && [ ! -e "$WORK/built" ] || fail "updated without a back-up"
-rm "$WORK/faildump"; echo one >"$WORK/images/1.png"; echo two >"$WORK/images/2 b.png"
-run --backup || fail "back-up"; first="$(list hand)"; echo new >"$WORK/images/2 b.png"; sleep 1
+rm "$WORK/faildump"; echo one >"$WORK/files/1.png"; echo two >"$WORK/files/2 b.png"
+run --backup || fail "back-up"; first="$(list hand)"; echo new >"$WORK/files/2 b.png"; sleep 1
 run --backup-nightly || fail "nightly back-up"; night="$(list nacht)"
-[ "$(stat -c %a "$backups")" = 700 ] && [ "$backups/$first/images/1.png" -ef "$backups/$night/images/1.png" ] || fail "the same image is there twice"
-[ "$(cat "$backups/$first/images/2 b.png")" = two ] && [ "$(cat "$backups/$night/images/2 b.png")" = new ] || fail "images"
-for day in $(seq 10 28); do mkdir "$backups/202601$day-024000-nacht"; done
-sleep 1; run --backup-nightly || fail "nightly back-up"; [ "$(list nacht | wc -l)" = 14 ] && [ -d "$backups/$first" ] || fail "clean-up of back-ups"
-echo "ok backs up before an update and by itself, keeps 14 nights, stores an image once"
+[ "$(stat -c %a "$backups")" = 700 ] && [ "$backups/$first/files/1.png" -ef "$backups/$night/files/1.png" ] || fail "the same file is there twice"
+[ "$(cat "$backups/$first/files/2 b.png")" = two ] && [ "$(cat "$backups/$night/files/2 b.png")" = new ] || fail "files"
+for day in $(seq 1 19); do mkdir "$backups/$(date -u -d "$day days ago" +%Y%m%d)-024000-nacht"; done
+mkdir "$backups/20260101-120000-hand"
+sleep 1; run --backup-nightly || fail "nightly back-up"; [ "$(list nacht | wc -l)" = 14 ] && [ -d "$backups/$first" ] && [ ! -e "$backups/20260101-120000-hand" ] || fail "clean-up of back-ups"
+echo "ok backs up before an update and by itself, keeps 14 nights, stores a file once"
 
 if run --restore ../../etc; then fail "strange name"; fi; says "$first"; [ ! -e "$WORK/restored-db" ] || fail "restored"
 run --restore "$first" || fail "restore"; says 'staat terug'; [ "$(cat "$WORK/restored-db")" = dump ] && grep -q '1.png' "$WORK/restored" || fail "restore"

@@ -7,7 +7,7 @@
 #               --force   build again, also when there is no new commit or when this commit failed before
 #               --check   only look whether there is a new version; installs nothing
 #               --status  show the version, the containers and the tunnel; changes nothing
-#               --backup  back up the database and the uploaded images now (--backup-nightly: the same, for the timer)
+#               --backup  back up the database and the uploaded files now (--backup-nightly: the same, for the timer)
 #               --restore put a back-up back (a name from <SITE_DIR>/back-ups), after a back-up of what is there now
 #               --user    make a user for the admin, or a new password; the password is shown once and stored nowhere
 # Neighbours: the Hub runs on the same server. The site is a compose project of its own; images are built in a builder with a
@@ -16,8 +16,10 @@
 #             <SITE_DIR>/secrets/tunnel_token: token of the Cloudflare tunnel; without it the site runs but is not public.
 # Status:     <SITE_DIR>/update/status/status.json holds the running and the available version after every check and update.
 #             The admin can show it later from a read-only mount; it never needs rights on Docker or on this machine.
-# Back-ups:   <SITE_DIR>/back-ups/<time>-<kind>/ with database.dump (pg_dump, custom format) and, except before an update, images/.
-#             An image that did not change is a hard link to the previous back-up. Kept: 14 nightly, 10 before an update, 5 others.
+# Back-ups:   <SITE_DIR>/back-ups/<time>-<kind>/ with database.dump (pg_dump, custom format) and, except before an update,
+#             files/: storage/app of the site, so the images of the admin and the photos of visitors (personal data).
+#             A file that did not change is a hard link to the previous back-up. Kept: 14 nightly, 10 before an update, 5 others,
+#             and nothing older than 30 days. Passwords in the settings are encrypted with secrets/app_key: without that file they are lost.
 #             They are on the same disk as the site, so they do not replace the back-up of the whole VM.
 # Idempotent: yes; secrets and the database are never replaced.
 # Undo:       systemctl disable --now aquatechservice-site.timer aquatechservice-site-backup.timer; docker compose -p aquatechservice-site down;
@@ -109,7 +111,7 @@ WantedBy=timers.target
 UNIT
   cat >"$SYSTEMD_DIR/aquatechservice-site-backup.service" <<UNIT
 [Unit]
-Description=New aquatechservice.nl site: back up the database and the images
+Description=New aquatechservice.nl site: back up the database and the files
 After=docker.service
 [Service]
 Type=oneshot
@@ -152,34 +154,35 @@ start_site() { compose up --detach --wait --wait-timeout 180 "${SERVICES[@]}" &&
 # A container for one command on the volume of the app, so it also works when the app itself does not start.
 in_app() { compose run --rm --no-deps -T --entrypoint sh app -c "$1" 2>/dev/null; }
 
-# Copies the uploaded images out of the volume. An image that is the same as in the previous back-up becomes a hard link.
-back_up_images() { # <folder>
+# Copies the uploaded files out of the volume. A file that is the same as in the previous back-up becomes a hard link.
+back_up_files() { # <folder>
   local previous file
-  previous="$(find "$BACKUPS" -mindepth 2 -maxdepth 2 -type d -name images -not -path '*/.*' | sort | tail -n 1)"
-  mkdir "$1/images" || return 1
-  # shellcheck disable=SC2016 # expands in the container
-  in_app 'd=storage/app/public/images; [ -d "$d" ] || { d=/tmp/none; mkdir "$d"; }; exec tar -C "$d" -cf - .' </dev/null \
-    | tar -C "$1/images" --no-same-owner --no-same-permissions -xf - || return 1
-  find "$1/images" ! -type f ! -type d -delete
+  previous="$(find "$BACKUPS" -mindepth 2 -maxdepth 2 -type d -name files -not -path '*/.*' | sort | tail -n 1)"
+  mkdir "$1/files" || return 1
+  in_app 'exec tar -C storage/app -cf - .' </dev/null \
+    | tar -C "$1/files" --no-same-owner --no-same-permissions -xf - || return 1
+  find "$1/files" ! -type f ! -type d -delete
   [ -n "$previous" ] || return 0
   while IFS= read -r -d '' file; do
-    if [ -f "$previous/$file" ] && cmp -s "$previous/$file" "$1/images/$file"; then ln -f "$previous/$file" "$1/images/$file"; fi
-  done < <(cd "$1/images" && find . -type f -print0)
+    if [ -f "$previous/$file" ] && cmp -s "$previous/$file" "$1/files/$file"; then ln -f "$previous/$file" "$1/files/$file"; fi
+  done < <(cd "$1/files" && find . -type f -print0)
 }
 
-# A back-up only gets its name when it is complete. Before an update only the database: an update does not touch the images.
+# A back-up only gets its name when it is complete. Before an update only the database: an update does not touch the files.
 back_up() { # <nacht|update|herstel|hand> [back-up that has to stay]
-  local name partial keep old
+  local name partial keep old oldest
   name="$(date -u +%Y%m%d-%H%M%S)-$1"; partial="$BACKUPS/.bezig"
   while [ -e "$BACKUPS/$name" ]; do sleep 1; name="$(date -u +%Y%m%d-%H%M%S)-$1"; done
   install -d -m 0700 "$BACKUPS"; rm -rf "$partial"; mkdir "$partial"
   compose up --detach --wait --wait-timeout 60 db >/dev/null 2>&1 || return 1
   compose exec -T db pg_dump -U app -Fc aquatechservice >"$partial/database.dump" || return 1
   compose exec -T db pg_restore --list <"$partial/database.dump" >/dev/null || return 1
-  if [ "$1" != update ]; then back_up_images "$partial" || return 1; fi
+  if [ "$1" != update ]; then back_up_files "$partial" || return 1; fi
   mv "$partial" "$BACKUPS/$name" || return 1
   case "$1" in nacht) keep=14 ;; update) keep=10 ;; *) keep=5 ;; esac
-  while read -r old; do [ "$old" = "${2:-}" ] || rm -rf "${BACKUPS:?}/$old"; done < <(list_back_ups "$1" | head -n "-$keep")
+  oldest="$(date -u -d '30 days ago' +%Y%m%d)"
+  while read -r old; do [ "$old" = "${2:-}" ] || rm -rf "${BACKUPS:?}/$old"; done \
+    < <(list_back_ups "$1" | head -n "-$keep"; list_back_ups | awk -v oldest="$oldest" 'substr($0, 1, 8) < oldest')
   log "back-up gemaakt: $name ($(du -sh "$BACKUPS/$name" | cut -f1))"
 }
 list_back_ups() { # [kind]: oldest first
@@ -192,7 +195,7 @@ take_lock() { # <seconds to wait>
 }
 
 # The database goes back in one transaction: it is replaced completely or not at all. The app migrates an older one when it starts.
-# Images are put back over what is there; newer ones stay.
+# Files are put back over what is there; newer ones stay.
 restore() { # <back-up>
   local from="$BACKUPS/$1" back=0
   if [[ ! "$1" =~ ^[0-9]{8}-[0-9]{6}-[a-z]+$ ]] || [ ! -s "$from/database.dump" ]; then
@@ -201,17 +204,16 @@ restore() { # <back-up>
   if [ "$DRY_RUN" = 1 ]; then log "[dry-run] back-up $1 terugzetten, na een back-up van wat er nu staat"; return 0; fi
   take_lock 600
   back_up herstel "$1" || die "back-up van de huidige stand mislukt; er is niets teruggezet"
-  if [ -d "$from/images" ]; then
-    # shellcheck disable=SC2016 # expands in the container
-    tar -C "$from/images" -cf - . | in_app 'mkdir -p storage/app/public/images && exec tar -C storage/app/public/images -xof -' \
-      || die "afbeeldingen terugzetten mislukt; de database is niet veranderd"
+  if [ -d "$from/files" ]; then
+    tar -C "$from/files" -cf - . | in_app 'exec tar -C storage/app -xof -' \
+      || die "bestanden terugzetten mislukt; de database is niet veranderd"
   fi
   compose stop web app
   # shellcheck disable=SC2016 # runs in the container
   compose exec -T db sh -c 'set -o pipefail; { echo "SET client_min_messages = warning; BEGIN; DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION pg_database_owner;"
     pg_restore -f - && echo "COMMIT;"; } | psql -qX -v ON_ERROR_STOP=1 -U app -d aquatechservice >/dev/null' <"$from/database.dump" || back=1
   start_site || die "de site start niet goed na het terugzetten; kijk met --status"
-  [ "$back" = 0 ] || die "terugzetten van de database mislukt; de site draait weer met de database die er stond (afbeeldingen uit de back-up zijn wel teruggezet)"
+  [ "$back" = 0 ] || die "terugzetten van de database mislukt; de site draait weer met de database die er stond (bestanden uit de back-up zijn wel teruggezet)"
   log "back-up $1 staat terug en de site werkt"
 }
 
