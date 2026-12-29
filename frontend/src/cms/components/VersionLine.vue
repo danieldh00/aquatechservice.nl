@@ -2,18 +2,17 @@
 import type { Version } from '../model'
 import { moment } from '../updates'
 
-/** One version of the site: what it brought, when, and its commit. */
+/** One version of the site: its number, when it came and what it brought. */
 defineProps<{ label: string; version: Version }>()
 </script>
 
 <template>
   <div class="version">
     <span class="version__label">{{ label }}</span>
-    <strong>{{ version.title }}</strong>
-    <span class="version__meta"
-      >{{ moment(version.date) }} · <template v-if="version.pull">PR {{ version.pull }} · </template
-      ><code>{{ version.commit.slice(0, 7) }}</code></span
-    >
+    <strong>{{
+      version.number ? `Versie ${version.number}` : 'Versienummer volgt binnen een kwartier'
+    }}</strong>
+    <span class="version__meta">{{ moment(version.date) }} · {{ version.title }}</span>
   </div>
 </template>
 

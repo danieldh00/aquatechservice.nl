@@ -71,8 +71,9 @@ export interface Pages {
 /** A version of the site: a commit on main, mostly a merged pull request. */
 export interface Version {
   commit: string
+  /** For people, such as 1.0.12; missing in what an older server script wrote down. */
+  number?: string
   date: string
-  pull: number | null
   title: string
 }
 

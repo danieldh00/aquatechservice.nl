@@ -42,24 +42,28 @@ grep -qi 'X-Page-Cache: hit' <<< "$headers" || { echo "WRONG /over-ons does not 
 ! grep -qi 'Set-Cookie' <<< "$headers" || { echo "WRONG the public site sets a cookie" >&2; exit 1; }
 echo 'ok    page cache'
 expect /login 'LoginPage'
-docker compose exec -T app php artisan cms:gebruiker smoke@example.com | grep -q Wachtwoord
+# First the whole answer, then grep: in a pipe `grep -q` stops at the first hit, and with pipefail the broken pipe of the command
+# before it then fails the test now and then.
+made="$(docker compose exec -T app php artisan cms:gebruiker smoke@example.com)"
+grep -q Wachtwoord <<< "$made" || { echo 'WRONG cms:gebruiker' >&2; exit 1; }
 # An image from the CMS is on the volume of `app`, one of the old site in the image of `web`.
 docker compose exec -T app sh -c 'mkdir -p storage/app/public/images && echo smoke-image > storage/app/public/images/1_smoke.png'
 expect /storage/images/1_smoke.png smoke-image
 expect /storage/images/1716884972_hvt-beregening-beregeningstechniek.webp WEBP
 # Kept first, mailed after the answer; without settings that ends in an error with the request.
-docker compose exec -T web wget -qO - --header 'Accept: application/json' \
+answer="$(docker compose exec -T web wget -qO - --header 'Accept: application/json' \
   --post-data 'first_name=Smoke&last_name=Test&email=smoke@example.com&message=Test' \
-  http://127.0.0.1:8080/contact/vraag/indienen | grep -qF 'bedankt'
+  http://127.0.0.1:8080/contact/vraag/indienen)"
+grep -qF 'bedankt' <<< "$answer" || { echo 'WRONG the answer of the contact form' >&2; exit 1; }
 sleep 1
 [ "$(docker compose exec -T db psql -U app -d aquatechservice -Atc 'select count(mail_error) from contact_requests')" = 1 ] \
   || { echo 'WRONG the contact form' >&2; exit 1; }
 echo 'ok    contact form'
 expect /robots.txt 'Sitemap:'
-docker compose exec -T web wget -qSO /dev/null http://127.0.0.1:8080/css/style.css 2>&1 | grep -qi 'X-Robots-Tag: noindex' \
-  || { echo 'WRONG no noindex outside aquatechservice.nl' >&2; exit 1; }
+headers="$(docker compose exec -T web wget -qSO /dev/null http://127.0.0.1:8080/css/style.css 2>&1)"
+grep -qi 'X-Robots-Tag: noindex' <<< "$headers" || { echo 'WRONG no noindex outside aquatechservice.nl' >&2; exit 1; }
 echo 'ok    noindex outside aquatechservice.nl'
 expect /css/style.css 'service_block'
-asset="$(get / | grep -oE '/build/assets/app-[^"]+\.js' | head -1)"
+asset="$(get / | grep -oE '/build/assets/app-[^"]+\.js' | sed -n 1p)"
 expect "$asset" 'function'
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' $(docker compose ps -q)

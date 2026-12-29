@@ -1,6 +1,6 @@
 # Pull requests, reviews and merging
 
-Same setup as `danieldh00/Aquatech`, without its release tooling (versions, release notes, image builds) and without a
+Same setup as `danieldh00/Aquatech`, without its release tooling (release notes, image builds; version numbers count themselves, see `vps/README.md`) and without a
 `develop` branch: everything goes straight to `main` (Daniël 2026-12-28, `develop` is not needed yet). The workflows already
 listen to `develop` for when it is.
 

@@ -302,14 +302,28 @@ json_text() { # <text>
   text="$(tr -d '\000-\037' <<<"$1")"; text="${text//\\/\\\\}"
   printf '"%s"' "${text//\"/\\\"}"
 }
+# The number people see, such as 1.0.12: the file VERSION and how many merges came after the last change of that file. So every
+# merge has its own number without anybody raising it. Needs the whole history; without it the commit.
+number_of() { # <commit>
+  local base start range="$1"
+  [ -n "$1" ] || { echo geen; return 0; }
+  if [ "$(git -C "$REPO_DIR" rev-parse --is-shallow-repository)" = true ] || ! git -C "$REPO_DIR" cat-file -e "$1^{commit}" 2>/dev/null; then
+    echo "${1:0:12}"; return 0
+  fi
+  base="$(git -C "$REPO_DIR" show "$1:VERSION" 2>/dev/null | tr -d '[:space:]' || true)"
+  if [[ "$base" =~ ^[0-9]+\.[0-9]+$ ]]; then
+    start="$(git -C "$REPO_DIR" log --first-parent -n 1 --format=%H "$1" -- VERSION)"; range="$start..$1"
+  else base=0.0; fi # from before the file
+  echo "$base.$(git -C "$REPO_DIR" rev-list --count --first-parent "$range")"
+}
 json_version() { # <commit>: a merged pull request has its title in the body of the merge
-  local subject title number=null
+  local subject title
   subject="$(git -C "$REPO_DIR" log -1 --format=%s "$1" 2>/dev/null)" || { printf null; return 0; }
   title="$subject"
-  if [[ "$subject" =~ ^Merge\ pull\ request\ \#([0-9]+)\  ]]; then
-    number="${BASH_REMATCH[1]}"; title="$(git -C "$REPO_DIR" log -1 --format=%b "$1" | grep -m1 . || echo "$subject")"
+  if [[ "$subject" =~ ^Merge\ pull\ request\ \#[0-9]+\  ]]; then
+    title="$(git -C "$REPO_DIR" log -1 --format=%b "$1" | grep -m1 . || echo "$subject")"
   fi
-  printf '{"commit":"%s","date":"%s","pull":%s,"title":%s}' "$1" "$(git -C "$REPO_DIR" log -1 --format=%cI "$1")" "$number" "$(json_text "$title")"
+  printf '{"commit":"%s","number":"%s","date":"%s","title":%s}' "$1" "$(number_of "$1")" "$(git -C "$REPO_DIR" log -1 --format=%cI "$1")" "$(json_text "$title")"
 }
 write_json() { # <file>: replaces it in one step, so the admin never reads half a file
   local tmp
@@ -344,8 +358,10 @@ die() { log "FOUT: $*" >&2; write_run failed "$(run_step)" "$*"; exit 1; }
 run_step() { sed -n 's/.*"step":"\([a-z]*\)".*/\1/p' "$STATUS_DIR/run.json" 2>/dev/null || true; }
 at_exit() { if [ -n "$RUN_KIND" ] && run_is_open; then write_run failed "$(run_step)" 'onverwacht gestopt; kijk op apps01 met journalctl -u aquatechservice-site-request'; fi; }
 
-fetch_newest() { # <branch>: prints the commit; with some history, for the list of changes
-  git -C "$REPO_DIR" fetch --quiet --depth 30 origin "$1" || die "GitHub is niet bereikbaar"
+fetch_newest() { # <branch>: prints the commit; with the whole history, for the version number and the list of changes
+  local depth=()
+  if [ "$(git -C "$REPO_DIR" rev-parse --is-shallow-repository)" = true ]; then depth=(--unshallow); fi
+  git -C "$REPO_DIR" fetch --quiet ${depth[@]+"${depth[@]}"} origin "$1" || die "GitHub is niet bereikbaar"
   git -C "$REPO_DIR" rev-parse FETCH_HEAD
 }
 
@@ -359,15 +375,17 @@ check_version() { # [requested]: with the lock already in hand
   new="$(fetch_newest "$(env_get BRANCH "$ENV_FILE")")"
   current="$(cat "$SITE_DIR/versie" 2>/dev/null || true)"
   write_status "$new"
-  if [ "$new" = "$current" ]; then log "geen update: ${new:0:12} is de nieuwste versie"; return 0; fi
-  log "update beschikbaar: ${new:0:12} ($(git -C "$REPO_DIR" log -1 --format=%s "$new")); nu draait ${current:0:12}"
+  if [ "$new" = "$current" ]; then log "geen update: $(number_of "$new") is de nieuwste versie"; return 0; fi
+  log "update beschikbaar: $(number_of "$new") ($(git -C "$REPO_DIR" log -1 --format=%s "$new")); nu draait $(number_of "$current")"
   if [ "$new" = "$(cat "$SITE_DIR/mislukt" 2>/dev/null || true)" ]; then log "LET OP: deze versie werkte eerder niet en wordt niet vanzelf geïnstalleerd"; fi
 }
 
 show_status() {
+  local current
   [ -f "$ENV_FILE" ] || die "de site is hier nog niet ingericht"
-  log "versie: $(cat "$SITE_DIR/versie" 2>/dev/null || echo geen) (branch $(env_get BRANCH "$ENV_FILE"))"
-  if [ -s "$SITE_DIR/mislukt" ]; then log "LET OP: versie $(cat "$SITE_DIR/mislukt") werkte niet en wordt overgeslagen"; fi
+  current="$(cat "$SITE_DIR/versie" 2>/dev/null || true)"
+  log "versie: $(number_of "$current") (commit ${current:0:12}, branch $(env_get BRANCH "$ENV_FILE"))"
+  if [ -s "$SITE_DIR/mislukt" ]; then log "LET OP: versie $(number_of "$(cat "$SITE_DIR/mislukt")") werkte niet en wordt overgeslagen"; fi
   log "laatste back-up: $(list_back_ups nacht | tail -n 1 | grep . || echo 'nog geen van de nacht') ($(list_back_ups | wc -l) bewaard in $BACKUPS)"
   compose ps --all --format 'table {{.Service}}\t{{.Status}}'
   if site_works; then log "de site antwoordt"; else die "de site antwoordt niet goed"; fi
@@ -375,7 +393,7 @@ show_status() {
 
 main() {
   trap at_exit EXIT
-  local force=0 action=update value='' branch current new built=0
+  local force=0 action=update value='' branch current new number built=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --dry-run) DRY_RUN=1 ;;
@@ -431,25 +449,26 @@ main() {
   new="$(fetch_newest "$branch")"
   current="$(cat "$SITE_DIR/versie" 2>/dev/null || true)"
   write_status "$new"
+  number="$(number_of "$new")"
 
   if [ "$force" = 0 ] && [ "$new" = "$current" ]; then
     start_site >/dev/null 2>&1 || die "de site antwoordt niet goed; kijk met --status"
-    start_tunnel; log "al bij: ${new:0:12}"; write_run "done" check 'dit was al de nieuwste versie'; return
+    start_tunnel; log "al bij: $number"; write_run "done" check 'dit was al de nieuwste versie'; return
   fi
   if [ "$force" = 0 ] && [ "$new" = "$(cat "$SITE_DIR/mislukt" 2>/dev/null || true)" ]; then
-    log "versie ${new:0:12} werkte eerder niet; wacht op een nieuwere (of --force)"; return
+    log "versie $number werkte eerder niet; wacht op een nieuwere (of --force)"; return
   fi
 
   [ -n "$RUN_KIND" ] || start_run update check
   require_room
   write_run running backup
   if [ -n "$current" ]; then back_up update || die "back-up vóór de update mislukt; er is niets bijgewerkt"; fi
-  log "versie ${new:0:12} bouwen"
+  log "versie $number bouwen"
   write_run running build
   use_version "$new"
   if build_images && built=1 && write_run running start && start_site; then
     printf '%s\n' "$new" >"$SITE_DIR/versie"; rm -f "$SITE_DIR/mislukt"; write_status "$new"
-    log "versie ${new:0:12} draait"
+    log "versie $number draait"
     clean_up "$new" "${current:-$new}"
     start_tunnel
     write_run "done" start
@@ -460,9 +479,9 @@ main() {
   if [ "$built" = 1 ]; then printf '%s\n' "$new" >"$SITE_DIR/mislukt"; write_status "$new"; fi
   if [ -n "$current" ] && [ "$current" != "$new" ]; then
     use_version "$current"
-    start_site || die "versie ${new:0:12} werkt niet en de vorige start ook niet"
-    die "versie ${new:0:12} werkt niet; de vorige (${current:0:12}) draait weer"
+    start_site || die "versie $number werkt niet en de vorige start ook niet"
+    die "versie $number werkt niet; de vorige ($(number_of "$current")) draait weer"
   fi
-  die "versie ${new:0:12} start niet goed; zie de regels hierboven"
+  die "versie $number start niet goed; zie de regels hierboven"
 }
 main "$@"
