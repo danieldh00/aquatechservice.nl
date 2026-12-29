@@ -75,15 +75,16 @@ final class Pages extends Resource
         return [['label' => 'Sitemap genereren', 'path' => '/sitemap/generate']];
     }
 
+    /** As in the old CMS: the name of a page is its address, so it stays once the page is there. */
     public function locked(Field $field, Model $item): bool
     {
-        return $field->name === 'name' && $item instanceof Page && $item->isFixed();
+        return $field->name === 'name';
     }
 
     public function fields(): array
     {
         return [
-            Field::text('name', 'Paginatitel', required: true, hint: 'Bepaalt het adres: hvtberegening_zwolle staat op /hvtberegening/zwolle. Alleen namen die beginnen met hvtberegening_ komen op de sitemap. Wijzig de naam van een bestaande pagina niet: Google kent het oude adres.'),
+            Field::text('name', 'Paginatitel', required: true, hint: 'Bepaalt het adres: hvtberegening_zwolle staat op /hvtberegening/zwolle. Alleen namen die beginnen met hvtberegening_ komen op de sitemap. Na het opslaan ligt de naam vast, want Google onthoudt het adres.'),
             Field::text('title', 'Titel'),
             Field::text('title2', 'Titel 2'),
             Field::text('title3', 'Titel 3'),

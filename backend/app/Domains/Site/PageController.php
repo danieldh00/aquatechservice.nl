@@ -19,8 +19,16 @@ final class PageController
 
         return Inertia::render($page->component, [
             ...$page->props,
-            'seo' => [...$page->seo, 'canonical' => $request->url()],
+            'seo' => [...$page->seo, 'canonical' => $this->canonical($request)],
             'footer' => $page->footer,
         ]);
+    }
+
+    /** One address per page: the site also answers on www and after /index.php. */
+    private function canonical(Request $request): string
+    {
+        $isReal = in_array($request->getHost(), (array) config('site.hosts'), true);
+
+        return rtrim(($isReal ? SitemapController::ORIGIN : $request->getSchemeAndHttpHost()).$request->getPathInfo(), '/');
     }
 }

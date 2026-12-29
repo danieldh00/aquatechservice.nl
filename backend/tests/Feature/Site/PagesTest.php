@@ -80,6 +80,15 @@ class PagesTest extends TestCase
             ->where('seo.canonical', url('/over-ons')));
     }
 
+    /** As on the old site www answers too, without a redirect; search engines get the address of the sitemap. */
+    #[TestWith(['https://www.aquatechservice.nl/contact', 'https://aquatechservice.nl/contact'])]
+    #[TestWith(['https://www.aquatechservice.nl/', 'https://aquatechservice.nl'])]
+    #[TestWith(['https://test.example.com/contact', 'https://test.example.com/contact'])]
+    public function test_the_canonical_of_the_real_site_has_no_www(string $address, string $canonical): void
+    {
+        $this->get($address)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('seo.canonical', $canonical));
+    }
+
     public function test_old_addresses_redirect(): void
     {
         $this->get('/quotation')->assertRedirect('/offerte-aanvragen')->assertStatus(302);
