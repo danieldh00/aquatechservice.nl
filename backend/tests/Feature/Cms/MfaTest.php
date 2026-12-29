@@ -270,8 +270,10 @@ final class MfaTest extends TestCase
         $code = fn (): string => $this->code((string) $user->mfa_secret);
         $this->post('/login/code', ['code' => $code()])->assertSessionHasErrors(['code' => 'Er zijn vandaag te veel foute codes ingevuld. Gebruik een herstelcode.']);
         for ($i = 0; $i < 6; $i++) {
-            $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.1'])->post('/login/code', ['code' => 'fout'])->assertSessionHasErrors('code');
+            // One IPv6 connection is one visitor.
+            $answer = $this->withServerVariables(['REMOTE_ADDR' => "2001:db8::{$i}"])->post('/login/code', ['code' => 'fout'])->assertSessionHasErrors('code');
         }
+        $answer->assertSessionHasErrors(['code' => 'Te veel pogingen. Probeer het over 5 minuten opnieuw.']);
         $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.2'])->post('/login/code', ['code' => 'abcde-23456'])->assertRedirect('/dashboard');
         $this->post('/logout');
         $user->refresh()->update(['password' => self::PASSWORD.'-2']);

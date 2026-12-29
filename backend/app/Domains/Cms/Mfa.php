@@ -2,6 +2,7 @@
 
 namespace App\Domains\Cms;
 
+use App\Support\VisitorNetwork;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
@@ -80,8 +81,8 @@ final readonly class Mfa
         if ($app && RateLimiter::tooManyAttempts($day, self::PER_DAY)) {
             $this->refuse('Er zijn vandaag te veel foute codes ingevuld. Gebruik een herstelcode.');
         }
-        // A recovery code cannot be guessed. It counts per address, so that nobody can keep the owner out by filling the limit.
-        $this->limited($app ? "mfa:{$user->id}" : "mfa-recovery:{$user->id}:".request()->ip(), fn (): bool => DB::transaction(function () use ($user, $code): bool {
+        // A recovery code cannot be guessed. It counts per visitor, so that nobody can keep the owner out by filling the limit.
+        $this->limited($app ? "mfa:{$user->id}" : "mfa-recovery:{$user->id}:".VisitorNetwork::of(request()), fn (): bool => DB::transaction(function () use ($user, $code): bool {
             // Locked, so that two requests at the same time cannot use the same code.
             $locked = User::query()->lockForUpdate()->findOrFail($user->id);
             try {

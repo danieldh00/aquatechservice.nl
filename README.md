@@ -40,7 +40,7 @@ Everybody needs MFA (Daniël 2026-12-29): an authenticator app and eight recover
   `cms:gebruiker <email>` on the server gives a new password and takes MFA off. Both also unlink a Microsoft account.
 - Turning MFA on or changing the phone ends the other sessions and remembered browsers of that user (`RequireMfa`).
 - A code works once, and after five wrong ones that account waits five minutes and its user gets a mail (once a day). After 30 wrong
-  codes of the app in a day only a recovery code works; those count per address, so nobody can keep the owner out. A new password clears it. Changing the phone or the codes, and changing
+  codes of the app in a day only a recovery code works; those count per visitor, so nobody can keep the owner out. A new password clears it. Changing the phone or the codes, and changing
   another user, takes the password and a code.
 - The secret is encrypted with the key of the app. With another key no code is right any more; use the command then.
 - A version from before MFA asks only for the password.
