@@ -37,6 +37,7 @@ final class PublicSiteTest extends TestCase
         self::FORM => 'test_the_form_has_a_limit_for_all_visitors_together',
         'contact/adres' => 'test_the_address_lookup_has_a_limit_for_all_visitors_together',
         'bezoek' => 'test_the_visit_count_does_not_grow_with_made_up_visits',
+        'health' => 'test_the_health_check_does_its_work_once',
         'storage/images/{file}' => 'test_made_up_requests_leave_nothing_in_the_cache',
         '{file}' => 'test_made_up_requests_leave_nothing_in_the_cache',
     ];
@@ -86,6 +87,16 @@ final class PublicSiteTest extends TestCase
         }
         $this->assertSame(429, $last);
         $this->assertLessThan(610, count(Http::recorded()));
+    }
+
+    public function test_the_health_check_does_its_work_once(): void
+    {
+        Http::fake(['*/health' => Http::response(['status' => 'OK'])]);
+        config(['inertia.ssr.enabled' => true]);
+        for ($i = 0; $i < 100; $i++) {
+            $this->visitor($i)->getJson("/health?{$i}")->assertOk();
+        }
+        Http::assertSentCount(1);
     }
 
     public function test_the_visit_count_does_not_grow_with_made_up_visits(): void
