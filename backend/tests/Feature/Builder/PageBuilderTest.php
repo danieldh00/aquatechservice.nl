@@ -171,7 +171,7 @@ final class PageBuilderTest extends TestCase
         $this->assertSame(['title' => '', 'text' => 'eentwee'], data_get($blocks, '1.items.0'));
         $this->assertCount(3, (array) data_get($blocks, '1.items'));
         $this->assertSame('rechts', $blocks[2]['side'] ?? null);
-        $this->assertSame(200, strlen((string) data_get($blocks, '2.title')));
+        $this->assertSame(200, strlen(Blocks::text($blocks[2]['title'] ?? null, 1000)));
     }
 
     public function test_too_much_is_refused_without_breaking(): void
@@ -197,14 +197,14 @@ final class PageBuilderTest extends TestCase
     public function test_only_real_images_are_uploaded(): void
     {
         Storage::fake('public');
-        $path = $this->post('/page/bouwer/foto', ['photo' => UploadedFile::fake()->createWithContent('Mijn tuin.png', $this->png())], ['Accept' => 'application/json'])->assertOk()->json('path');
+        $path = $this->post('/page/bouwer/foto', ['photo' => $this->file('Mijn tuin.png', $this->png())], ['Accept' => 'application/json'])->assertOk()->json('path');
         $this->assertIsString($path);
         $this->assertMatchesRegularExpression(Blocks::IMAGE, $path);
         Storage::disk('public')->assertExists($path);
         $this->get("/page/bouwer/{$this->id}")->assertInertia(static fn (AssertableInertia $page) => $page->where('images.0', $path));
         foreach ([
-            UploadedFile::fake()->createWithContent('x.jpg', '<?php echo 1;'), UploadedFile::fake()->createWithContent('x.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>'),
-            UploadedFile::fake()->createWithContent('x.html', '<script>alert(1)</script>'), UploadedFile::fake()->createWithContent('groot.png', $this->png())->size(20_000), 'tekst', null,
+            $this->file('x.jpg', '<?php echo 1;'), $this->file('x.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>'),
+            $this->file('x.html', '<script>alert(1)</script>'), $this->file('groot.png', $this->png().str_repeat('a', 20_000_000)), 'tekst', null,
         ] as $file) {
             $this->post('/page/bouwer/foto', ['photo' => $file], ['Accept' => 'application/json'])->assertStatus(422);
         }
@@ -218,7 +218,7 @@ final class PageBuilderTest extends TestCase
         for ($i = 0; $i < 60; $i++) {
             $this->post('/page/bouwer/foto', [], ['Accept' => 'application/json'])->assertStatus(422);
         }
-        $photo = UploadedFile::fake()->createWithContent('tuin.png', $this->png());
+        $photo = $this->file('tuin.png', $this->png());
         $this->post('/page/bouwer/foto', ['photo' => $photo], ['Accept' => 'application/json'])->assertTooManyRequests();
         $this->assertSame([], Storage::disk('public')->allFiles());
         // Saving goes on, until it is too much as well.
@@ -279,7 +279,7 @@ final class PageBuilderTest extends TestCase
         $this->assertStringContainsString('Paginabouwer, blok 1', (string) json_encode(data_get($places, 'props.seoTips')));
         $this->assertTrue(data_get($places, 'props.builder.live'));
         $this->get('/page/content/index')->assertInertia(static fn (AssertableInertia $page) => $page->where('columns.3.label', 'Bewerker')
-            ->where('rows', static fn (mixed $rows): bool => in_array('Paginabouwer', data_get($rows, '*.cells.editor'), true)));
+            ->where('rows', static fn (mixed $rows): bool => in_array('Paginabouwer', (array) data_get($rows, '*.cells.editor'), true)));
     }
 
     /** The settings panel in the browser must know the same blocks, fields and limits. */
@@ -299,6 +299,15 @@ final class PageBuilderTest extends TestCase
     private function png(): string
     {
         return (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', true);
+    }
+
+    /** Not a fake of Laravel: that one tells the kind of file by its name. */
+    private function file(string $name, string $content): UploadedFile
+    {
+        $path = (string) tempnam(sys_get_temp_dir(), 'foto');
+        file_put_contents($path, $content);
+
+        return new UploadedFile($path, $name, test: true);
     }
 
     /** @return list<mixed> */

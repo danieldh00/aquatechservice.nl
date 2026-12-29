@@ -9,7 +9,6 @@ import {
   MAX_BLOCKS,
   newBlock,
   setAt,
-  valueAt,
 } from './editor-blocks'
 import type { LayoutState, Loose, SiteLists } from './model'
 import { frameDocument, placeAt } from './page-frame'
@@ -52,10 +51,7 @@ let asked: [string, Loose][]
 function serve(answers: Record<string, [number, object]>): void {
   asked = []
   vi.stubGlobal('fetch', (path: string, init: RequestInit) => {
-    asked.push([
-      path,
-      typeof init.body === 'string' ? (JSON.parse(init.body) as Loose) : {},
-    ])
+    asked.push([path, typeof init.body === 'string' ? (JSON.parse(init.body) as Loose) : {}])
     const [status, body] = Object.entries(answers).find(([end]) => path.endsWith(end))?.[1] ?? [
       404,
       {},
@@ -65,7 +61,10 @@ function serve(answers: Record<string, [number, object]>): void {
 }
 const saves = () => asked.filter(([path]) => path.endsWith('/concept')).map(([, body]) => body)
 const ELSEWHERE: [number, object] = [409, { code: 'changed_elsewhere', message: 'Aangepast.' }]
-const SAVED: [number, object] = [200, { ...layout({ version: 2, hasDraft: true }), blocks: undefined }]
+const SAVED: [number, object] = [
+  200,
+  { ...layout({ version: 2, hasDraft: true }), blocks: undefined },
+]
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -192,7 +191,7 @@ describe('blocks', () => {
     const block = newBlock('columns')
     const twin = duplicate(block)
     setAt(twin.data, 'items.0.title', 'Twee')
-    expect(valueAt(block.data, 'items.0.title')).toBe('Kolom 1')
+    expect((block.data.items as Loose[])[0]?.title).toBe('Kolom 1')
     expect(twin.uid).not.toBe(block.uid)
   })
 })

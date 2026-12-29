@@ -77,16 +77,18 @@ final class StartBlocksTest extends TestCase
             }
             $style = $element->getAttribute('style');
             if ($style !== null) {
-                $rules = array_filter(array_map(static fn (string $rule): string => implode(': ', array_map(trim(...), explode(':', $rule, 2))), explode(';', $style)));
+                $rules = array_map(static fn (string $rule): string => implode(': ', array_map(trim(...), explode(':', $rule, 2))), array_filter(explode(';', $style), static fn (string $rule): bool => trim($rule) !== ''));
                 $element->setAttribute('style', implode('; ', $rules));
             }
             $attributes = $element->localName === 'img' ? ['alt' => ''] : [];
-            foreach ($element->getAttributeNames() as $name) {
-                $attributes[$name] = $element->getAttribute($name);
-                $element->removeAttribute($name);
+            foreach (iterator_to_array($element->attributes) as $attribute) {
+                $attributes[$attribute->name] = $attribute->value;
+                $element->removeAttribute($attribute->name);
             }
             ksort($attributes);
-            array_map($element->setAttribute(...), array_keys($attributes), $attributes);
+            foreach ($attributes as $name => $value) {
+                $element->setAttribute($name, $value);
+            }
         }
 
         return $body->innerHTML;

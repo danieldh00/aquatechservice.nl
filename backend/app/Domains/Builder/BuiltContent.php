@@ -2,7 +2,11 @@
 
 namespace App\Domains\Builder;
 
-/** The texts and images of a built page for the SEO tips, with the place where to change them. */
+/**
+ * The texts and images of a built page for the SEO tips, with the place where to change them.
+ *
+ * @phpstan-import-type Rules from Blocks
+ */
 final class BuiltContent
 {
     /**
@@ -28,7 +32,7 @@ final class BuiltContent
     }
 
     /**
-     * @param  array<string, mixed>  $rules
+     * @param  Rules  $rules
      * @param  array<array-key, mixed>  $given
      * @return list<array{mixed, string}> What is filled in, each with its rule
      */
@@ -40,8 +44,10 @@ final class BuiltContent
             if (is_string($value) && $value !== '' && $name !== 'alt') {
                 $values[] = [$rule, $value];
             }
-            foreach (is_array($rule) && is_array($rule['fields'] ?? null) && is_array($value) ? $value : [] as $item) {
-                array_push($values, ...self::values($rule['fields'], is_array($item) ? $item : []));
+            if (is_array($rule) && is_array($value)) {
+                foreach ($value as $item) {
+                    array_push($values, ...self::values($rule['fields'], is_array($item) ? $item : []));
+                }
             }
         }
 

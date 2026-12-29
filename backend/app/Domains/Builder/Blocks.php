@@ -6,6 +6,8 @@ namespace App\Domains\Builder;
  * The blocks of the page builder: which kinds there are, which fields each has, and the cleaning of what an editor sends.
  * Everything that is not described here is dropped. frontend/src/cms/builder/editor-blocks.ts has the same kinds for the
  * settings panel; PageBuilderTest compares the two.
+ *
+ * @phpstan-type Rules array<string, int|string|array{max: int, fields: array<string, int|string>}>
  */
 final class Blocks
 {
@@ -29,7 +31,7 @@ final class Blocks
 
     /**
      * The kinds of blocks, with for every field its rule: a number is a text of at most that length, `html`, `image` and
-     * `link` speak for themselves, a list of texts is a choice (the first one when it is something else) and an array with
+     * `link` speak for themselves, `a|b` is a choice (the first one when it is something else) and an array with
      * `max` and `fields` is a list of items.
      */
     public const array KINDS = [
@@ -51,12 +53,12 @@ final class Blocks
         'locations' => [],
         'text' => ['html' => 'html'],
         'image' => ['image' => 'image', 'alt' => 200, 'caption' => 300, 'link' => 'link'],
-        'split' => ['title' => 200, 'html' => 'html', 'button' => 60, 'link' => 'link', 'image' => 'image', 'alt' => 200, 'side' => ['rechts', 'links']],
+        'split' => ['title' => 200, 'html' => 'html', 'button' => 60, 'link' => 'link', 'image' => 'image', 'alt' => 200, 'side' => 'rechts|links'],
         'columns' => ['items' => ['max' => 4, 'fields' => ['title' => 200, 'text' => 1000]]],
         'faq' => ['title' => 200, 'items' => ['max' => 40, 'fields' => ['question' => 300, 'answer' => 3000]]],
         'cta' => ['title' => 200, 'text' => 600, 'button' => 60, 'link' => 'link'],
         'gallery' => ['items' => ['max' => 40, 'fields' => ['image' => 'image', 'alt' => 200]]],
-        'space' => ['size' => ['normaal', 'klein', 'ruim']],
+        'space' => ['size' => 'normaal|klein|ruim'],
     ];
 
     /**
@@ -101,7 +103,7 @@ final class Blocks
     }
 
     /**
-     * @param  array<string, mixed>  $rules
+     * @param  Rules  $rules
      * @param  array<array-key, mixed>  $given
      * @return array<string, mixed>
      */
@@ -115,17 +117,22 @@ final class Blocks
                 $rule === 'html' => is_string($value) ? Html::clean(str_replace("\0", '', mb_scrub($value, 'UTF-8'))) : '',
                 $rule === 'image' => is_string($value) && preg_match(self::IMAGE, $value) === 1 ? $value : '',
                 $rule === 'link' => Html::link(self::text($value, 1000)),
-                is_array($rule) && is_array($rule['fields'] ?? null) => self::items($rule['fields'], $rule['max'], $value),
-                is_array($rule) => in_array($value, $rule, true) ? $value : $rule[0],
-                default => '',
+                is_array($rule) => self::items($rule['fields'], $rule['max'], $value),
+                default => self::choice(explode('|', $rule), $value),
             };
         }
 
         return $fields;
     }
 
+    /** @param  non-empty-list<string>  $choices */
+    private static function choice(array $choices, mixed $value): string
+    {
+        return is_string($value) && in_array($value, $choices, true) ? $value : $choices[0];
+    }
+
     /**
-     * @param  array<string, mixed>  $rules
+     * @param  Rules  $rules
      * @return list<array<string, mixed>>
      */
     private static function items(array $rules, int $max, mixed $value): array

@@ -9,6 +9,8 @@ use App\Domains\Site\SitePage;
 /**
  * What visitors get of the blocks of a page (frontend/src/pages/BuiltPage.vue). The lists of services, projects, reviews
  * and so on come from their own tables, so a new project shows up without touching the page.
+ *
+ * @phpstan-import-type Rules from Blocks
  */
 final class BuiltPage
 {
@@ -61,7 +63,7 @@ final class BuiltPage
     }
 
     /**
-     * @param  array<string, mixed>  $rules
+     * @param  Rules  $rules
      * @param  array<array-key, mixed>  $given
      * @return array<string, mixed>
      */
@@ -70,7 +72,7 @@ final class BuiltPage
         $shown = [];
         foreach ($rules as $name => $rule) {
             $value = $given[$name] ?? '';
-            if (is_array($rule) && is_array($rule['fields'] ?? null)) {
+            if (is_array($rule)) {
                 $items = array_filter(is_array($value) ? $value : [], static fn (mixed $item): bool => is_array($item) && self::hasContent($rule['fields'], $item));
                 $shown[$name] = array_values(array_map(static fn (array $item): array => self::fields($type, $rule['fields'], $item), $items));
 
@@ -91,7 +93,7 @@ final class BuiltPage
     }
 
     /**
-     * @param  array<string, mixed>  $rules
+     * @param  Rules  $rules
      * @param  array<array-key, mixed>  $given
      */
     private static function hasContent(array $rules, array $given): bool
@@ -103,7 +105,7 @@ final class BuiltPage
             }
             if (is_array($value)) {
                 foreach ($value as $item) {
-                    if (is_array($rule) && is_array($rule['fields'] ?? null) && is_array($item) && self::hasContent($rule['fields'], $item)) {
+                    if (is_array($rule) && is_array($item) && self::hasContent($rule['fields'], $item)) {
                         return true;
                     }
                 }

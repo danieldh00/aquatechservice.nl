@@ -13,10 +13,7 @@ final class Pages extends Resource
     /** @return Builder<Page> */
     public function query(): Builder
     {
-        return Page::query()->addSelect([
-            'pages.*',
-            'builder_live' => PageLayout::query()->select('live')->whereColumn('page_id', 'pages.id')->limit(1),
-        ]);
+        return Page::query()->with('layout:id,page_id,live');
     }
 
     public function singular(): string
@@ -70,17 +67,15 @@ final class Pages extends Resource
         if (! $item instanceof Page) {
             return [];
         }
-        // Not set: nothing was made in the page builder. False: a draft, or turned off again.
-        $live = $item->getAttribute('builder_live');
 
         return [
             'id' => $item->id,
             'name' => $item->name,
             'title' => $item->title,
-            'editor' => match ($live) {
-                null => 'Gewoon',
+            'editor' => match ($item->layout?->live) {
+                null => 'Gewoon', // nothing was made in the page builder
                 true => 'Paginabouwer',
-                default => 'Gewoon (concept in bouwer)',
+                false => 'Gewoon (concept in bouwer)', // or turned off again
             },
         ];
     }
