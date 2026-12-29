@@ -15,6 +15,9 @@ return [
 
     'name' => env('APP_NAME', 'Laravel'),
 
+    // Set by the update script; differs per release (ops/compose.yaml).
+    'release' => env('RELEASE', 'local'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Environment

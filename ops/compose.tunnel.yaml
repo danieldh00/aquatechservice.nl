@@ -5,6 +5,8 @@ services:
     image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
     command: ['tunnel', '--no-autoupdate', '--metrics', '127.0.0.1:20241', 'run', '--token-file', '/run/secrets/tunnel_token']
     restart: unless-stopped
+    # cloudflared takes at most 30 seconds to finish the running requests.
+    stop_grace_period: 35s
     oom_score_adj: 500
     cpu_shares: 256
     read_only: true
