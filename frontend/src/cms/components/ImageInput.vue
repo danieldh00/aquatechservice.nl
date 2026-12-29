@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
+import FileInput from '../../components/FileInput.vue'
 
 /** Picks an image and shows it: the new one, or else the one that is there. */
 defineProps<{ id: string; current: string | null; describedBy?: string; invalid?: boolean }>()
@@ -25,10 +26,9 @@ function onPick(event: Event): void {
   <div class="image-input">
     <img v-if="preview ?? current" :src="preview ?? current ?? ''" alt="" />
     <!-- A new element after saving, so that the name of the file that was sent goes away. -->
-    <input
+    <FileInput
       :id="id"
       :key="file === null ? 'empty' : 'chosen'"
-      type="file"
       accept="image/jpeg,image/png,image/webp,image/gif"
       :aria-describedby="describedBy"
       :aria-invalid="invalid ? 'true' : undefined"
@@ -44,6 +44,10 @@ function onPick(event: Event): void {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 14px;
+}
+
+input {
+  flex: 1 1 260px;
 }
 
 img {
