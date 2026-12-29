@@ -2,6 +2,8 @@
 
 namespace App\Domains\Seo;
 
+use App\Domains\Builder\BuiltContent;
+use App\Domains\Builder\PageLayout;
 use App\Domains\Cms\Resources\Field;
 use App\Domains\Cms\Resources\Pages;
 use App\Domains\Cms\Resources\Projects;
@@ -70,6 +72,7 @@ final readonly class ContentPages
             $shownAt[$shows] ??= $path;
         }
 
+        $built = PageLayout::query()->where('live', true)->whereNotNull('published')->get(['id', 'page_id', 'published'])->keyBy('page_id');
         $pages = [];
         foreach ($rows as $id => $page) {
             // Rows that prove to Google who owns the site; no pages.
@@ -83,13 +86,20 @@ final readonly class ContentPages
                 default => $shownAt[$id] ?? null,
             };
             [$texts, $html, $images] = self::FIELDS[$page->name] ?? self::LANDING;
+            $blocks = $built->get($id)?->published;
+            $builtTexts = $builtImages = [];
+            if ($blocks !== null) {
+                // Visitors see the blocks in place of the fields.
+                [$texts, $html, $images] = [[], [], []];
+                ['texts' => $builtTexts, 'images' => $builtImages] = BuiltContent::of($blocks);
+            }
             $pages[] = $this->make($page, new Pages, $page->title ?? '', $texts, $html, $images, [
                 'label' => $page->name,
                 'path' => $path === null ? null : rawurldecode($path),
                 'shows' => $shows === $id ? null : $rows[$shows]->name ?? '',
                 'title' => $page->meta_title,
                 'titleField' => 'meta_title',
-            ]);
+            ], $builtTexts, $builtImages);
         }
 
         return $pages;

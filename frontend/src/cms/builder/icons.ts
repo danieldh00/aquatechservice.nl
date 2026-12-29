@@ -1,0 +1,60 @@
+/** The line icons of the live page editor, as the inner SVG paths on a 24 by 24 grid. */
+export const ICONS = {
+  text: ['M5 6V4h14v2M12 4v16M9 20h6'],
+  image: [
+    'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
+    'M9 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+    'm4 19 6-5 4 3 3-3 4 4',
+  ],
+  cart: [
+    'M3 4h2l2.2 10.4a1 1 0 0 0 1 .8h8.6a1 1 0 0 0 1-.8L19.5 8H6',
+    'M9.5 18a1 1 0 1 0 0 2.4 1 1 0 0 0 0-2.4z',
+    'M17 18a1 1 0 1 0 0 2.4 1 1 0 0 0 0-2.4z',
+  ],
+  faq: [
+    'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
+    'M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17v.1',
+  ],
+  button: ['M7 8h10a4 4 0 0 1 0 8H7a4 4 0 0 1 0-8z', 'M8 12h8'],
+  hero: [
+    'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
+    'M6 10h6M6 13h4M15 4v16',
+  ],
+  grid: ['M3 7h4.5v10H3zM9.8 7h4.5v10H9.8zM16.5 7H21v10h-4.5z'],
+  banners: ['M3 6h8v12H3zM13 6h8v12h-8z'],
+  list: ['M4 6h4v4H4zM4 14h4v4H4zM11 7h9M11 10h6M11 15h9M11 18h6'],
+  check: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'm8 12 3 3 5-6'],
+  star: ['m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z'],
+  tag: ['M3 12V4h8l10 10-7 7z', 'M7.5 8v.1'],
+  quote: ['M4 7h6v6c0 2.5-1.5 4-4 4M14 7h6v6c0 2.5-1.5 4-4 4'],
+  business: [
+    'M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z',
+    'M9 8V5h6v3M3 13h18',
+  ],
+  split: ['M13 5h8v14h-8z', 'M3 8h7M3 12h7M3 16h5'],
+  columns: ['M3 6h5M3 10h5M3 14h4M10 6h5M10 10h5M10 14h4M17 6h4M17 10h4M17 14h3'],
+  space: ['M4 4h16M4 20h16M12 8v8', 'm9 10 3-3 3 3M9 14l3 3 3-3'],
+  grip: ['M9 6v.1M15 6v.1M9 12v.1M15 12v.1M9 18v.1M15 18v.1'],
+  up: ['m6 14 6-6 6 6'],
+  down: ['m6 10 6 6 6-6'],
+  copy: ['M8 8h12v12H8z', 'M16 8V4H4v12h4'],
+  bin: ['M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'],
+  plus: ['M12 5v14M5 12h14'],
+  cog: [
+    'M4 7h9M17 7h3M4 17h3M11 17h9',
+    'M15 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+    'M9 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+  ],
+  close: ['m6 6 12 12M18 6 6 18'],
+  undo: ['M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3'],
+  redo: ['m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3'],
+  pc: ['M3 4h18v12H3z', 'M8 20h8M12 16v4'],
+  tablet: ['M5 3h14v18H5z', 'M11 18h2'],
+  phone: ['M7 3h10v18H7z', 'M11 18h2'],
+  eye: ['M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'],
+  page: ['M6 3h8l4 4v14H6zM14 3v4h4'],
+  layers: ['m12 3 9 5-9 5-9-5zM3 13l9 5 9-5'],
+  pencil: ['m4 20 1-4L16 5l3 3L8 19zM14 7l3 3'],
+} satisfies Record<string, string[]>
+
+export type IconName = keyof typeof ICONS

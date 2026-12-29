@@ -33,6 +33,8 @@ const props = defineProps<{
   /** For a colleague who has MFA: where to take it off. */
   mfaPath?: string
   photos?: { storePath: string; items: Photo[] }
+  /** For a page: the way to the page builder, and whether visitors see what was made there. */
+  builder?: { path: string; live: boolean }
 }>()
 
 const form = useForm(valuesOf(props.fields))
@@ -77,11 +79,18 @@ async function remove(): Promise<void> {
   <UiPageHeader :title="title">
     <template #actions>
       <Link :href="indexPath" class="back">‹ {{ plural }}</Link>
+      <UiButton v-if="builder" @click="router.visit(builder.path)"
+        >Bewerken in paginabouwer</UiButton
+      >
       <UiButton v-if="destroyPath" variant="danger" @click="remove">Verwijderen</UiButton>
       <UiButton variant="primary" :busy="form.processing" @click="save">Opslaan</UiButton>
     </template>
   </UiPageHeader>
   <UiAlert v-if="form.hasErrors" tone="error">Niet opgeslagen: kijk de rode meldingen na.</UiAlert>
+  <UiAlert v-if="builder?.live" tone="warning"
+    >Bezoekers zien deze pagina uit de paginabouwer. Van dit formulier tellen alleen nog Titel (in
+    de voet en op de sitemap) en Zoekmachines.</UiAlert
+  >
 
   <ContactCard v-if="contact" v-bind="contact" />
   <SeoCard v-if="seoTips" :tips="seoTips" :ai="seoAi" @fill="fill" />

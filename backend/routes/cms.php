@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Builder\Http\BuilderController;
 use App\Domains\Clarity\ConnectionController as ClarityConnectionController;
 use App\Domains\Clarity\FiguresController as ClarityFiguresController;
 use App\Domains\Cms\Http\AccountController;
@@ -88,6 +89,23 @@ Route::middleware(['auth', RequireMfa::class])->group(function (): void {
     Route::get(ArchiveController::PATH, [ArchiveController::class, 'index']);
     Route::post(ArchiveController::PATH.'/terugzetten', [ArchiveController::class, 'restore']);
     Route::post(ArchiveController::PATH.'/verwijderen', [ArchiveController::class, 'destroy']);
+
+    // The page builder. Each limit has a name of its own: without one all limits of a user share one counter.
+    Route::prefix(BuilderController::PATH)->group(function (): void {
+        Route::post('/foto', [BuilderController::class, 'upload'])->middleware('throttle:60,10,bouwer-foto');
+        Route::prefix('/{id}')->where(['id' => '[0-9]{1,9}'])->group(function (): void {
+            Route::get('/', [BuilderController::class, 'show']);
+            Route::get('/stand', [BuilderController::class, 'current']);
+            Route::get('/voorbeeld', [BuilderController::class, 'preview']);
+            Route::middleware('throttle:120,1,bouwer')->group(function (): void {
+                Route::post('/concept', [BuilderController::class, 'save']);
+                Route::post('/publiceren', [BuilderController::class, 'publish']);
+                Route::post('/weggooien', [BuilderController::class, 'discard']);
+                Route::post('/terugzetten', [BuilderController::class, 'revert']);
+                Route::post('/uitzetten', [BuilderController::class, 'off']);
+            });
+        });
+    });
 
     foreach (Resource::all() as $resource) {
         // A path for item 0 becomes one with a parameter.

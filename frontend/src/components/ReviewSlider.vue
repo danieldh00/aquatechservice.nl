@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
 import type { Review } from '../site/model'
+import { useEdit } from '../site/edit-context'
 import { useSlider } from '../site/slider'
 import SectionTitle from './SectionTitle.vue'
 
-defineProps<{ reviews: Review[] }>()
+const { title = 'Tevreden klanten' } = defineProps<{ reviews: Review[]; title?: string }>()
+const edit = useEdit()
 
 useSlider(useTemplateRef<HTMLElement>('slider'), {
   slidesToShow: 1,
@@ -15,7 +17,7 @@ useSlider(useTemplateRef<HTMLElement>('slider'), {
 
 <template>
   <SectionTitle>
-    <h1>Tevreden klanten</h1>
+    <h1 v-bind="edit.text('title', 'Kop')">{{ title }}</h1>
     <div class="arrows">
       <div class="arrow-prev">
         <i class="fa-solid fa-arrow-left arrow"></i>

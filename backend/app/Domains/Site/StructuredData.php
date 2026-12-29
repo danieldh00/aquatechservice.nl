@@ -76,7 +76,7 @@ final class StructuredData
             'provider' => $provider,
         ]);
 
-        switch ($page->component) {
+        switch ($page->kind ?? $page->component) {
             case 'HomePage':
                 return [$company, [
                     '@type' => 'WebSite',
@@ -100,7 +100,7 @@ final class StructuredData
 
                 return [[...$company, 'areaServed' => array_values(array_unique($places, SORT_REGULAR))]];
             case 'ContactPage':
-                $text = data_get($page->props, 'details.openingHours');
+                $text = data_get($page->facts ?? $page->props, 'details.openingHours');
                 $hours = $text instanceof RichHtml ? self::openingHours($text->html) : [];
 
                 return [$hours === [] ? $company : [...$company, 'openingHoursSpecification' => $hours]];
@@ -111,7 +111,7 @@ final class StructuredData
 
     private static function text(SitePage $page, string $key): string
     {
-        $value = data_get($page->props, $key);
+        $value = data_get($page->facts ?? $page->props, $key);
 
         return is_string($value) ? $value : '';
     }
@@ -119,7 +119,7 @@ final class StructuredData
     /** @return list<string> */
     private static function titles(SitePage $page): array
     {
-        $titles = data_get($page->props, 'pages.*.title');
+        $titles = data_get($page->facts ?? $page->props, 'pages.*.title');
 
         return is_array($titles) ? array_values(array_filter($titles, is_string(...))) : [];
     }

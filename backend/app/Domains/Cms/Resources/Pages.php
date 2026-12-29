@@ -2,6 +2,8 @@
 
 namespace App\Domains\Cms\Resources;
 
+use App\Domains\Builder\Http\BuilderController;
+use App\Domains\Builder\PageLayout;
 use App\Domains\Site\Models\Page;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -11,7 +13,10 @@ final class Pages extends Resource
     /** @return Builder<Page> */
     public function query(): Builder
     {
-        return Page::query();
+        return Page::query()->addSelect([
+            'pages.*',
+            'builder_live' => PageLayout::query()->select('live')->whereColumn('page_id', 'pages.id')->limit(1),
+        ]);
     }
 
     public function singular(): string
@@ -57,12 +62,35 @@ final class Pages extends Resource
 
     public function columns(): array
     {
-        return ['id' => 'ID', 'name' => 'Paginatitel', 'title' => 'Titel'];
+        return ['id' => 'ID', 'name' => 'Paginatitel', 'title' => 'Titel', 'editor' => 'Bewerker'];
     }
 
     public function row(Model $item): array
     {
-        return $item instanceof Page ? ['id' => $item->id, 'name' => $item->name, 'title' => $item->title] : [];
+        if (! $item instanceof Page) {
+            return [];
+        }
+        // Not set: nothing was made in the page builder. False: a draft, or turned off again.
+        $live = $item->getAttribute('builder_live');
+
+        return [
+            'id' => $item->id,
+            'name' => $item->name,
+            'title' => $item->title,
+            'editor' => match ($live) {
+                null => 'Gewoon',
+                true => 'Paginabouwer',
+                default => 'Gewoon (concept in bouwer)',
+            },
+        ];
+    }
+
+    /** The way to the page builder, and whether visitors see what was made there. */
+    public function extraProps(Model $item): array
+    {
+        return $item instanceof Page && BuilderController::canBuild($item)
+            ? ['builder' => ['path' => BuilderController::path($item->id), 'live' => PageLayout::liveBlocks($item) !== null]]
+            : [];
     }
 
     public function searchIn(): array
