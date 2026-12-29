@@ -3,6 +3,7 @@
 namespace App\Domains\Cms\Http;
 
 use App\Domains\Cms\Resources\Field;
+use App\Domains\Contact\Turnstile;
 use App\Domains\Mail\GraphMailer;
 use App\Domains\Mail\GraphSetup;
 use App\Domains\Mail\Mail;
@@ -36,8 +37,10 @@ final readonly class SettingsController
         return $this->screen('Contactformulier', 'Wie een aanvraag krijgt en wat de bezoeker terugkrijgt.', self::PATH, $this->contactFields(), $mailer->isReady() ? null : GraphSetupController::PATH);
     }
 
-    public function saveContact(Request $request): RedirectResponse
+    public function saveContact(Request $request, Turnstile $turnstile): RedirectResponse
     {
+        $hasSecret = $request->filled(Settings::TURNSTILE_SECRET) || $this->settings->get(Settings::TURNSTILE_SECRET) !== '';
+
         return $this->save($request, $this->contactFields(), [Settings::RECIPIENTS => [
             static function (string $name, string $value, Closure $fail): void {
                 foreach (Settings::addresses($value) as $address) {
@@ -46,6 +49,18 @@ final readonly class SettingsController
                     }
                 }
             },
+        ], Settings::TURNSTILE_KEY => [
+            'bail',
+            'regex:/^[\w-]{10,100}$/',
+            // This key is on every page, so the secret one must never end up here.
+            fn (string $name, string $value, Closure $fail) => match (true) {
+                ! $hasSecret => $fail('Vul ook de geheime sleutel in.'),
+                $value !== $this->settings->get(Settings::TURNSTILE_KEY) && $turnstile->isSecret($value) === true => $fail('Dit is de geheime sleutel. Vul hier de sitesleutel in.'),
+                default => null,
+            },
+        ], Settings::TURNSTILE_SECRET => [
+            'max:200',
+            static fn (string $name, string $value, Closure $fail) => $turnstile->isSecret($value) === false ? $fail('Cloudflare kent deze geheime sleutel niet.') : null,
         ]]);
     }
 
@@ -207,6 +222,7 @@ final readonly class SettingsController
     {
         $request = 'Aanvraag';
         $confirmation = 'Bevestiging voor de bezoeker';
+        $spam = 'Tegen spam: Cloudflare Turnstile';
 
         return [
             Field::textarea(Settings::RECIPIENTS, 'Aanvragen mailen naar', section: $request, hint: 'Een of meer e-mailadressen, elk op een eigen regel.'),
@@ -214,6 +230,8 @@ final readonly class SettingsController
             Field::checkbox(Settings::SEND_COPY, 'De bezoeker krijgt een bevestiging', section: $confirmation),
             Field::text(Settings::COPY_SUBJECT, 'Onderwerp van de bevestiging', section: $confirmation),
             Field::textarea(Settings::COPY_TEXT, 'Tekst van de bevestiging', section: $confirmation, hint: 'Alleen deze tekst gaat mee, niet wat de bezoeker heeft ingevuld. Leeg is geen bevestiging.'),
+            Field::text(Settings::TURNSTILE_KEY, 'Sitesleutel', section: $spam, hint: 'Maak in Cloudflare onder Turnstile een widget voor het adres van deze site. Leeg is uit.'),
+            Field::password(Settings::TURNSTILE_SECRET, 'Geheime sleutel', section: $spam, hint: 'Laat leeg om de opgeslagen sleutel te houden.'),
         ];
     }
 
