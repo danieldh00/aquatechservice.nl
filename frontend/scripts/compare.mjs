@@ -84,6 +84,12 @@ const oldFile = (path) => {
   const name = decodeURIComponent(path)
   return extname(name) === '' ? join(PAGES, name, 'index.html') : join(ROOT, name)
 }
+/** The new footer shows the current year. The copy was made in 2026, so the old page has to show the current year too. */
+const readOldPage = async (path) =>
+  (await readFile(oldFile(path), 'utf8')).replace(
+    '&copy; 2026 copyright',
+    `&copy; ${new Date().getFullYear()} copyright`,
+  )
 const address = (origin, path) => origin + encodeURI(path)
 
 /** Runs the task for every item, a few at a time. */
@@ -211,7 +217,7 @@ async function compareHtml(browser, paths) {
       await page.waitForFunction(() => document.querySelector('#app')?.__vue_app__)
       const origins = [OLD, APP]
       const before = await page.evaluate(outline, {
-        html: await readFile(oldFile(path), 'utf8'),
+        html: await readOldPage(path),
         origins,
       })
       const after = await page.evaluate(outline, { html, origins })
@@ -260,8 +266,10 @@ async function compareScreens(browser, paths) {
         delay === 3000 ? 0 : setInterval(handler, delay, ...rest)
     })
     await context.route(`${OLD}/**`, async (route) => {
-      const file = oldFile(new URL(route.request().url()).pathname)
-      const body = await readFile(file).catch(() => null)
+      const path = new URL(route.request().url()).pathname
+      const file = oldFile(path)
+      const read = extname(file) === '.html' ? readOldPage(path) : readFile(file)
+      const body = await read.catch(() => null)
       if (body === null) await route.fulfill({ status: 404 })
       else await route.fulfill({ body, contentType: TYPES[extname(file)] })
     })
