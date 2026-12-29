@@ -50,10 +50,13 @@ A user links an account of our own Microsoft 365 under Mijn profiel, with the pa
 (`App\Domains\Cms\MicrosoftLogin`, OpenID Connect). The password with a code keeps working, for when Microsoft is down.
 - The link is the fixed ID of the account in our tenant (Daniël 2026-12-29: no other tenants). Never link by e-mail address: that can
   change hands, and it may differ from the address here.
-- It uses the app registration of the mail. `GraphSetup` adds the addresses of this site and the claim `amr`, so a connection from before
+- It uses the app registration of the mail. `GraphSetup` adds the addresses of this site and the claim `acct`, so a connection from before
   this needs "Opnieuw koppelen" once under Instellingen, Microsoft 365. Until then there is no button. The test
   site makes an app of its own, with its address in the name; until it is connected again it still uses the one of live.
-- The token says whether somebody did MFA at Microsoft. If not, the site asks for its own code.
+- Signing in at Microsoft is enough (Daniël 2026-12-29): no code of the site, also when somebody was signed in at Microsoft already.
+  So MFA must be required for all accounts in Microsoft 365: security defaults or Conditional Access. The site can not check that;
+  Instellingen, Microsoft 365 tells how to. The claim `amr` is no proof for it: with security defaults Microsoft decides when to ask.
+- Unknown and guest accounts are refused (claims `acct` and `idp`), and signing in never makes or links a user.
 - An archived user loses the link.
 
 ## The archive

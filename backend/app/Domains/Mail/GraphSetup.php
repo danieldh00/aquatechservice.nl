@@ -224,8 +224,8 @@ final readonly class GraphSetup
             $known = array_filter((array) $found->json("{$at}web.redirectUris"), is_string(...));
             $this->graph($token, 'het instellen van het inloggen', "/applications/{$application}", [
                 'web' => ['redirectUris' => array_values(array_unique([...$known, ...$callbacks]))],
-                // Tells whether somebody did MFA at Microsoft.
-                'optionalClaims' => ['idToken' => [['name' => 'amr', 'essential' => false]]],
+                // Tells whether an account is a guest.
+                'optionalClaims' => ['idToken' => [['name' => 'acct', 'essential' => false]]],
             ], 'PATCH');
         }
 

@@ -28,6 +28,8 @@ final class MicrosoftLoginTest extends TestCase
 
     private const string ACCOUNT = '0193a1c2-7d4e-7f00-8a00-000000000009';
 
+    private const string STRANGER = '0193a1c2-7d4e-7f00-8a00-00000000000a';
+
     private const string SITE = 'https://aquatechservice.nl';
 
     /** What Microsoft got at the start of the last sign-in, and what it answers. */
@@ -88,23 +90,58 @@ final class MicrosoftLoginTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_without_mfa_at_microsoft_the_site_asks_for_its_own_code(): void
+    public function test_signing_in_at_microsoft_is_enough_and_the_password_still_needs_a_code(): void
     {
         $user = $this->linked();
-        $this->signIn(['amr' => ['pwd']])->assertRedirect(self::SITE.'/login/code');
-        $this->assertGuest();
-        $this->get(self::SITE.'/login/code')->assertInertia(static fn (AssertableInertia $page) => $page->where('step', 'code')->where('microsoft', true));
-        $this->post(self::SITE.'/login/code', ['code' => $this->code($user)])->assertRedirect(self::SITE.'/dashboard');
+        // Also when somebody was signed in at Microsoft already: no new sign-in is forced.
+        $this->assertStringNotContainsString('max_age', $this->startUrl());
+        $this->assertStringContainsString('prompt=select_account', $this->startUrl());
+        $this->signIn()->assertRedirect(self::SITE.'/dashboard');
         $this->assertAuthenticatedAs($user);
+        $this->get(self::SITE.'/profiel')->assertOk();
+
+        $this->post(self::SITE.'/logout');
+        $this->post(self::SITE.'/login', ['email' => $user->email, 'password' => 'geheim-wachtwoord'])->assertRedirect(self::SITE.'/login/code');
+        $this->assertGuest();
     }
 
-    public function test_an_account_that_is_not_linked_gets_nowhere(): void
+    /** @return array<string, array{array<string, mixed>}> */
+    public static function strangers(): array
     {
-        // Also not with the e-mail address of a user.
-        $this->user();
-        $this->signIn(['preferred_username' => 'beheer@example.com', 'email' => 'beheer@example.com'])
-            ->assertRedirect(self::SITE.'/login')->assertSessionHasErrors('session');
+        return [
+            // Also not with the e-mail address of a user.
+            'an unknown account of our own' => [['oid' => self::STRANGER, 'preferred_username' => 'ander@example.com', 'email' => 'ander@example.com']],
+            'an unknown guest' => [['oid' => self::STRANGER, 'acct' => 1]],
+            'a linked account that became a guest' => [['acct' => 1]],
+            'the same, as text' => [['acct' => '1']],
+            'a linked account from elsewhere' => [['idp' => 'https://sts.windows.net/'.self::CLIENT.'/']],
+            'a personal account' => [['oid' => self::STRANGER, 'idp' => 'live.com']],
+            'another Microsoft 365' => [['tid' => self::CLIENT, 'iss' => 'https://login.microsoftonline.com/'.self::CLIENT.'/v2.0']],
+        ];
+    }
+
+    /** @param  array<string, mixed>  $claims */
+    #[DataProvider('strangers')]
+    public function test_only_a_linked_account_of_our_own_gets_in(array $claims): void
+    {
+        $this->linked();
+        $unlinked = $this->user('ander@example.com');
+        $before = User::query()->withTrashed()->orderBy('id')->get()->toArray();
+        $this->signIn($claims)->assertRedirect(self::SITE.'/login')->assertSessionHasErrors('session');
         $this->assertGuest();
+        $this->get(self::SITE.'/dashboard')->assertRedirect(self::SITE.'/login');
+        // Nobody is made or linked by signing in.
+        $this->assertSame($before, User::query()->withTrashed()->orderBy('id')->get()->toArray());
+        $this->assertNull($unlinked->refresh()->microsoft_id);
+    }
+
+    public function test_a_guest_can_not_be_linked(): void
+    {
+        $user = $this->user();
+        $this->actingAs($user);
+        $to = $this->post(self::SITE.'/profiel/microsoft', ['current_password' => 'geheim-wachtwoord', 'code' => $this->code($user)])->headers->get('Location');
+        $this->back((string) $to, ['acct' => 1])->assertRedirect(self::SITE.'/profiel')->assertSessionHasErrors('session');
+        $this->assertNull($user->refresh()->microsoft_id);
     }
 
     /** @return array<string, array{array<string, mixed>}> */
@@ -188,7 +225,7 @@ final class MicrosoftLoginTest extends TestCase
         $query = $this->queryOf($to);
         $token = [
             'aud' => self::CLIENT, 'tid' => self::TENANT, 'iss' => 'https://login.microsoftonline.com/'.self::TENANT.'/v2.0', 'oid' => self::ACCOUNT,
-            'nonce' => $query['nonce'], 'exp' => now()->getTimestamp() + 3600, 'preferred_username' => 'daniel@example.com', 'amr' => ['pwd', 'mfa'], ...$claims,
+            'nonce' => $query['nonce'], 'exp' => now()->getTimestamp() + 3600, 'preferred_username' => 'daniel@example.com', 'acct' => 0, ...$claims,
         ];
         $this->challenge = $query['code_challenge'];
         $this->token = 'kop.'.$this->base64((string) json_encode($token)).'.handtekening';

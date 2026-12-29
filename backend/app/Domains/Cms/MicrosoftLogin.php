@@ -13,6 +13,8 @@ use Illuminate\Support\Str;
  * Signing in with an account of our own Microsoft 365 (OpenID Connect, authorization code with PKCE), through the app
  * registration that GraphSetup makes. It only tells who somebody is at Microsoft; which user that is comes from the link
  * that the user made under Mijn profiel, never from an e-mail address.
+ *
+ * MFA is up to Microsoft 365 here (Daniël 2026-12-29: signing in once is enough), also when somebody was signed in there already.
  */
 final readonly class MicrosoftLogin
 {
@@ -90,7 +92,7 @@ final readonly class MicrosoftLogin
      * Who came back from Microsoft. Works once per start().
      *
      * @param  array{state: string, code: string, error: string}  $answer
-     * @return array{tenant: string, id: string, name: string, mfa: bool, link: int|null}
+     * @return array{tenant: string, id: string, name: string, link: int|null}
      *
      * @throws MailFailed
      */
@@ -122,15 +124,17 @@ final readonly class MicrosoftLogin
             || ! is_string($id) || preg_match(self::GUID, $id) !== 1) {
             throw new MailFailed('Microsoft gaf een onverwacht antwoord. Probeer het opnieuw.');
         }
-        $methods = is_array($claims['amr'] ?? null) ? $claims['amr'] : [];
+        // A guest has an id in our Microsoft 365 too, but the account is of somebody else, with the MFA of somebody else.
+        $home = $claims['idp'] ?? $claims['iss'];
+        if (in_array($claims['acct'] ?? 0, [1, '1'], true) || ! is_string($home) || ! str_contains($home, "/{$tenant}/")) {
+            throw new MailFailed('Dit is een gastaccount. Inloggen kan alleen met een eigen account van onze Microsoft 365.');
+        }
         $name = $claims['preferred_username'] ?? $claims['name'] ?? null;
 
         return [
             'tenant' => $tenant,
             'id' => $id,
             'name' => Str::limit(is_string($name) ? $name : 'onbekend', 200),
-            // Microsoft only gives this when somebody really did MFA (optional claim `amr`, set by GraphSetup).
-            'mfa' => in_array('mfa', $methods, true) || in_array('multipleauthn', $methods, true),
             'link' => is_int($link) ? $link : null,
         ];
     }
