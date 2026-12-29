@@ -4,7 +4,7 @@
 # pages there. Only then the visitors go to the new version and the old containers stop; when it does not work they never saw it.
 # A timer repeats this every 15 minutes. The real site then only installs something at night (see Window); by hand it always can.
 # Usage:      sudo ./0008-nieuwe-site-bijwerken.sh [--dry-run] [--force] [--check] [--status]
-#                                                    [--backup] [--restore <back-up>] [--user <e-mail>]
+#                                                    [--backup] [--restore <back-up>] [--user <e-mail>] [--empty]
 #               --force   build again, also when there is no new commit or when this commit failed before
 #               --check   only look whether there is a new version; installs nothing
 #               --status  show the version, the containers and the tunnel; changes nothing
@@ -12,6 +12,9 @@
 #               --restore put a back-up back (a name from <SITE_DIR>/back-ups), after a back-up of what is there now
 #               --requested do what the admin of the site asked for; started by aquatechservice-site-request.path
 #               --user    make a user for the admin, or a new password; the password is shown once and stored nowhere
+#               --empty   only the test site: remove the requests, photos, users, secrets, sessions and back-ups, and make a new app_key
+#               --send-back-ups <command>: what the key of the Proxmox host may do over ssh (0007, kopie-instellen): read the back-ups with
+#                         rsync, and say that it has them. Nothing else.
 # Neighbours: the Hub runs on the same server. The site is a compose project of its own; images are built in a builder with a
 #             limit on memory and CPU, and only with enough memory and disk to spare. Nothing global is pruned.
 # Settings:   SITE_DIR (/opt/aquatechservice-site). In <SITE_DIR>/.env: APP_URL.
@@ -30,7 +33,7 @@
 #             A file that did not change is a hard link to the previous back-up. Kept: 14 nightly, 10 before an update, 5 others,
 #             and nothing older than 30 days. A back-up that would leave less than 10% of the disk free is not made.
 #             <SITE_DIR>/update/status/backup.json tells the app when the last good one was. Passwords in the settings are encrypted with secrets/app_key: without that file they are lost.
-#             They are on the same disk as the site, so they do not replace the back-up of the whole VM.
+#             They are on the same disk as the site. The Proxmox host fetches the ones of the real site every night (0007).
 # Security:   the first round of a week in the window builds the version that runs again, with the updates of Alpine, nginx and PHP
 #             extensions of that week (WEEK in .env). A container that hangs is started again by the next round.
 # Logs:       those of a container go to <SITE_DIR>/logs before it is removed: 14 days, at most 60 files, only for root (addresses of visitors).
@@ -212,6 +215,8 @@ UNIT
 begin_release() { # <commit>
   local release
   release="${1:0:12}-$(date +%s)"
+  # Two releases with one name could not be told apart.
+  while [ "$release" = "$(env_get RELEASE "$ENV_FILE")" ]; do sleep 1; release="${1:0:12}-$(date +%s)"; done
   if [ -s "$SITE_DIR/versie" ]; then cp -p "$ENV_FILE" "$PREVIOUS"; fi
   set_kv "$ENV_FILE" RELEASE "$release"
 }
@@ -465,6 +470,54 @@ finish_restore() {
   if start_release; then end_release; else undo_release; log "LET OP: dat lukt niet; zet zelf een back-up terug"; fi
 }
 
+# For a machine that keeps copies elsewhere. The ssh server starts this with the command that the other side asked for; rsync itself
+# refuses to write. The host says `klaar` after checking what it got, with the sha256 of its copy of app_key: without the right key the
+# back-ups are not complete, so then it does not count.
+send_back_ups() { # <command>
+  local config="$SITE_DIR/rsyncd.conf"
+  case "$1" in
+    "klaar $(sha256sum <"$SECRETS/app_key" | cut -d' ' -f1)") write_back_up_status offsiteAt ;;
+    'klaar '*) echo 'de sleutel van de site is veranderd sinds kopie-instellen' >&2; exit 1 ;;
+    'rsync --server --daemon .')
+      require_cmd rsync
+      printf '%s\n' 'use chroot = no' 'uid = 0' 'gid = 0' '[back-ups]' "path = $BACKUPS" 'read only = yes' 'list = no' 'exclude = .*' | write_file "$config"
+      exec rsync --server --daemon --config="$config" . ;;
+    *) echo 'deze sleutel kan alleen back-ups ophalen' >&2; exit 1 ;;
+  esac
+}
+write_file() { # <file>: only for root, replaced in one step
+  local tmp
+  tmp="$(mktemp "$1.XXXXXX")"; cat >"$tmp"; mv -f "$tmp" "$1"
+}
+
+# The test site started as a copy of the real one. This takes away what belongs to customers and what gives access; the content of the
+# pages stays. The back-ups go too, because they hold the same.
+empty_site() {
+  if is_real_site; then die "dit is de echte site; leegmaken kan alleen op de testsite"; fi
+  if [ "$DRY_RUN" = 1 ]; then log "[dry-run] aanvragen, foto's, gebruikers, geheimen, sessies en back-ups verwijderen en een nieuwe sleutel maken"; return 0; fi
+  take_lock 600
+  compose exec -T db psql -qX -v ON_ERROR_STOP=1 -U app -d aquatechservice >/dev/null <<'SQL' || die "leegmaken van de database mislukt; er is niets verwijderd"
+SET lock_timeout = 20000;
+BEGIN;
+DELETE FROM contact_requests;
+DELETE FROM deleted_old_contact_requests;
+DELETE FROM users;
+DELETE FROM settings WHERE name NOT IN ('update_window', 'contact_subject', 'contact_send_copy', 'contact_copy_subject', 'contact_copy_text');
+COMMIT;
+SQL
+  # The cache can hold a sign-in at Microsoft that was not finished.
+  in_app 'for folder in storage/app/private storage/framework/sessions storage/framework/cache; do [ ! -d "$folder" ] || find "$folder" -type f -delete || exit 1; done' </dev/null \
+    || die "de database is leeg, maar de bestanden verwijderen is mislukt; probeer het opnieuw"
+  rm -f "$SECRETS/app_key"; make_secret app_key base64: 32
+  begin_release "$(cat "$SITE_DIR/versie")"
+  if ! start_release; then undo_release; die "alles is leeg, maar de site start er niet goed mee; probeer het opnieuw"; fi
+  end_release
+  rm -f "$SECRETS"/app_key.*
+  rm -rf "$BACKUPS" "$LOGS"
+  log "de testsite is leeg: geen aanvragen, foto's, gebruikers, geheimen en back-ups meer, en een eigen sleutel"
+  log "maak nu een gebruiker (aquatechservice-site gebruiker <e-mail>) en vul Microsoft 365 en de ontvangers opnieuw in"
+}
+
 # The password goes to the terminal of whoever asks, not to a log.
 make_user() { # <e-mail>
   [[ "$1" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ && "$1" != -* ]] || die "geen geldig e-mailadres: $1"
@@ -672,8 +725,8 @@ main() {
     case "$1" in
       --dry-run) DRY_RUN=1 ;;
       --force) force=1 ;;
-      --check | --status | --backup | --backup-nightly | --requested) action="${1#--}" ;;
-      --restore | --user) action="${1#--}"; value="${2:-}"; [ -n "$value" ] || die "$1 heeft een waarde nodig"; shift ;;
+      --check | --status | --backup | --backup-nightly | --requested | --empty) action="${1#--}" ;;
+      --restore | --user | --send-back-ups) action="${1#--}"; value="${2:-}"; [ -n "$value" ] || die "$1 heeft een waarde nodig"; shift ;;
       *) die "onbekende optie: $1" ;;
     esac
     shift
@@ -700,6 +753,8 @@ main() {
     case "$action" in
       restore) restore "$value" ;;
       user) make_user "$value" ;;
+      empty) empty_site ;;
+      send-back-ups) send_back_ups "$value" ;;
       backup | backup-nightly)
         if [ "$DRY_RUN" = 1 ]; then log "[dry-run] back-up maken in $BACKUPS"; return; fi
         take_lock 3000

@@ -1,6 +1,6 @@
 # aquatechservice.nl
 
-Static copy of the live company site (captured 2026-12-28; the pages are in `old-site/`), plus `vps/`: Docker setup and numbered scripts for the servers: the old sites on a VPS and the new site on apps01 (`vps/README.md`).
+Static copy of the live company site (captured 2026-12-28; the pages are in `old-site/`), plus `vps/`: numbered scripts for the servers: the test site on apps01 and live on the VPS (`vps/README.md`; site down: `docs/storing.md`).
 The new site (Laravel, Vue with Inertia SSR, PostgreSQL) is in `backend/`, `frontend/` and `ops/`; `README.md` has the status, the commands and the rules for addresses.
 `MISSING.md` lists how the copy was made and what is not in it. The site itself is in Dutch; keep its texts Dutch.
 

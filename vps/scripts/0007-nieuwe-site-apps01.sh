@@ -4,7 +4,7 @@
 # starts 0008 there, which builds and starts the site and installs a timer for new versions. Nothing of the Hub is touched: the
 # site is a compose project of its own (`aquatechservice-site`) with its own networks, volumes, secrets and tunnel.
 # Usage:      bash 0007-nieuwe-site-apps01.sh [--dry-run] [--yes] [--token]
-#                 [status|controleren|bijwerken|back-up|terugzetten <back-up>|gebruiker <e-mail>]
+#                 [status|controleren|bijwerken|back-up|terugzetten <back-up>|gebruiker <e-mail>|leegmaken]
 #               --dry-run    show the plan and the free space of apps01; changes nothing
 #               --yes        no question before installing
 #               --token      ask for the tunnel token again (a new tunnel)
@@ -14,23 +14,32 @@
 #               back-up      back up the database and the uploaded files now; every night it goes by itself
 #               terugzetten  put a back-up back; the name is in the list that a wrong name gives
 #               gebruiker    make a user for the admin, or give one a new password; shows the password once
+#               leegmaken    only the test site: remove requests, photos, users, secrets and back-ups, and make a new key
 #             It puts a copy of itself on the host, so afterwards `aquatechservice-site controleren` is enough. That copy never
 #             changes by itself: new code only reaches apps01, not the host.
 # Settings:   environment, all optional: APPS01_SSH (daniel@apps01, with sudo without a password), SITE_HOST,
 #             TUNNEL_TOKEN_FILE (instead of the question).
 # Live:       `--live` does the same on the VPS of Aquatechshop, for aquatechservice.nl itself: next to the shop and the Hub there, with a
 #             tunnel of its own. It asks for the SSH address once (or LIVE_SSH) and keeps it in /etc/aquatechservice-live on this host.
-#             Its command is `aquatechservice-live`, with the same actions and one more:
-#               overzetten   replace the database, the uploaded files and the key of the live site by those of apps01
+#             Its command is `aquatechservice-live`, with the same actions except leegmaken, and three more for copies of its back-ups here:
+#               kopie-instellen          fetch the back-ups every night from now on, and once at once. Makes an ssh key that can only
+#                                        read back-ups. COPY_DIR (/var/lib/aquatechservice-kopie) can be a mounted share.
+#               kopie                    fetch them now (what the timer does)
+#               kopie-terugzetten <name> put a copy on the VPS, with the key that belongs to it, also on a new VPS after an install
+# Copies:     COPY_DIR holds personal data, only for root: a folder per back-up, a file that did not change is a hard link. Kept for 30 days,
+#             and always the last three. The VPS cannot change or remove them. The app_key is apart, in KEY_DIR (/etc/aquatechservice-kopie).
+#             /health on the site gives an alarm when no copy was fetched for three days.
 # Idempotent: yes; running it again goes on where it stopped and installs the newest version.
 # Undo:       on apps01: systemctl disable --now aquatechservice-site.timer; docker compose -p aquatechservice-site down
 #             (with --volumes the database goes too); docker buildx rm aquatechservice; remove /opt/aquatechservice-site.
+#             The copies: systemctl disable --now aquatechservice-kopie.timer here, and the line `aquatechservice-kopie` in authorized_keys on the VPS.
 set -euo pipefail
 
 REPO_URL="https://github.com/danieldh00/aquatechservice.nl.git"
-TEST_TARGET="${APPS01_SSH:-daniel@apps01}"
 LIVE_FILE="${LIVE_FILE:-/etc/aquatechservice-live}"
 SITE_DIR="/opt/aquatechservice-site"
+KEY_DIR="${KEY_DIR:-/etc/aquatechservice-kopie}"
+SYSTEMD_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
 UPDATE="$SITE_DIR/repo/vps/scripts/0008-nieuwe-site-bijwerken.sh"
 
 log() { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
@@ -48,16 +57,21 @@ while [ $# -gt 0 ]; do
     controleren) ACTION=check ;;
     bijwerken) ACTION=update ;;
     back-up) ACTION=backup ;;
-    overzetten) ACTION=copy ;;
+    leegmaken) ACTION=empty ;;
+    kopie) ACTION=fetch ;;
+    kopie-instellen) ACTION=fetch-setup ;;
+    kopie-terugzetten) ACTION=send; VALUE="${2:-}"; [ -n "$VALUE" ] || die "gebruik: kopie-terugzetten <naam van de back-up>"; shift ;;
+    overzetten) die "'overzetten' bestaat niet meer: live heeft eigen aanvragen. Een kopie terugzetten kan met kopie-terugzetten" ;;
     terugzetten) ACTION=restore; VALUE="${2:-}"; [ -n "$VALUE" ] || die "gebruik: terugzetten <naam van de back-up>"; shift ;;
     gebruiker) ACTION=user; VALUE="${2:-}"; [ -n "$VALUE" ] || die "gebruik: gebruiker <e-mailadres>"; shift ;;
-    *) die "onbekende optie: $1 (gebruik status, controleren, bijwerken, back-up, terugzetten, gebruiker, --live, --dry-run, --yes of --token)" ;;
+    *) die "onbekende optie: $1 (gebruik status, controleren, bijwerken, back-up, terugzetten, gebruiker, leegmaken, kopie, kopie-instellen, kopie-terugzetten, --live, --dry-run, --yes of --token)" ;;
   esac
   shift
 done
 [ "$(id -u)" = 0 ] || die "draai als root op de Proxmox-host"
 for tool in ssh curl base64; do command -v "$tool" >/dev/null 2>&1 || die "'$tool' ontbreekt"; done
 if [ "$LIVE" = 1 ]; then
+  [ "$ACTION" != empty ] || die "'leegmaken' kan alleen op de testsite"
   SITE_HOST=aquatechservice.nl BRANCH=main SERVER=VPS NEIGHBOURS='de shop en de Hub'
   COMMAND="${SITE_COMMAND:-/usr/local/sbin/aquatechservice-live}"
   SSH_TARGET="${LIVE_SSH:-$(cat "$LIVE_FILE" 2>/dev/null || true)}"
@@ -66,19 +80,16 @@ if [ "$LIVE" = 1 ]; then
     { read -r SSH_TARGET </dev/tty; } 2>/dev/null || die "geen terminal om te vragen; geef LIVE_SSH=gebruiker@adres mee"
   fi
 else
-  [ "$ACTION" != copy ] || die "'overzetten' kan alleen met --live"
-  SITE_HOST="${SITE_HOST:-aquatechservice.den-hollander.com}" BRANCH=develop SERVER=apps01 NEIGHBOURS='de Hub' SSH_TARGET="$TEST_TARGET"
+  case "$ACTION" in fetch* | send) die "de kopieën zijn er alleen van live; gebruik aquatechservice-live" ;; esac
+  SITE_HOST="${SITE_HOST:-aquatechservice.den-hollander.com}" BRANCH=develop SERVER=apps01 NEIGHBOURS='de Hub' SSH_TARGET="${APPS01_SSH:-daniel@apps01}"
   COMMAND="${SITE_COMMAND:-/usr/local/sbin/aquatechservice-site}"
 fi
 [[ "$SITE_HOST" =~ ^[a-z0-9][a-z0-9.-]+$ ]] || die "SITE_HOST ongeldig"
-for target in "$SSH_TARGET" "$TEST_TARGET"; do
-  [[ "$target" =~ ^[a-z_][a-z0-9_-]*@[A-Za-z0-9.-]+$ ]] || die "het SSH-adres moet de vorm gebruiker@host hebben"
-done
+[[ "$SSH_TARGET" =~ ^[a-z_][a-z0-9_-]*@[A-Za-z0-9.-]+$ ]] || die "het SSH-adres moet de vorm gebruiker@host hebben"
 # One connection for all commands, so a password is asked once.
 SOCKETS="$(mktemp -d)"
 hang_up() {
-  local target
-  for target in "$SSH_TARGET" "$TEST_TARGET"; do ssh -o ControlPath="$SOCKETS/%C" -O exit "$target" </dev/null >/dev/null 2>&1 || true; done
+  ssh -o ControlPath="$SOCKETS/%C" -O exit "$SSH_TARGET" </dev/null >/dev/null 2>&1 || true
   rm -rf "$SOCKETS"
 }
 trap hang_up EXIT
@@ -135,7 +146,7 @@ install_command() {
   if [ ! -f "$0" ] || [ "$0" -ef "$COMMAND" ]; then return 0; fi
   if [ -e "$COMMAND" ] && ! grep -q '^# VPS task 0007:' "$COMMAND"; then log "LET OP: $COMMAND bestaat al en is niet van dit script; niet vervangen"; return 0; fi
   install -m 0755 "$0" "$COMMAND"
-  log "voortaan op deze host: $(basename "$COMMAND") status, controleren, bijwerken, back-up, terugzetten of gebruiker$([ "$LIVE" = 0 ] || echo ', en overzetten')"
+  log "voortaan op deze host: $(basename "$COMMAND") status, controleren, bijwerken, back-up, terugzetten of gebruiker, en $([ "$LIVE" = 1 ] && echo 'kopie-instellen, kopie en kopie-terugzetten' || echo leegmaken)"
 }
 
 # Files of the first version of this task, which made a VM of its own (that VM is gone, 2026-12-29).
@@ -162,35 +173,145 @@ REMOTE
     || die "installeren op $SERVER is mislukt; zie de regels hierboven. Opnieuw proberen: hetzelfde commando"
 }
 
-# From apps01 to the VPS through this host, without a file in between. The key goes along: the connection with Microsoft 365 is
-# encrypted with it. The live site gets the back-up as one of its own and puts it back with 0008, after a back-up of what it has.
-copy_data() {
-  local name live="$SSH_TARGET" old
-  if [ "$DRY_RUN" = 1 ]; then log "[dry-run] database, bestanden en sleutel van apps01 naar de VPS overzetten"; return 0; fi
-  remote test -s "$SITE_DIR/versie" </dev/null || die "de site staat nog niet op de VPS; draai dit script eerst zonder 'overzetten'"
-  confirm 'alle inhoud en aanvragen van de live site te vervangen door die van apps01'
-  SSH_TARGET="$TEST_TARGET"
-  remote bash "$UPDATE" --backup </dev/null || die "back-up op apps01 mislukt; er is niets overgezet"
-  name="$(remote find "$SITE_DIR/back-ups" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*-hand' -printf '%f\n' </dev/null | sort | tail -n 1)"
-  [[ "$name" =~ ^[0-9]{8}-[0-9]{6}-hand$ ]] || die "geen back-up gevonden op apps01; er is niets overgezet"
-  SSH_TARGET="$live"
-  # Only the two expected things come out of the stream, in an empty folder, without links. The old key stays next to the new one:
-  # an older back-up of the live site needs it, and it comes back when the restore fails.
+# ---------- copies of the back-ups of live ----------
+copy_dir() { cat "$KEY_DIR/map" 2>/dev/null || true; }
+list_copies() { find "$(copy_dir)" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*' -printf '%f\n' 2>/dev/null | sort; }
+# With the key for the back-ups only, without questions, so that a timer can do it. The VPS has to be the one this host already knows.
+KEY_OPTIONS=(-i "$KEY_DIR/sleutel" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ControlPath=none -o ConnectTimeout=15 -o ServerAliveInterval=30)
+fetch() { rsync --timeout=300 --no-human-readable -e "ssh ${KEY_OPTIONS[*]}" "$@"; }
+
+# Every back-up goes to a folder of its own that only gets its name when it is complete. What comes from the VPS is not trusted: only
+# names of back-ups, no links or devices, never over a copy that is there, and never more than fits.
+fetch_copies() {
+  local map names name last size total free newest oldest today count=0
+  map="$(copy_dir)"
+  if [ -z "$map" ] || [ ! -s "$KEY_DIR/sleutel" ]; then die "de kopie is nog niet ingesteld; draai eerst kopie-instellen"; fi
+  if [ "$DRY_RUN" = 1 ]; then log "[dry-run] nieuwe back-ups van de VPS ophalen naar $map"; return 0; fi
+  # A share that is not mounted is an empty folder: do not fill the disk of the host instead.
+  [ -e "$map/.kopie" ] || die "$map is niet de map van de kopieën; is de schijf of share wel gekoppeld?"
+  exec 9>"$KEY_DIR/.lock"; flock -n 9 || die "er wordt al een kopie opgehaald"
+  rm -rf "$map/.bezig"
+  names="$(fetch "$SSH_TARGET::back-ups/" </dev/null)" || die "de VPS geeft de lijst met back-ups niet"
+  today="$(date -u -d tomorrow +%Y%m%d)"; oldest="$(date -u -d '30 days ago' +%Y%m%d)"
+  names="$(awk '{ print $NF }' <<<"$names" | grep -E '^[0-9]{8}-[0-9]{6}-(nacht|hand)$' | awk -v from="$oldest" -v to="$today" 'substr($0, 1, 8) >= from && substr($0, 1, 8) <= to' | sort || true)"
+  for name in $names; do
+    [ ! -e "$map/$name" ] || continue
+    last="$(list_copies | tail -n 1)"
+    set -- -rt --no-links --no-devices --no-specials --chmod=D700,F600 ${last:+"--link-dest=$map/$last"} "$SSH_TARGET::back-ups/$name/" "$map/.bezig/"
+    size="$(fetch --dry-run --stats "$@" </dev/null | sed -n 's/^Total transferred file size: \([0-9]*\) bytes.*/\1/p' || true)"
+    [[ "$size" =~ ^[0-9]+$ ]] || die "de grootte van back-up $name is niet te bepalen"
+    read -r total free < <(df --output=size,avail -BM "$map" | tail -n 1 | tr -d M)
+    [ $((free - size / 1048576)) -ge $((total / 10)) ] || die "te weinig ruimte in $map voor $name: $free MB vrij, nodig is $((size / 1048576)) MB en daarna moet 10% over zijn"
+    fetch "$@" </dev/null || { rm -rf "$map/.bezig"; die "back-up $name ophalen mislukt"; }
+    [ "$(head -c 5 "$map/.bezig/database.dump" 2>/dev/null)" = PGDMP ] || { rm -rf "$map/.bezig"; die "back-up $name heeft geen goede database"; }
+    mv "$map/.bezig" "$map/$name"; count=$((count + 1)); log "opgehaald: $name"
+  done
+  # Old ones only go by their date, never because the VPS does not have them any more.
+  while read -r name; do rm -rf "${map:?}/$name"; done < <(list_copies | head -n -3 | awk -v oldest="$oldest" 'substr($0, 1, 8) < oldest')
+  newest="$(list_copies | grep -- '-nacht$' | tail -n 1 || true)"
+  if [ -z "$newest" ] || [ "${newest%-nacht}" \< "$(date -u -d '36 hours ago' +%Y%m%d-%H%M%S)" ]; then die "de laatste nachtelijke back-up van de VPS is te oud: ${newest:-geen}"; fi
+  # shellcheck disable=SC2029 # the fingerprint is of the copy here
+  ssh "${KEY_OPTIONS[@]}" "$SSH_TARGET" "klaar $(sha256sum <"$KEY_DIR/app_key" | cut -d' ' -f1)" </dev/null \
+    || die "de back-ups zijn er, maar de VPS keurt de kopie niet goed (zie hierboven); draai kopie-instellen opnieuw"
+  log "kopie bij: $count nieuw, $(list_copies | wc -l) bewaard in $map, nieuwste $newest"
+}
+
+set_up_copies() {
+  local map="${COPY_DIR:-$(copy_dir)}" public
+  map="${map:-/var/lib/aquatechservice-kopie}"
+  [[ "$map" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "COPY_DIR ongeldig"
+  for tool in rsync ssh-keygen flock systemctl; do command -v "$tool" >/dev/null 2>&1 || die "'$tool' ontbreekt op deze host"; done
+  if [ "$DRY_RUN" = 1 ]; then log "[dry-run] sleutel maken, op de VPS toelaten voor alleen back-ups, en elke nacht ophalen naar $map"; return 0; fi
+  remote bash -s -- "$UPDATE" <<'REMOTE' || die "de VPS is nog niet klaar voor kopieën (zie hierboven)"
+command -v rsync >/dev/null || { echo "'rsync' ontbreekt op de VPS: apt-get install rsync" >&2; exit 1; }
+grep -q -- '--send-back-ups' "$1" || { echo 'de versie op de VPS kent de kopieën nog niet; werk live eerst bij' >&2; exit 1; }
+REMOTE
+  confirm "de back-ups van live elke nacht op te halen naar $map op deze host"
+  install -d -m 0700 "$KEY_DIR"
+  if [ ! -e "$map/.kopie" ]; then
+    if [ -d "$map" ] && [ -n "$(ls -A "$map")" ]; then die "$map is niet leeg; kies een eigen map met COPY_DIR"; fi
+    install -d -m 0700 "$map"; : >"$map/.kopie"
+  fi
+  [ -s "$KEY_DIR/sleutel" ] || ssh-keygen -q -t ed25519 -N '' -C aquatechservice-kopie -f "$KEY_DIR/sleutel"
+  public="$(cut -d' ' -f1,2 "$KEY_DIR/sleutel.pub")"
+  # `restrict`: no terminal, no tunnels. Whatever the key asks for, only 0008 --send-back-ups starts. Other keys stay as they are.
+  remote bash -s -- "${SSH_TARGET%%@*}" "$UPDATE" "$public" <<'REMOTE' || die "de sleutel toelaten op de VPS is mislukt"
+set -euo pipefail
+home="$(getent passwd "$1" | cut -d: -f6)"; file="$home/.ssh/authorized_keys"
+[ -d "$home" ] || exit 1
+[ -d "$home/.ssh" ] || install -d -m 0700 -o "$1" -g "$(id -g "$1")" "$home/.ssh"
+[ -e "$file" ] || install -m 0600 -o "$1" -g "$(id -g "$1")" /dev/null "$file"
+tmp="$(mktemp "$file.XXXXXX")"
+grep -v ' aquatechservice-kopie$' "$file" >"$tmp" || true
+if [ -s "$tmp" ] && [ -n "$(tail -c 1 "$tmp")" ]; then echo >>"$tmp"; fi
+if [ "$1" = root ]; then sudo=''; else sudo='sudo -n '; fi
+printf 'restrict,command="%s%s --send-back-ups \\"$SSH_ORIGINAL_COMMAND\\"" %s aquatechservice-kopie\n' "$sudo" "$2" "$3" >>"$tmp"
+chmod --reference="$file" "$tmp"; chown --reference="$file" "$tmp"; mv -f "$tmp" "$file"
+REMOTE
+  # Without this key the passwords in a back-up are lost. It stays out of the folder with the copies.
+  (umask 077; remote cat "$SITE_DIR/secrets/app_key" </dev/null >"$KEY_DIR/.app_key"; [ -s "$KEY_DIR/.app_key" ]) || die "de sleutel van de site ophalen is mislukt"
+  mv -f "$KEY_DIR/.app_key" "$KEY_DIR/app_key"
+  printf '%s\n' "$map" >"$KEY_DIR/map"
+  printf '%s\n' "$SSH_TARGET" >"$LIVE_FILE"; chmod 0600 "$LIVE_FILE"
+  install_command
+  cat >"$SYSTEMD_DIR/aquatechservice-kopie.service" <<UNIT
+[Unit]
+Description=aquatechservice.nl: fetch the back-ups of the live site
+Wants=network-online.target
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=$COMMAND kopie
+TimeoutStartSec=7200
+UNIT
+  cat >"$SYSTEMD_DIR/aquatechservice-kopie.timer" <<UNIT
+[Unit]
+Description=aquatechservice.nl: fetch the back-ups of the live site every night
+[Timer]
+OnCalendar=*-*-* 05:30
+RandomizedDelaySec=600
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload; systemctl enable --now aquatechservice-kopie.timer
+  log "de eerste kopie ophalen"
+  fetch_copies
+  log "KLAAR: elke nacht om half zes haalt deze host de nieuwe back-ups op"
+}
+
+# For when the VPS or its disk is lost. The VPS gets the copy as a back-up of its own and puts it back with 0008, after a back-up of what it
+# has. The key goes along: passwords and MFA in the database are encrypted with it.
+send_copy() { # <back-up>
+  local map old
+  map="$(copy_dir)"
+  if [[ ! "$1" =~ ^[0-9]{8}-[0-9]{6}-(nacht|hand)$ ]] || [ -z "$map" ] || [ ! -s "$map/$1/database.dump" ]; then
+    die "geen kopie met de naam '$1'. Aanwezig: $([ -z "$map" ] || list_copies | tr '\n' ' ')"
+  fi
+  [ -s "$KEY_DIR/app_key" ] || die "$KEY_DIR/app_key ontbreekt"
+  if [ "$DRY_RUN" = 1 ]; then log "[dry-run] kopie $1 en de sleutel naar $SSH_TARGET sturen en terugzetten"; return 0; fi
+  remote test -s "$SITE_DIR/versie" </dev/null || die "de site staat nog niet op de VPS; draai dit script eerst zonder 'kopie-terugzetten'"
+  confirm "alle inhoud en aanvragen op $SSH_TARGET te vervangen door de kopie $1"
   old="app_key.$(date -u +%Y%m%d-%H%M%S)"
   # shellcheck disable=SC2016 # expands on the VPS
-  (SSH_TARGET="$TEST_TARGET"; remote tar -C "$SITE_DIR" -cf - "back-ups/$name" secrets/app_key </dev/null) \
-    | remote bash -c 'set -e; umask 077; new="$1/.overzetten"; rm -rf "$new"; mkdir "$new"
-        tar -C "$new" --no-same-owner -xpf - "back-ups/$2" secrets/app_key
-        [ -z "$(find "$new" ! -type f ! -type d)" ] && [ -s "$new/back-ups/$2/database.dump" ] && [ -s "$new/secrets/app_key" ] || { echo "onverwachte inhoud van apps01" >&2; rm -rf "$new"; exit 1; }
-        install -d -m 0700 "$1/back-ups"; rm -rf "$1/back-ups/$2"; mv "$new/back-ups/$2" "$1/back-ups/$2"
-        cp -p "$1/secrets/app_key" "$1/secrets/$3"; chmod 0444 "$new/secrets/app_key"; mv -f "$new/secrets/app_key" "$1/secrets/app_key"
-        rm -rf "$new"' bash "$SITE_DIR" "$name" "$old" \
-    || die "overzetten mislukt; de database van de live site is niet veranderd. Draai 'overzetten' opnieuw"
-  if ! remote bash "$UPDATE" --restore "$name" </dev/null; then
+  tar -cf - -C "$map" "$1" -C "$KEY_DIR" app_key \
+    | remote bash -c 'set -e; umask 077; new="$1/.kopie"; rm -rf "$new"; mkdir "$new"
+        tar -C "$new" --no-same-owner -xpf - "$2" app_key
+        [ -z "$(find "$new" ! -type f ! -type d)" ] && [ -s "$new/$2/database.dump" ] && [ -s "$new/app_key" ] || { echo "onverwachte inhoud" >&2; rm -rf "$new"; exit 1; }
+        install -d -m 0700 "$1/back-ups"; rm -rf "$1/back-ups/$2"; mv "$new/$2" "$1/back-ups/$2"
+        cp -p "$1/secrets/app_key" "$1/secrets/$3"; chmod 0444 "$new/app_key"; mv -f "$new/app_key" "$1/secrets/app_key"
+        rm -rf "$new"' bash "$SITE_DIR" "$1" "$old" \
+    || die "versturen mislukt; de database op de VPS is niet veranderd"
+  if ! remote bash "$UPDATE" --restore "$1" </dev/null; then
     remote mv -f "$SITE_DIR/secrets/$old" "$SITE_DIR/secrets/app_key" </dev/null || log "LET OP: zet op de VPS secrets/$old terug als secrets/app_key"
-    die "terugzetten op de VPS mislukt; zie de regels hierboven. De oude sleutel staat terug; draai 'overzetten' opnieuw"
+    die "terugzetten op de VPS mislukt; zie de regels hierboven. De vorige sleutel staat terug"
   fi
-  log "KLAAR: de live site heeft de inhoud, instellingen en aanvragen van apps01"
+  log "KLAAR: de kopie $1 staat op $SSH_TARGET. Is het een nieuwe VPS, draai dan kopie-instellen opnieuw"
+}
+
+show_copies() {
+  if [ -z "$(copy_dir)" ]; then log "LET OP: er is nog geen kopie van de back-ups buiten de VPS; draai kopie-instellen"; return 0; fi
+  log "kopieën buiten de VPS: $(list_copies | wc -l) in $(copy_dir), nieuwste $(list_copies | tail -n 1 | grep . || echo geen)"
 }
 
 check_public() {
@@ -213,12 +334,15 @@ check_public() {
 
 # ---------- main ----------
 case "$ACTION" in
-  status) remote bash "$UPDATE" --status </dev/null; check_public; exit 0 ;;
-  copy) copy_data; exit 0 ;;
+  status) remote bash "$UPDATE" --status </dev/null; [ "$LIVE" = 0 ] || show_copies; check_public; exit 0 ;;
+  fetch) fetch_copies; exit 0 ;;
+  fetch-setup) set_up_copies; exit 0 ;;
+  send) send_copy "$VALUE"; exit 0 ;;
   check) remote bash "$UPDATE" --check </dev/null; exit 0 ;;
-  backup | user | restore)
+  backup | user | restore | empty)
     options=(); if [ "$DRY_RUN" = 1 ]; then options=(--dry-run); fi
     if [ "$ACTION" = restore ] && [ "$DRY_RUN" = 0 ]; then confirm "de database van de site te vervangen door $VALUE"; fi
+    if [ "$ACTION" = empty ] && [ "$DRY_RUN" = 0 ]; then confirm "alle aanvragen, foto's, gebruikers, geheimen en back-ups van de testsite te verwijderen"; fi
     remote bash "$UPDATE" ${options[@]+"${options[@]}"} "--$ACTION" ${VALUE:+"$VALUE"} </dev/null; exit 0 ;;
   update) remote test -d "$SITE_DIR/repo/.git" </dev/null || die "de site staat nog niet op $SERVER; draai dit script eerst zonder 'bijwerken'" ;;
 esac

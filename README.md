@@ -5,7 +5,7 @@
 | `backend/` | The new site: Laravel 13, PHP 8.5 |
 | `frontend/` | The pages and components of the new site: Vue 3, rendered on the server with Inertia SSR |
 | `ops/` | The new site in Docker: PHP-FPM, SSR, nginx and PostgreSQL, each in its own container |
-| `vps/` | Server scripts: the new site on apps01 and the old sites on a VPS, see `vps/README.md` |
+| `vps/` | Server scripts: the test site on apps01 and live on the VPS, see `vps/README.md`; site down: `docs/storing.md` |
 | `old-site/` | The captured pages of the old site, which `npm run compare` puts next to the new ones, see `MISSING.md` |
 | `css/`, `img/`, `pdf/`, `storage/`, `favicon.ico` | Files of the old site that the new site uses too |
 
