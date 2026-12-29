@@ -34,13 +34,6 @@ function save(): void {
   })
 }
 
-/** Shows what the connection has saved, and leaves what the user is typing in the other fields. */
-function showConnection(): void {
-  const saved = valuesOf(props.fields.filter((field) => field.name.startsWith('graph_')))
-  form.defaults(saved)
-  Object.assign(form, saved)
-}
-
 function sendTest(): void {
   test.post(props.testPath, { preserveScroll: 'errors' })
 }
@@ -59,13 +52,9 @@ function sendTest(): void {
     worden nog niet gemaild.</UiAlert
   >
 
-  <MicrosoftConnect :connection="connection" :connected="canTest" @connected="showConnection" />
+  <MicrosoftConnect :connection="connection" :connected="canTest" />
   <form class="stack" novalidate @submit.prevent="save">
-    <FormSections
-      :form="form"
-      :fields="fields"
-      :closed="['Microsoft 365 met een eigen app-registratie']"
-    />
+    <FormSections :form="form" :fields="fields" />
     <div><UiButton type="submit" variant="primary" :busy="form.processing">Opslaan</UiButton></div>
   </form>
 

@@ -69,10 +69,8 @@ final class GraphSetupTest extends TestCase
         Http::assertSent(static fn (Request $sent): bool => str_ends_with($sent->url(), '/appRoleAssignedTo')
             && $sent->data() === ['principalId' => self::PRINCIPAL, 'resourceId' => self::GRAPH, 'appRoleId' => self::ROLE]);
 
-        // The sign-in is gone, and of a secret typed in by hand the last day is not known.
+        // The sign-in is gone.
         $this->postJson(self::PATH.'/afronden')->assertJsonPath('error', 'De inlogcode is verlopen. Begin opnieuw.');
-        $this->post('/instellingen', [Settings::CLIENT_SECRET => 'ander'])->assertSessionHasNoErrors();
-        $this->assertSame('', app(Settings::class)->get(Settings::CLIENT_SECRET_UNTIL));
     }
 
     public function test_the_app_of_an_earlier_time_is_used_again(): void
@@ -97,7 +95,7 @@ final class GraphSetupTest extends TestCase
         $this->assertStringContainsString("-ObjectId '".self::PRINCIPAL."'", $commands);
         $this->assertStringContainsString("\"PrimarySmtpAddress -eq 'info@example.com'\"", $commands);
 
-        // Never something else than an address in a command, also not when it was typed in on the form.
+        // Never something else than an address in a command.
         app(Settings::class)->save([Settings::SENDER => "x'; Remove-Item@example.com"]);
         $this->assertNull(app(GraphSetup::class)->commands());
     }

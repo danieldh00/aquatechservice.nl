@@ -132,26 +132,23 @@ final class ContactTest extends TestCase
         $this->assertSame(0, ContactRequest::query()->count());
     }
 
-    public function test_the_settings_keep_the_secret_hidden(): void
+    public function test_the_settings_do_not_touch_the_connection(): void
     {
         $this->actingAs($this->user());
-        $values = [
-            Settings::RECIPIENTS => "een@example.com\ntwee@example.com", Settings::SENDER => 'info@example.com',
-            Settings::TENANT_ID => 'example.onmicrosoft.com', Settings::CLIENT_ID => '11111111-2222-3333-4444-555555555555',
-            Settings::CLIENT_SECRET => 'heel-geheim', Settings::ANALYTICS_ID => '', Settings::SEND_COPY => '',
-        ];
-        $this->post('/instellingen', $values)->assertSessionHasNoErrors();
-        $this->post('/instellingen', [...$values, Settings::CLIENT_SECRET => ''])->assertSessionHasNoErrors();
-
         $settings = app(Settings::class);
-        $this->assertSame('heel-geheim', $settings->get(Settings::CLIENT_SECRET));
+        $settings->save([Settings::CLIENT_SECRET => 'heel-geheim', Settings::CLIENT_ID => 'client', Settings::SENDER => 'info@example.com']);
+        $values = [Settings::RECIPIENTS => "een@example.com\ntwee@example.com", Settings::ANALYTICS_ID => '', Settings::SEND_COPY => ''];
+        $this->post('/instellingen', [...$values, Settings::CLIENT_SECRET => 'anders', Settings::CLIENT_ID => 'anders', Settings::SENDER => 'anders@example.com'])->assertSessionHasNoErrors();
+
+        $this->assertSame(['heel-geheim', 'client', 'info@example.com'], [$settings->get(Settings::CLIENT_SECRET), $settings->get(Settings::CLIENT_ID), $settings->get(Settings::SENDER)]);
         $this->assertSame('', $settings->get(Settings::SEND_COPY));
         $this->assertSame(['een@example.com', 'twee@example.com'], $settings->recipients());
         $this->assertStringNotContainsString('heel-geheim', Setting::query()->findOrFail(Settings::CLIENT_SECRET)->value);
-        $this->get('/instellingen')->assertOk()->assertDontSee('heel-geheim');
+        $this->get('/instellingen')->assertOk()->assertDontSee('heel-geheim')
+            ->assertDontSee('"name":"graph_', false);
 
-        $this->post('/instellingen', [...$values, Settings::RECIPIENTS => 'geen-adres', Settings::TENANT_ID => '../x', Settings::ANALYTICS_ID => "G-1');"])
-            ->assertSessionHasErrors([Settings::RECIPIENTS, Settings::TENANT_ID, Settings::ANALYTICS_ID]);
+        $this->post('/instellingen', [...$values, Settings::RECIPIENTS => 'geen-adres', Settings::ANALYTICS_ID => "G-1');"])
+            ->assertSessionHasErrors([Settings::RECIPIENTS, Settings::ANALYTICS_ID]);
     }
 
     public function test_the_test_mail_shows_the_answer(): void
