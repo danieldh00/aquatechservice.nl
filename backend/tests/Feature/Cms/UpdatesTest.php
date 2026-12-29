@@ -50,6 +50,23 @@ final class UpdatesTest extends TestCase
         $this->assertCount(2, File::files("{$this->path}/request"));
     }
 
+    public function test_only_the_real_site_waits_for_the_night_until_somebody_chooses_a_time(): void
+    {
+        $shows = fn (string $window) => $this->get('/updates')->assertInertia(static fn (AssertableInertia $page) => $page->where('window', $window));
+        config(['app.url' => 'https://test.example.com']);
+        $shows('altijd');
+        config(['app.url' => 'https://aquatechservice.nl']);
+        $shows('02-05');
+
+        $this->post('/updates/venster', ['window' => '23-04'])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('settings', ['name' => 'update_window', 'value' => '23-04']);
+        $shows('23-04');
+        foreach (['03-03', '24-05', '2-5', '02-05x', "'; drop", ''] as $wrong) {
+            $this->post('/updates/venster', ['window' => $wrong])->assertSessionHasErrors('window');
+        }
+        $shows('23-04');
+    }
+
     public function test_without_the_folder_of_the_server_nothing_can_be_asked(): void
     {
         config(['site.update_path' => '']);

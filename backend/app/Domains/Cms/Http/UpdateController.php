@@ -3,7 +3,9 @@
 namespace App\Domains\Cms\Http;
 
 use App\Domains\Updates\Updates;
+use App\Domains\Updates\UpdateWindow;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -16,14 +18,25 @@ final readonly class UpdateController
 
     public function __construct(private Updates $updates) {}
 
-    public function show(): Response
+    public function show(UpdateWindow $window): Response
     {
-        return Inertia::render('UpdatesPage', ['path' => self::PATH, 'state' => $this->updates->state()]);
+        return Inertia::render('UpdatesPage', ['path' => self::PATH, 'state' => $this->updates->state(), 'window' => $window->get()]);
     }
 
     public function state(): JsonResponse
     {
         return response()->json($this->updates->state());
+    }
+
+    public function saveWindow(Request $request, UpdateWindow $window): RedirectResponse
+    {
+        $request->validate(
+            ['window' => ['required', 'string', 'regex:'.UpdateWindow::FORMAT]],
+            ['window.*' => 'Kies twee verschillende tijden.'],
+        );
+        $window->save($request->string('window')->toString());
+
+        return back()->with('status', 'De tijd voor updates is opgeslagen.');
     }
 
     public function store(Request $request): JsonResponse

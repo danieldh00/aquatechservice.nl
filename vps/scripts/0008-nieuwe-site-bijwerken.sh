@@ -2,7 +2,7 @@
 # VPS task 0008: install or update the new site (ops/) on the Docker server this runs on; 0007 starts it on apps01.
 # Makes the secrets, builds the images from the followed branch, starts the new containers next to the running ones and checks the
 # pages there. Only then the visitors go to the new version and the old containers stop; when it does not work they never saw it.
-# A timer repeats this every 15 minutes.
+# A timer repeats this every 15 minutes. The real site then only installs something at night (see Window); by hand it always can.
 # Usage:      sudo ./0008-nieuwe-site-bijwerken.sh [--dry-run] [--force] [--check] [--status]
 #                                                    [--backup] [--restore <back-up>] [--user <e-mail>]
 #               --force   build again, also when there is no new commit or when this commit failed before
@@ -20,6 +20,8 @@
 #             in between) and run.json (the last update: step and result). <SITE_DIR>/update/request/ is the only place where the app
 #             can write: a file `check` or `update` there starts --requested. Only its name counts, so the app has no rights on
 #             Docker or on this machine and cannot choose what gets installed.
+# Window:     the setting update_window in the database, from the screen Versie en updates: `altijd`, or two hours in Dutch time such
+#             as 02-05. Without it 02-05 for the real site and always for another address. Only the start has to be in the window.
 # Releases:   every start of a version is a release, <commit>-<time>, in .env and as a label on its containers. While the next one
 #             starts, .env.vorige holds the settings of the release that serves the visitors; a run that was cut off is undone with it.
 # Back-ups:   <SITE_DIR>/back-ups/<time>-<kind>/ with database.dump (pg_dump, custom format) and, except before an update,
@@ -69,6 +71,23 @@ require_room() {
   [ $((free - 5120)) -ge $((total / 5)) ] || die "uitgesteld: maar $free MB schijfruimte vrij; na het bouwen moet 20% ($((total / 5)) MB) over zijn voor de Hub"
   memory="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}")"
   [ "$memory" -ge $((BUILD_MEMORY_MB + 512)) ] || die "uitgesteld: maar $memory MB geheugen beschikbaar, nodig is $((BUILD_MEMORY_MB + 512)) MB om te bouwen zonder de Hub te hinderen"
+}
+
+# May the timer install something now? What the app saved only counts when it looks like a window.
+update_window() {
+  local window host
+  window="$(compose exec -T db psql -U app -d aquatechservice -Atc "select value from settings where name = 'update_window'" </dev/null 2>/dev/null || true)"
+  if [[ "$window" =~ ^(altijd|([01][0-9]|2[0-3])-([01][0-9]|2[0-3]))$ ]]; then echo "$window"; return 0; fi
+  host="$(env_get APP_URL "$ENV_FILE")"; host="${host#*://}"
+  case "${host%%/*}" in "${REAL_HOSTS[0]}" | "${REAL_HOSTS[1]}") echo 02-05 ;; *) echo altijd ;; esac
+}
+in_window() { # <window>
+  local now from until
+  if [ "$1" = altijd ]; then return 0; fi
+  # The rule for Dutch time itself, because without the time zone files a name silently means UTC.
+  now=$((10#$(TZ='CET-1CEST,M3.5.0,M10.5.0/3' date +%H))); from=$((10#${1%-*})); until=$((10#${1#*-}))
+  if [ "$from" -lt "$until" ]; then [ "$now" -ge "$from" ] && [ "$now" -lt "$until" ]
+  else [ "$now" -ge "$from" ] || [ "$now" -lt "$until" ]; fi
 }
 
 # A build in a container with limits: when it needs more, only the build fails. It stops afterwards; its cache stays.
@@ -509,7 +528,7 @@ show_status() {
 
 main() {
   trap at_exit EXIT
-  local force=0 action=update value='' branch current new number built=0
+  local force=0 action=update value='' branch current new number built=0 window
   while [ $# -gt 0 ]; do
     case "$1" in
       --dry-run) DRY_RUN=1 ;;
@@ -573,6 +592,15 @@ main() {
   fi
   if [ "$force" = 0 ] && [ "$new" = "$(cat "$SITE_DIR/mislukt" 2>/dev/null || true)" ]; then
     log "versie $number werkte eerder niet; wacht op een nieuwere (of --force)"; return
+  fi
+
+  # systemd sets INVOCATION_ID for what a timer starts; over ssh it is not there. A request from the admin is --requested.
+  if [ "$force" = 0 ] && [ "$action" = update ] && [ -n "$current" ] && [ -n "${INVOCATION_ID:-}" ]; then
+    window="$(update_window)"
+    if ! in_window "$window"; then
+      start_site >/dev/null 2>&1 || die "de site antwoordt niet goed; kijk met --status"
+      start_tunnel; log "versie $number staat klaar; de site werkt zichzelf bij tussen ${window%-*}:00 en ${window#*-}:00 uur"; return
+    fi
   fi
 
   [ -n "$RUN_KIND" ] || start_run update check

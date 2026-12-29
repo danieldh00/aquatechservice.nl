@@ -36,12 +36,16 @@ case "$*" in
   *' run --rm --no-deps '*) tar -tf - >"$FAKE/restored" ;;
   *'DROP SCHEMA'*) cat >"$FAKE/restored-db" ;;
   *' cms:gebruiker '*) echo "Wachtwoord: geheim123" ;;
+  *'select value from settings'*) cat "$FAKE/window" 2>/dev/null || true ;;
   'exec web-'*) printf '  X-Robots-Tag: noindex, nofollow\n<div data-server-rendered="true">\n' ;;
   *' logs --no-log-prefix tunnel') if [ -e "$FAKE/names" ]; then printf 'INF Updated to new configuration config="{\\"ingress\\":['; for name in $(cat "$FAKE/names"); do printf '{\\"hostname\\":\\"%s\\",\\"service\\":\\"http://web:8080\\"},' "$name"; done; printf '{\\"service\\":\\"http_status:404\\"}]}" version=1\n'; fi ;;
 esac
 SH
 printf '#!/bin/sh\necho "$*" >>"$FAKE/systemctl"\n' >"$WORK/bin/systemctl"
 printf '#!/bin/sh\ncat "$FAKE/df"\n' >"$WORK/bin/df"
+# The hour comes from the test; `date +%H` is only used for the window.
+printf '#!/bin/sh\nif [ "$*" = +%%H ] && [ -e "$FAKE/hour" ]; then cat "$FAKE/hour"; else exec /bin/date "$@"; fi\n' >"$WORK/bin/date"
+unset INVOCATION_ID
 chmod +x "$WORK/bin/"*
 cp "$SCRIPTS/lib.sh" "$SCRIPTS/0008-nieuwe-site-bijwerken.sh" "$WORK/origin/vps/scripts/"
 repo() { git -C "$WORK/origin" -c user.name=test -c user.email=test@example.com "$@"; }
@@ -143,6 +147,18 @@ echo oldest >"$backups/$oldest/database.dump"; run --restore "$oldest" || fail "
 if run --user 'x y'; then fail "strange address"; fi; run --user beheer@example.com || fail "user"; says 'geheim123'
 if grep -rqsF geheim123 "$WORK/site"; then fail "the password is stored"; fi
 echo "ok restores, and makes a user"
+
+by_timer() { INVOCATION_ID=x run; }
+repo commit -q --allow-empty -m night; night="$(repo rev-parse HEAD)"; before="$(version)"
+sed -i 's#^APP_URL=.*#APP_URL=https://aquatechservice.nl#' "$WORK/site/.env"
+for hour in 01 05 08 13; do echo "$hour" >"$WORK/hour"; by_timer || fail "outside the window"; says 'tussen 02:00 en 05:00 uur'; [ "$(version)" = "$before" ] || fail "updated at $hour"; done
+[ "$(json status .available.commit)" = "$night" ] || fail "the admin does not see the version that waits"
+echo 23-04 >"$WORK/window"; echo 22 >"$WORK/hour"; by_timer || fail "own window"; says 'tussen 23:00 en 04:00 uur'; [ "$(version)" = "$before" ] || fail "own window"
+echo "99-1; rm" >"$WORK/window"; by_timer || fail "strange window"; says 'tussen 02:00 en 05:00 uur'
+echo 08-09 >"$WORK/window"; echo 08 >"$WORK/hour"; by_timer || fail "in the window"; [ "$(version)" = "$night" ] || fail "not updated in the window"
+rm "$WORK/window"; echo 13 >"$WORK/hour"; repo commit -q --allow-empty -m hand; run || fail "by hand"; [ "$(version)" = "$(repo rev-parse HEAD)" ] || fail "by hand has to work at any time"
+sed -i 's#^APP_URL=.*#APP_URL=https://test.example.com#' "$WORK/site/.env"; repo commit -q --allow-empty -m day; by_timer || fail "test site"; [ "$(version)" = "$(repo rev-parse HEAD)" ] || fail "the test site waits"
+rm "$WORK/hour"; echo "ok the timer updates the real site only in its window, by hand always"
 
 requests="$WORK/site/update/request"
 [ "$(stat -c %u "$requests")" = 82 ] && [ "$(stat -c %u "$WORK/site/update/status")" = 0 ] || fail "rights of the folders"

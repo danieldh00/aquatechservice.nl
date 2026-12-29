@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { moment, stepStates } from './updates'
+import { ALWAYS, HOURS, moment, stepStates, windowText } from './updates'
 
 const steps = [{ step: 'check' }, { step: 'backup' }, { step: 'build' }, { step: 'start' }] as const
 
@@ -16,4 +16,11 @@ test('the steps before the current one are done, those after it open', () => {
 test('a time is shown in Dutch time', () => {
   expect(moment('2026-12-29T09:35:00Z')).toBe('29 december om 10:35')
   expect(moment('')).toBe('')
+})
+
+test('the time for updates in words', () => {
+  expect(windowText(ALWAYS)).toBe('dag en nacht')
+  expect(windowText('23-04')).toBe('tussen 23:00 en 04:00 uur')
+  expect(HOURS).toHaveLength(24)
+  expect(HOURS[2]).toEqual({ value: '02', label: '02:00' })
 })
