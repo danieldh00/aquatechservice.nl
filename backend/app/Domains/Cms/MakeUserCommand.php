@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
 #[Signature('cms:gebruiker {email} {--naam= : Name in the CMS; by default the part before the @}')]
-#[Description('Makes a user of the CMS, or gives an existing one a new password')]
+#[Description('Makes a user of the CMS, or gives an existing one a new password and takes MFA off')]
 final class MakeUserCommand extends Command
 {
     public function handle(): int
@@ -28,10 +28,15 @@ final class MakeUserCommand extends Command
         }
         $password = Str::password(20, symbols: false);
         $user->password = $password;
+        $hadMfa = $user->hasMfa();
+        $user->removeMfa();
         $user->save();
 
         $this->info(($user->wasRecentlyCreated ? 'Gebruiker gemaakt' : 'Nieuw wachtwoord ingesteld').": {$email}");
         $this->line("Wachtwoord: {$password}");
+        if ($hadMfa) {
+            $this->line('MFA is uitgezet; na het inloggen stel je het opnieuw in.');
+        }
         $this->line('Dit wachtwoord is hierna niet meer op te vragen. Wijzig het in het beheer onder Mijn profiel.');
 
         return self::SUCCESS;

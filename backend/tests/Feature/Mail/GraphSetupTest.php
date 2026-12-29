@@ -83,6 +83,20 @@ final class GraphSetupTest extends TestCase
         $this->assertCount(1, $posts);
     }
 
+    public function test_the_app_can_be_used_to_sign_in(): void
+    {
+        config(['app.url' => 'https://test.example.com']);
+        $this->microsoft(apps: [['id' => self::APP, 'appId' => self::CLIENT, 'tags' => [GraphSetup::APP_TAG], 'web' => ['redirectUris' => ['https://aquatechservice.nl/login/microsoft/terug']]]], principals: [['id' => self::PRINCIPAL]]);
+        $this->actingAs($this->user('een'));
+        $this->start();
+        $this->postJson(self::PATH.'/afronden')->assertExactJson(['done' => true]);
+        // The addresses of another copy of the site stay.
+        Http::assertSent(static fn (Request $sent): bool => $sent->method() === 'PATCH' && str_ends_with($sent->url(), '/applications/'.self::APP)
+            && data_get($sent->data(), 'web.redirectUris') === ['https://aquatechservice.nl/login/microsoft/terug', 'https://test.example.com/login/microsoft/terug']
+            && data_get($sent->data(), 'optionalClaims.idToken.0.name') === 'amr');
+        $this->assertSame('https://test.example.com/login/microsoft/terug', app(Settings::class)->get(Settings::LOGIN_CALLBACKS));
+    }
+
     public function test_an_app_for_one_mailbox_gets_nothing_in_entra(): void
     {
         $this->microsoft(apps: [['id' => self::APP, 'appId' => self::CLIENT, 'tags' => [GraphSetup::APP_TAG]]], principals: [['id' => self::PRINCIPAL]], roles: [['id' => 'eerder', 'appRoleId' => self::ROLE]]);
@@ -191,6 +205,7 @@ final class GraphSetupTest extends TestCase
             "{$graph}/servicePrincipals" => Http::sequence([Http::response(['error' => ['code' => 'Request_BadRequest']], 400)])->whenEmpty(Http::response(['id' => self::PRINCIPAL], 201)),
             "{$graph}/applications?*" => Http::response(['value' => $apps]),
             "{$graph}/applications/".self::APP.'/addPassword' => Http::response(['secretText' => 'nieuw-geheim']),
+            "{$graph}/applications/".self::APP => Http::response(status: 204),
             "{$graph}/applications" => Http::response(['id' => self::APP, 'appId' => self::CLIENT], 201),
         ]);
     }
