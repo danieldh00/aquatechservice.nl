@@ -4,10 +4,13 @@ namespace App\Domains\Mail;
 
 use App\Domains\Cms\MicrosoftLogin;
 use App\Domains\Settings\Settings;
+use Closure;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
@@ -18,8 +21,10 @@ use Throwable;
  * (device code flow); this class then makes the app registration, its permission Mail.Send and a client secret, and
  * saves them in the settings. The same app lets users of the CMS sign in with Microsoft (MicrosoftLogin).
  *
- * Mail.Send in Entra ID is for every mailbox. An app that may only mail from the mailbox of the sender gets nothing there:
- * its permission is in Exchange Online, which has no API for it, so the administrator runs commands() there.
+ * Mail.Send in Entra ID is for every mailbox. To mail from only the mailbox of the sender there is an app of its own, that gets
+ * nothing there: its permission is a role in Exchange Online, which adds up to what an app has in Entra ID. Only the beta of
+ * Microsoft Graph can give that role, so when it does not, commands() has the same for Exchange Online PowerShell. The site
+ * changes over to that app when it works (LimitedConnection).
  *
  * The sign-in is only used for this. Until it is done it waits in the cache, encrypted, for at most fifteen minutes and
  * only for the user who started it.
@@ -34,6 +39,12 @@ final readonly class GraphSetup
     private const string CLIENT = '14d82eec-204b-4c2f-b7e8-296a70dab67e';
 
     private const array SCOPES = ['Application.ReadWrite.All', 'AppRoleAssignment.ReadWrite.All', 'Organization.Read.All'];
+
+    /** Also needed for an app for one mailbox. The app itself never gets these. */
+    private const array EXCHANGE_SCOPES = ['User.ReadBasic.All', 'RoleManagement.ReadWrite.Exchange'];
+
+    /** How often finish() waits for Exchange Online to know a new app. */
+    private const int EXCHANGE_TRIES = 8;
 
     private const string GRAPH_APP_ID = '00000003-0000-0000-c000-000000000000';
 
@@ -52,7 +63,7 @@ final readonly class GraphSetup
     /** The sender goes into a command, so no quotes, spaces or dollar signs. */
     public const string PLAIN_ADDRESS = '/^[a-z0-9][a-z0-9._+-]*@[a-z0-9.-]+$/iD';
 
-    public function __construct(private Settings $settings) {}
+    public function __construct(private Settings $settings, private LimitedConnection $limited) {}
 
     /**
      * Asks Microsoft for a code to sign in with. A sign-in of this user that was still open ends.
@@ -65,7 +76,7 @@ final readonly class GraphSetup
     {
         $response = $this->send(static fn (): Response => Http::asForm()->acceptJson()->connectTimeout(5)->timeout(20)->withoutRedirecting()->post(self::LOGIN.'/devicecode', [
             'client_id' => self::CLIENT,
-            'scope' => implode(' ', array_map(static fn (string $scope): string => 'https://graph.microsoft.com/'.$scope, self::SCOPES)),
+            'scope' => implode(' ', array_map(static fn (string $scope): string => 'https://graph.microsoft.com/'.$scope, [...self::SCOPES, ...($limited ? self::EXCHANGE_SCOPES : [])])),
         ]));
         if (! $response->successful()) {
             throw new MailFailed($this->loginProblem($response));
@@ -79,7 +90,7 @@ final readonly class GraphSetup
         }
         $interval = max(5, $response->fluent()->integer('interval'));
         $seconds = min(self::SESSION_SECONDS, max(60, $response->fluent()->integer('expires_in', self::SESSION_SECONDS)));
-        $this->keep($user, ['sender' => $sender, 'limited' => $limited, 'device_code' => $deviceCode, 'token' => ''], $seconds);
+        $this->keep($user, ['sender' => $sender, 'limited' => $limited, 'device_code' => $deviceCode, 'token' => '', 'tries' => 0], $seconds);
 
         return ['code' => $code, 'url' => $url, 'seconds' => $seconds, 'interval' => $interval];
     }
@@ -87,7 +98,7 @@ final readonly class GraphSetup
     /**
      * Asks once whether the administrator has signed in, and if so makes and saves the connection.
      *
-     * @return bool False while Microsoft still waits for the sign-in.
+     * @return bool False while Microsoft still waits for the sign-in, or does not know the new app everywhere yet.
      *
      * @throws MailFailed
      */
@@ -100,6 +111,10 @@ final readonly class GraphSetup
         }
         try {
             $session = $this->session($user) ?? throw new MailFailed('De inlogcode is verlopen. Begin opnieuw.');
+            // Made already; the sign-in is only still there for tidyUp().
+            if ($session['device_code'] === '') {
+                return true;
+            }
             if ($session['token'] === '') {
                 $token = $this->token($user, $session['device_code']);
                 if ($token === null) {
@@ -109,7 +124,11 @@ final readonly class GraphSetup
                 $session['token'] = $token;
                 $this->keep($user, $session, self::SESSION_SECONDS);
             }
-            $this->settings->save([...$this->provision($session['token'], $session['limited']), Settings::SENDER => $session['sender']]);
+            if ($session['limited']) {
+                return $this->connectLimited($user, $session);
+            }
+            $app = $this->app($session['token'], false);
+            $this->change([...$this->secret($session['token'], $app), Settings::SENDER => $session['sender'], Settings::LIMITED_APP => '', Settings::WAITING_CONNECTION => '', Settings::OLD_PERMISSION => '']);
             $this->cancel($user);
 
             return true;
@@ -118,18 +137,79 @@ final readonly class GraphSetup
         }
     }
 
-    /** For Exchange Online PowerShell, or null when there is nothing to run. */
+    /** @param  array{sender: string, limited: bool, device_code: string, token: string, tries: int}  $session */
+    private function connectLimited(int $user, #[\SensitiveParameter] array $session): bool
+    {
+        $token = $session['token'];
+        $app = $this->app($token, true);
+        $error = '';
+        try {
+            $role = $this->allowMailbox($token, $app['principal'], $session['sender']);
+        } catch (MailFailed $failed) {
+            // A mailbox that is not there is for the user to correct; an app that is not known yet takes some time.
+            if ($failed->getCode() === 0) {
+                throw $failed;
+            }
+            if (in_array($failed->getCode(), [400, 404], true) && $session['tries'] < self::EXCHANGE_TRIES) {
+                $this->keep($user, [...$session, 'tries' => $session['tries'] + 1], self::SESSION_SECONDS);
+
+                return false;
+            }
+            $role = null;
+            $error = $failed->getMessage();
+        }
+        // The app that the site mails through already: it only gets a new secret.
+        $known = $role !== null && $this->settings->get(Settings::CLIENT_ID) === $app['client'] && $this->settings->get(Settings::SENDER) === $session['sender'];
+        if ($known) {
+            $this->removeOldPermissions($token, $app['principal'], $role);
+        }
+        $new = [...$this->secret($token, $app), Settings::SENDER => $session['sender'], Settings::LIMITED_APP => $app['principal']];
+        if ($known) {
+            $this->change([...$new, Settings::WAITING_CONNECTION => '', Settings::OLD_PERMISSION => '']);
+            $this->cancel($user);
+
+            return true;
+        }
+        $this->locked(fn () => $this->limited->wait($new, $user, $error));
+        $this->keep($user, [...$session, 'device_code' => ''], self::SESSION_SECONDS);
+
+        return true;
+    }
+
+    /**
+     * After the site changed over: takes away what the connection of before could do more. Only while the sign-in of the
+     * administrator is still there; otherwise that waits for the next one, and the screen says so.
+     */
+    public function tidyUp(int $user): void
+    {
+        $session = $this->session($user);
+        if ($session === null || $session['device_code'] !== '' || $session['token'] === '') {
+            return;
+        }
+        try {
+            $principal = $this->settings->get(Settings::LIMITED_APP);
+            $this->removeOldPermissions($session['token'], $principal, $this->allowMailbox($session['token'], $principal, $this->settings->get(Settings::SENDER)));
+            $this->settings->save([Settings::OLD_PERMISSION => '']);
+        } catch (MailFailed) {
+            // Still on the screen.
+        }
+        $this->cancel($user);
+    }
+
+    /** For Exchange Online PowerShell, or null when nothing waits for it. */
     public function commands(): ?string
     {
-        $app = $this->settings->get(Settings::LIMITED_APP);
-        $client = $this->settings->get(Settings::CLIENT_ID);
-        $sender = $this->settings->get(Settings::SENDER);
+        $new = $this->limited->waiting()['settings'] ?? [];
+        $app = $new[Settings::LIMITED_APP] ?? '';
+        $client = $new[Settings::CLIENT_ID] ?? '';
+        $sender = $new[Settings::SENDER] ?? '';
         // They are pasted in a shell, so nothing gets in that is more than an ID or a plain address.
         if (preg_match(self::GUID, $app) !== 1 || preg_match(self::GUID, $client) !== 1 || preg_match(self::PLAIN_ADDRESS, $sender) !== 1) {
             return null;
         }
-        $name = $this->appName();
-        $scope = "{$name} - {$sender}";
+        $name = $this->appName(true);
+        // Exchange Online takes 64 characters.
+        $scope = mb_substr("Mail.Send {$sender}", 0, 64);
 
         return implode("\n", [
             'Connect-ExchangeOnline',
@@ -141,14 +221,15 @@ final readonly class GraphSetup
     }
 
     /** The test site has an app of its own, so that connecting it never touches the permission that live mails with. */
-    private function appName(): string
+    private function appName(bool $limited): string
     {
+        $name = self::APP_NAME.($limited ? ' een mailbox' : '');
         $host = parse_url(config()->string('app.url'), PHP_URL_HOST);
         if (! is_string($host) || in_array($host, config()->array('site.hosts'), true) || preg_match('/^[a-z0-9.-]+$/iD', $host) !== 1) {
-            return self::APP_NAME;
+            return $name;
         }
 
-        return self::APP_NAME." ({$host})";
+        return "{$name} ({$host})";
     }
 
     public function cancel(int $user): void
@@ -181,12 +262,11 @@ final readonly class GraphSetup
     }
 
     /**
-     * Makes what is needed in the tenant of the administrator. An app that was made here before is used again, with a new
-     * secret; its other secrets stay, as a copy of the site can use them.
+     * Makes the app in the tenant of the administrator, or uses the one that was made here before.
      *
-     * @return array<string, string> Settings
+     * @return array{tenant: string, application: string, client: string, principal: string}
      */
-    private function provision(#[\SensitiveParameter] string $token, bool $limited): array
+    private function app(#[\SensitiveParameter] string $token, bool $limited): array
     {
         $tenant = $this->id($this->graph($token, 'het opvragen van de organisatie', '/organization?$select=id'), 'value.0.id');
 
@@ -199,17 +279,13 @@ final readonly class GraphSetup
             throw new MailFailed('De machtiging Mail.Send is niet gevonden in deze Microsoft-omgeving.');
         }
 
-        $doing = 'het zoeken naar de app';
-        $found = $this->graph($token, $doing, "/applications?\$filter=displayName eq '".$this->appName()."'&\$select=id,appId,tags,web");
+        $found = $this->findApp($token, $limited);
         $apps = $found->collect('value');
-        if ($apps->count() > 1 || ($apps->count() === 1 && ! in_array(self::APP_TAG, (array) $found->json('value.0.tags'), true))) {
-            throw new MailFailed('In deze Microsoft-omgeving staat al een app met de naam "'.$this->appName().'" die niet door deze website is gemaakt. Hernoem of verwijder die in Entra ID en probeer het opnieuw.');
-        }
         $at = 'value.0.';
         if ($apps->isEmpty()) {
             $at = '';
             $found = $this->graph($token, 'het aanmaken van de app', '/applications', [
-                'displayName' => $this->appName(),
+                'displayName' => $this->appName($limited),
                 'signInAudience' => 'AzureADMyOrg',
                 'tags' => [self::APP_TAG],
                 'requiredResourceAccess' => $limited ? [] : [['resourceAppId' => self::GRAPH_APP_ID, 'resourceAccess' => [['id' => $roleId, 'type' => 'Role']]]],
@@ -244,8 +320,90 @@ final readonly class GraphSetup
             $this->graph($token, $doing, "/servicePrincipals/{$graphId}/appRoleAssignedTo", ['principalId' => $principal, 'resourceId' => $graphId, 'appRoleId' => $roleId]);
         }
 
+        return ['tenant' => $tenant, 'application' => $application, 'client' => $client, 'principal' => $principal];
+    }
+
+    private function findApp(#[\SensitiveParameter] string $token, bool $limited): Response
+    {
+        $name = $this->appName($limited);
+        $found = $this->graph($token, 'het zoeken naar de app', "/applications?\$filter=displayName eq '{$name}'&\$select=id,appId,tags,web");
+        $apps = $found->collect('value');
+        if ($apps->count() > 1 || ($apps->count() === 1 && ! in_array(self::APP_TAG, (array) $found->json('value.0.tags'), true))) {
+            throw new MailFailed("In deze Microsoft-omgeving staat al een app met de naam \"{$name}\" die niet door deze website is gemaakt. Hernoem of verwijder die in Entra ID en probeer het opnieuw.");
+        }
+
+        return $found;
+    }
+
+    /**
+     * Gives the app the role to mail from this mailbox, in Exchange Online.
+     *
+     * @return string The ID of what was given
+     */
+    private function allowMailbox(#[\SensitiveParameter] string $token, string $principal, string $sender): string
+    {
+        $mailboxes = $this->graph($token, 'het zoeken naar de mailbox', "/users?\$filter=mail eq '".rawurlencode($sender)."'&\$select=id");
+        if ($mailboxes->collect('value')->count() !== 1) {
+            throw new MailFailed("Er is geen mailbox met {$sender} als hoofdadres. Een groep of een extra adres van een mailbox kan niet.");
+        }
+        $scope = '/Users/'.$this->id($mailboxes, 'value.0.id');
+
+        $doing = 'het beperken tot één mailbox in Exchange Online';
+        $role = data_get($this->graph($token, $doing, "/beta/roleManagement/exchange/roleDefinitions?\$filter=allowedPrincipalTypes eq 'servicePrincipal'")
+            ->collect('value')->first(static fn (mixed $role): bool => data_get($role, 'displayName') === 'Application Mail.Send'), 'id');
+        if (! is_string($role) || preg_match(self::GUID, $role) !== 1) {
+            throw new MailFailed('Exchange Online kent de rol Application Mail.Send niet.', 501);
+        }
+        $given = $this->roles($token, $principal)->first(static fn (mixed $given): bool => data_get($given, 'roleDefinitionId') === $role
+            && strcasecmp(self::string($given, 'directoryScopeId'), $scope) === 0);
+
+        return self::string($given ?? $this->graph($token, $doing, '/beta/roleManagement/exchange/roleAssignments', [
+            'principalId' => "/ServicePrincipals/{$principal}", 'roleDefinitionId' => $role, 'directoryScopeId' => $scope, 'appScopeId' => null,
+        ])->json(), 'id');
+    }
+
+    /** @return Collection<array-key, mixed> What the app may do in Exchange Online */
+    private function roles(#[\SensitiveParameter] string $token, string $principal): Collection
+    {
+        return $this->graph($token, 'het opvragen van de rollen in Exchange Online', "/beta/roleManagement/exchange/roleAssignments?\$filter=principalId eq '/ServicePrincipals/{$principal}'")->collect('value');
+    }
+
+    /** @param  string  $keep  The role that stays */
+    private function removeOldPermissions(#[\SensitiveParameter] string $token, string $principal, string $keep): void
+    {
+        $doing = 'het weghalen van de oude machtiging';
+        foreach ($this->roles($token, $principal) as $role) {
+            $id = self::string($role, 'id');
+            if ($id !== '' && $id !== $keep) {
+                $this->graph($token, $doing, '/beta/roleManagement/exchange/roleAssignments/'.rawurlencode($id), method: 'DELETE');
+            }
+        }
+
+        $old = $this->findApp($token, false);
+        if ($old->collect('value')->isEmpty()) {
+            return;
+        }
+        $found = $this->graph($token, $doing, "/servicePrincipals?\$filter=appId eq '".$this->id($old, 'value.0.appId')."'&\$select=id");
+        if ($found->collect('value')->isEmpty()) {
+            return;
+        }
+        $path = '/servicePrincipals/'.$this->id($found, 'value.0.id').'/appRoleAssignments';
+        // Mail.Send is the only thing this website ever asks for.
+        foreach ($this->graph($token, $doing, $path)->collect('value') as $assignment) {
+            $this->graph($token, $doing, "{$path}/".rawurlencode(self::string($assignment, 'id')), method: 'DELETE');
+        }
+    }
+
+    /**
+     * A new secret. The others stay, as a copy of the site can use them.
+     *
+     * @param  array{tenant: string, application: string, client: string, principal: string}  $app
+     * @return array<string, string> Settings
+     */
+    private function secret(#[\SensitiveParameter] string $token, array $app): array
+    {
         $until = now()->addMonths(self::SECRET_MONTHS);
-        $secret = $this->text($this->graph($token, 'het aanmaken van het clientgeheim', "/applications/{$application}/addPassword", [
+        $secret = $this->text($this->graph($token, 'het aanmaken van het clientgeheim', "/applications/{$app['application']}/addPassword", [
             'passwordCredential' => ['displayName' => 'Website '.now()->toDateString(), 'endDateTime' => $until->toIso8601ZuluString()],
         ]), 'secretText');
         if ($secret === '') {
@@ -253,17 +411,39 @@ final readonly class GraphSetup
         }
 
         return [
-            Settings::TENANT_ID => $tenant,
-            Settings::CLIENT_ID => $client,
+            Settings::TENANT_ID => $app['tenant'],
+            Settings::CLIENT_ID => $app['client'],
             Settings::CLIENT_SECRET => $secret,
             Settings::CLIENT_SECRET_UNTIL => $until->toDateString(),
-            Settings::LOGIN_CALLBACKS => implode("\n", $callbacks),
-            Settings::LIMITED_APP => $limited ? $principal : '',
+            Settings::LOGIN_CALLBACKS => implode("\n", MicrosoftLogin::callbacks()),
         ];
     }
 
+    /** @param  array<string, string>  $settings */
+    private function change(#[\SensitiveParameter] array $settings): void
+    {
+        $this->locked(fn () => $this->settings->save($settings));
+    }
+
+    /** @param  Closure(): void  $change  Not while a test mail is on its way, which changes the connection too */
+    private function locked(Closure $change): void
+    {
+        try {
+            Cache::lock(LimitedConnection::LOCK, 120)->block(30, $change);
+        } catch (LockTimeoutException) {
+            throw new MailFailed('De site is nog bezig met een proefmail. Probeer het over een minuut opnieuw.');
+        }
+    }
+
+    private static function string(mixed $data, string $key): string
+    {
+        $value = data_get($data, $key);
+
+        return is_string($value) ? $value : '';
+    }
+
     /**
-     * One call as the administrator.
+     * One call as the administrator. The code of the exception is the status of Microsoft.
      *
      * @param  array<string, mixed>|null  $payload
      */
@@ -272,7 +452,8 @@ final readonly class GraphSetup
         // What was made a second ago is not known everywhere at Microsoft yet: a few tries before it is an error.
         $request = Http::withToken($token)->acceptJson()->connectTimeout(5)->timeout(20)->withoutRedirecting()
             ->retry(4, 2000, static fn (Throwable $failed): bool => $failed instanceof RequestException && in_array($failed->response->status(), [400, 404], true), throw: false);
-        $response = $this->send(static fn (): Response => $payload === null ? $request->send($method, self::GRAPH.$path) : $request->send($method === 'GET' ? 'POST' : $method, self::GRAPH.$path, ['json' => $payload]));
+        $url = (str_starts_with($path, '/beta/') ? 'https://graph.microsoft.com' : self::GRAPH).$path;
+        $response = $this->send(static fn (): Response => $payload === null ? $request->send($method, $url) : $request->send($method === 'GET' ? 'POST' : $method, $url, ['json' => $payload]));
         if ($response->successful()) {
             return $response;
         }
@@ -280,7 +461,7 @@ final readonly class GraphSetup
         $code = preg_match('/^\w{1,60}$/', $code) === 1 ? " ({$code})" : '';
         throw new MailFailed(in_array($response->status(), [401, 403], true)
             ? "Microsoft weigerde {$doing}{$code}. Log in met een account met de rol Globale beheerder."
-            : "Microsoft gaf een fout bij {$doing}: {$response->status()}{$code}. Probeer het opnieuw.");
+            : "Microsoft gaf een fout bij {$doing}: {$response->status()}{$code}. Probeer het opnieuw.", $response->status());
     }
 
     private function loginProblem(Response $response): string
@@ -321,7 +502,7 @@ final readonly class GraphSetup
         return preg_match(self::GUID, $id) === 1 ? $id : throw new MailFailed('Microsoft gaf een onverwacht antwoord. Probeer het opnieuw.');
     }
 
-    /** @return array{sender: string, limited: bool, device_code: string, token: string}|null */
+    /** @return array{sender: string, limited: bool, device_code: string, token: string, tries: int}|null */
     private function session(int $user): ?array
     {
         $kept = Cache::get($this->key($user));
@@ -333,11 +514,12 @@ final readonly class GraphSetup
         $sender = data_get($session, 'sender');
         $deviceCode = data_get($session, 'device_code');
         $token = data_get($session, 'token');
+        $tries = data_get($session, 'tries');
 
-        return is_string($sender) && is_string($deviceCode) && is_string($token) ? ['sender' => $sender, 'limited' => data_get($session, 'limited') === true, 'device_code' => $deviceCode, 'token' => $token] : null;
+        return is_string($sender) && is_string($deviceCode) && is_string($token) ? ['sender' => $sender, 'limited' => data_get($session, 'limited') === true, 'device_code' => $deviceCode, 'token' => $token, 'tries' => is_int($tries) ? $tries : 0] : null;
     }
 
-    /** @param  array{sender: string, limited: bool, device_code: string, token: string}  $session */
+    /** @param  array{sender: string, limited: bool, device_code: string, token: string, tries: int}  $session */
     private function keep(int $user, array $session, int $seconds): void
     {
         Cache::put($this->key($user), Crypt::encryptString(json_encode($session, JSON_THROW_ON_ERROR)), $seconds);

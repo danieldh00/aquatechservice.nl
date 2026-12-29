@@ -153,8 +153,12 @@ never stops the form. The request still has one line with the address.
 
 Recipients, sender, texts and the connection are in the admin under Instellingen, with a test mail. The connection takes one
 sign-in at Microsoft with a code (`GraphSetup`, as in the Aquatech Hub): it makes the app registration, the permission Mail.Send and
-a secret for 24 months. That permission is for every mailbox; an app for only the mailbox of the sender gets it in Exchange Online
-instead, with the commands on the screen. Google Analytics and Microsoft Clarity are set there too, under Statistieken. They only
+a secret for 24 months. That permission is for every mailbox. For only the mailbox of the sender there is a second app with nothing in
+Entra ID: with the same sign-in it gets the role Application Mail.Send in Exchange Online for that mailbox, through the beta of Microsoft
+Graph. Exchange Online can take two hours to follow, so that connection waits (`LimitedConnection`): `aanvragen:mailen` sends a test mail
+through it now and then for a day, and the site changes over when one is taken. Until then it mails through the connection it had. After
+that Mail.Send is taken from the first app; when the sign-in is over by then, the screen asks to connect once more. When the role cannot
+be made, the screen has the commands for PowerShell. Google Analytics and Microsoft Clarity are set there too, under Statistieken. They only
 work on the hosts in `backend/config/site.php`, and only after the visitor agreed: `frontend/src/site/measuring.ts` holds what may
 measure, `CookieNotice.vue` asks. A test address shows the notice but never measures. Clarity records visits; the contact form has
 `data-clarity-mask`, so that it does not record what a visitor fills in.
