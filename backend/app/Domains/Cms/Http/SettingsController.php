@@ -3,6 +3,7 @@
 namespace App\Domains\Cms\Http;
 
 use App\Domains\Cms\Resources\Field;
+use App\Domains\Contact\MailQueue;
 use App\Domains\Mail\GraphMailer;
 use App\Domains\Mail\GraphSetup;
 use App\Domains\Mail\Mail;
@@ -15,7 +16,6 @@ use App\Domains\Statistics\OwnAddresses;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -36,17 +36,25 @@ final readonly class SettingsController
         return $this->screen('Contactformulier', 'Wie een aanvraag krijgt en wat de bezoeker terugkrijgt.', self::PATH, $this->contactFields(), $mailer->isReady() ? null : GraphSetupController::PATH);
     }
 
-    public function saveContact(Request $request): RedirectResponse
+    public function saveContact(Request $request, MailQueue $queue): RedirectResponse
     {
-        return $this->save($request, $this->contactFields(), [Settings::RECIPIENTS => [
+        $answer = $this->save($request, $this->contactFields(), [Settings::RECIPIENTS => [
+            'required',
             static function (string $name, string $value, Closure $fail): void {
-                foreach (Settings::addresses($value) as $address) {
+                $addresses = Settings::addresses($value);
+                if ($addresses === []) {
+                    $fail('Vul minstens een e-mailadres in.');
+                }
+                foreach ($addresses as $address) {
                     if (filter_var($address, FILTER_VALIDATE_EMAIL) === false) {
                         $fail("{$address} is geen geldig e-mailadres.");
                     }
                 }
             },
         ]]);
+        $queue->retryNow();
+
+        return $answer;
     }
 
     public function measuring(Request $request): Response
@@ -106,6 +114,8 @@ final readonly class SettingsController
 
     public function microsoft(GraphMailer $mailer, GraphSetup $setup): Response
     {
+        $ends = $mailer->secretEnds();
+
         return Inertia::render('MicrosoftPage', [
             'testPath' => self::PATH.'/testmail',
             'canTest' => $mailer->isReady(),
@@ -113,7 +123,8 @@ final readonly class SettingsController
                 'path' => GraphSetupController::PATH,
                 'sender' => $this->settings->get(Settings::SENDER),
                 'commands' => $setup->commands(),
-                ...$this->secretUntil(),
+                'until' => $ends?->format('d-m-Y'),
+                'endsSoon' => $ends?->isBefore(now()->addMonth()) ?? false,
             ],
         ]);
     }
@@ -133,18 +144,6 @@ final readonly class SettingsController
         }
 
         return back()->with('status', "De testmail aan {$to} is door Microsoft 365 aangenomen.");
-    }
-
-    /** @return array{until: string|null, endsSoon: bool} */
-    private function secretUntil(): array
-    {
-        $saved = $this->settings->get(Settings::CLIENT_SECRET_UNTIL);
-        if ($saved === '') {
-            return ['until' => null, 'endsSoon' => false];
-        }
-        $until = Date::parse($saved);
-
-        return ['until' => $until->format('d-m-Y'), 'endsSoon' => $until->isBefore(now()->addMonth())];
     }
 
     /** @param  list<Field>  $fields */
@@ -209,7 +208,7 @@ final readonly class SettingsController
         $confirmation = 'Bevestiging voor de bezoeker';
 
         return [
-            Field::textarea(Settings::RECIPIENTS, 'Aanvragen mailen naar', section: $request, hint: 'Een of meer e-mailadressen, elk op een eigen regel.'),
+            Field::textarea(Settings::RECIPIENTS, 'Aanvragen mailen naar', required: true, section: $request, hint: 'Een of meer e-mailadressen, elk op een eigen regel.'),
             Field::text(Settings::SUBJECT, 'Onderwerp', section: $request, hint: 'De naam van de bezoeker komt erachter.'),
             Field::checkbox(Settings::SEND_COPY, 'De bezoeker krijgt een bevestiging', section: $confirmation),
             Field::text(Settings::COPY_SUBJECT, 'Onderwerp van de bevestiging', section: $confirmation),

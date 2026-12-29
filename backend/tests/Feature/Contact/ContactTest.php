@@ -29,7 +29,6 @@ final class ContactTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->withoutDefer();
         Storage::fake('local');
         Http::preventStrayRequests();
     }
@@ -41,6 +40,8 @@ final class ContactTest extends TestCase
 
         $this->postJson(self::ADDRESS, [...self::FORM, 'photo' => $this->photo()])->assertOk()
             ->assertExactJson(['redirect' => '/'.DatabasePages::THANKS]);
+        Http::assertNothingSent();
+        $this->artisan('aanvragen:mailen');
 
         $request = ContactRequest::query()->sole();
         $this->assertNotNull($request->mailed_at);
@@ -76,6 +77,7 @@ final class ContactTest extends TestCase
         for ($i = 1; $i <= 62; $i++) {
             $this->withServerVariables(['REMOTE_ADDR' => "192.0.2.{$i}"])->postJson(self::ADDRESS, self::FORM)->assertOk();
         }
+        $this->artisan('aanvragen:mailen');
         // Each request to the company, and sixty confirmations.
         $this->assertCount(62 + 60, Http::recorded(static fn (Request $sent): bool => str_ends_with($sent->url(), '/sendMail')));
         $this->assertSame(62, ContactRequest::query()->whereNotNull('mailed_at')->count());
@@ -87,6 +89,7 @@ final class ContactTest extends TestCase
         app(Settings::class)->save([Settings::COPY_TEXT => '']);
         $this->graph(202);
         $this->postJson(self::ADDRESS, self::FORM)->assertOk();
+        $this->artisan('aanvragen:mailen');
         $this->assertCount(1, Http::recorded(static fn (Request $sent): bool => str_ends_with($sent->url(), '/sendMail')));
     }
 
@@ -122,6 +125,7 @@ final class ContactTest extends TestCase
         $this->connect();
         $this->graph(403);
         $this->postJson(self::ADDRESS, self::FORM)->assertOk();
+        $this->artisan('aanvragen:mailen');
 
         $request = ContactRequest::query()->sole();
         $this->assertNull($request->mailed_at);
@@ -132,6 +136,7 @@ final class ContactTest extends TestCase
     public function test_without_a_connection_the_request_is_kept(): void
     {
         $this->postJson(self::ADDRESS, self::FORM)->assertOk();
+        $this->artisan('aanvragen:mailen');
         $this->assertNotNull(ContactRequest::query()->sole()->mail_error);
         Http::assertNothingSent();
     }
