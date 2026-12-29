@@ -3,7 +3,10 @@
 namespace Tests\Feature\Site;
 
 use App\Domains\Site\Models\Page;
+use App\Domains\Site\PageCache;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 final class PageCacheTest extends TestCase
@@ -103,5 +106,27 @@ final class PageCacheTest extends TestCase
         $manifest = public_path('build/manifest.json');
 
         return file_exists($manifest) ? (string) hash_file('xxh128', $manifest) : '';
+    }
+
+    public function test_the_pages_are_cleared_when_the_content_is_really_saved(): void
+    {
+        $before = PageCache::version();
+        DB::transaction(function () use ($before): void {
+            Page::query()->firstOrFail()->update(['title' => 'Nieuw']);
+            $this->assertSame($before, PageCache::version());
+        });
+        $this->assertNotSame($before, PageCache::version());
+    }
+
+    public function test_a_cache_that_cannot_be_written_is_no_reason_for_an_error(): void
+    {
+        // A file where a folder should be: every write and the clearing fail.
+        $file = (string) tempnam(sys_get_temp_dir(), 'pages');
+        config(['cache.stores.pages' => ['driver' => 'file', 'path' => $file]]);
+        Cache::forgetDriver('pages');
+        $this->get('/sitemap.xml')->assertOk()->assertHeader('X-Page-Cache', 'miss');
+        Page::query()->firstOrFail()->update(['title' => 'Nieuw']);
+        $this->get('/sitemap.xml')->assertOk();
+        unlink($file);
     }
 }
