@@ -8,7 +8,7 @@ use App\Domains\Cms\Images;
 final readonly class Field
 {
     /**
-     * @param  'text'|'textarea'|'html'|'image'|'number'|'select'|'slug'  $type
+     * @param  'text'|'textarea'|'html'|'image'|'number'|'select'|'slug'|'checkbox'|'password'  $type
      * @param  list<mixed>  $rules
      * @param  array<int, string>  $options  Choices of a select, by id
      */
@@ -28,9 +28,9 @@ final readonly class Field
         return new self($name, $label, 'text', ['string', 'max:255'], $section, $hint, $required);
     }
 
-    public static function textarea(string $name, string $label, bool $required = false, string $section = ''): self
+    public static function textarea(string $name, string $label, bool $required = false, string $section = '', ?string $hint = null): self
     {
-        return new self($name, $label, 'textarea', ['string', 'max:20000'], $section, null, $required);
+        return new self($name, $label, 'textarea', ['string', 'max:20000'], $section, $hint, $required);
     }
 
     public static function html(string $name, string $label): self
@@ -42,6 +42,17 @@ final readonly class Field
     public static function image(string $name, string $label, bool $required = false, string $section = "Foto's"): self
     {
         return new self($name, $label, 'image', Images::rules(), $section, null, $required);
+    }
+
+    /** Its value is '1' or ''. */
+    public static function checkbox(string $name, string $label, string $section = ''): self
+    {
+        return new self($name, $label, 'checkbox', ['in:1'], $section);
+    }
+
+    public static function password(string $name, string $label, string $section = ''): self
+    {
+        return new self($name, $label, 'password', ['string', 'max:255'], $section);
     }
 
     public static function number(string $name, string $label): self

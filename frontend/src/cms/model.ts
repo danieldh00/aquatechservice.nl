@@ -15,7 +15,8 @@ export interface Option {
 export interface FormField {
   name: string
   label: string
-  type: 'text' | 'textarea' | 'html' | 'image' | 'number' | 'select' | 'slug'
+  type:
+    'text' | 'textarea' | 'html' | 'image' | 'number' | 'select' | 'slug' | 'checkbox' | 'password'
   /** Fields with the same section share a card that folds; '' is the open card at the top. */
   section: string
   hint: string | null
@@ -31,6 +32,14 @@ export interface Row {
   cells: Record<string, string | number | null>
   editPath: string | null
   destroyPath: string | null
+}
+
+/** What the CMS shows with a sent contact form. */
+export interface ContactInfo {
+  photo: string | null
+  status: string
+  error: string | null
+  resendPath: string
 }
 
 export interface Photo {

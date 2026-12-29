@@ -53,10 +53,28 @@ export const CONTENT: MenuItem[] = [
   },
 ]
 
+export const CONTACT: MenuItem[] = [
+  {
+    label: 'Contactformulier',
+    path: '/contact/index',
+    under: ['/contact/'],
+    icon: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
+  },
+]
+
+export const SETTINGS: MenuItem = {
+  label: 'Instellingen',
+  path: '/instellingen',
+  under: ['/instellingen'],
+  icon: '<path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="8" cy="17" r="2"/>',
+}
+
 export const SITE_ICON =
   '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>'
 
 /** The menu item an address belongs to. */
 export function currentItem(url: string): MenuItem | undefined {
-  return [DASHBOARD, ...CONTENT].find((item) => item.under.some((start) => url.startsWith(start)))
+  return [DASHBOARD, ...CONTENT, ...CONTACT, SETTINGS].find((item) =>
+    item.under.some((start) => url.startsWith(start)),
+  )
 }

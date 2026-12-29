@@ -30,7 +30,7 @@ final class ResourceController
         if ($filter !== null && isset($filter['options'][$chosen])) {
             $query->where($filter['name'], $chosen);
         }
-        $items = $query->orderBy('id')->paginate($resource->perPage())->withQueryString();
+        $items = $query->orderBy('id', $resource->newestFirst() ? 'desc' : 'asc')->paginate($resource->perPage())->withQueryString();
 
         return Inertia::render('ResourceIndex', [
             'title' => $resource->plural(),

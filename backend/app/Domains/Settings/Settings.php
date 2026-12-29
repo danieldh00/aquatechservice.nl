@@ -1,0 +1,99 @@
+<?php
+
+namespace App\Domains\Settings;
+
+use App\Domains\Site\PageCache;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\Crypt;
+
+/** What can be set in the CMS. Everything is text; a name that was never saved has its default. */
+final class Settings
+{
+    public const string RECIPIENTS = 'contact_recipients';
+
+    public const string SUBJECT = 'contact_subject';
+
+    public const string SEND_COPY = 'contact_send_copy';
+
+    public const string COPY_SUBJECT = 'contact_copy_subject';
+
+    public const string COPY_TEXT = 'contact_copy_text';
+
+    public const string TENANT_ID = 'graph_tenant_id';
+
+    public const string CLIENT_ID = 'graph_client_id';
+
+    public const string CLIENT_SECRET = 'graph_client_secret';
+
+    public const string SENDER = 'graph_sender';
+
+    public const string ANALYTICS_ID = 'google_analytics_id';
+
+    private const array DEFAULTS = [
+        self::SUBJECT => 'Nieuwe aanvraag via aquatechservice.nl',
+        self::SEND_COPY => '1',
+        self::COPY_SUBJECT => 'Uw aanvraag bij Aquatech Service',
+        self::COPY_TEXT => 'Bedankt voor uw aanvraag. Wij nemen zo snel mogelijk contact met u op. Hieronder ziet u wat u heeft ingevuld.',
+        // The account of the old site.
+        self::ANALYTICS_ID => 'G-2NH9WDVCWF',
+    ];
+
+    /** Never shown again after saving, and encrypted in the database. */
+    public const array SECRETS = [self::CLIENT_SECRET];
+
+    /** @var array<string, string>|null */
+    private ?array $saved = null;
+
+    public function get(string $name): string
+    {
+        $value = $this->saved()[$name] ?? null;
+        if ($value === null) {
+            return self::DEFAULTS[$name] ?? '';
+        }
+        if (! in_array($name, self::SECRETS, true) || $value === '') {
+            return $value;
+        }
+        try {
+            return Crypt::decryptString($value);
+        } catch (DecryptException) {
+            // Another APP_KEY, after a restore for example: the same as not set, so that the screen asks for it again.
+            return '';
+        }
+    }
+
+    /** @param  array<string, string>  $values */
+    public function save(array $values): void
+    {
+        foreach ($values as $name => $value) {
+            $isSecret = in_array($name, self::SECRETS, true) && $value !== '';
+            Setting::query()->updateOrCreate(['name' => $name], ['value' => $isSecret ? Crypt::encryptString($value) : $value]);
+        }
+        $this->saved = null;
+        PageCache::clear();
+    }
+
+    /** @return list<string> Addresses that get the requests of the contact form. */
+    public function recipients(): array
+    {
+        return self::addresses($this->get(self::RECIPIENTS));
+    }
+
+    /** @return list<string> One per line, or with a comma or semicolon in between. */
+    public static function addresses(string $text): array
+    {
+        return array_values(array_unique(array_filter(preg_split('/[\s,;]+/', $text) ?: [], static fn (string $address): bool => $address !== '')));
+    }
+
+    /** @return array<string, string> */
+    private function saved(): array
+    {
+        if ($this->saved === null) {
+            $this->saved = [];
+            foreach (Setting::query()->get() as $setting) {
+                $this->saved[$setting->name] = $setting->value;
+            }
+        }
+
+        return $this->saved;
+    }
+}

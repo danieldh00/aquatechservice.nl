@@ -71,6 +71,28 @@ final class LoginTest extends TestCase
         $this->assertTrue(Hash::check('een-ander-wachtwoord', $user->password));
     }
 
+    public function test_a_new_password_ends_the_other_sessions(): void
+    {
+        $user = $this->user();
+        $this->post('/login', ['email' => $user->email, 'password' => 'geheim-wachtwoord']);
+        $this->get('/dashboard')->assertOk();
+
+        // As if it was changed in another browser.
+        User::query()->findOrFail($user->id)->update(['password' => 'een-ander-wachtwoord']);
+        $this->app->make('auth')->forgetGuards();
+        $this->get('/dashboard')->assertRedirect('/login');
+    }
+
+    public function test_the_current_password_cannot_be_guessed(): void
+    {
+        $this->actingAs($this->user());
+        $data = ['name' => 'Beheer', 'email' => 'beheer@example.com'];
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/profiel', [...$data, 'current_password' => 'fout'])->assertSessionHasErrors('current_password');
+        }
+        $this->post('/profiel', [...$data, 'current_password' => 'geheim-wachtwoord'])->assertSessionHasErrors('current_password');
+    }
+
     public function test_the_command_makes_a_user_with_a_password(): void
     {
         $this->assertSame(0, Artisan::call('cms:gebruiker', ['email' => 'nieuw@example.com', '--naam' => 'Nieuw']));

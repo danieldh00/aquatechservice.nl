@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, watch } from 'vue'
+import { watch } from 'vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
-import type { FormField, Photo } from '../model'
+import type { ContactInfo, FormField, Photo } from '../model'
 import { slugFrom } from '../slug'
+import { showFirstError, valuesOf } from '../values'
 import { useUnsavedGuard } from '../unsaved'
 import { askDelete } from '../components/ui/ask-confirm'
-import FieldInput from '../components/FieldInput.vue'
+import ContactCard from '../components/ContactCard.vue'
+import FormSections from '../components/FormSections.vue'
 import ProjectPhotos from '../components/ProjectPhotos.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
 import UiButton from '../components/ui/UiButton.vue'
-import UiCard from '../components/ui/UiCard.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 
 /** The form of every kind of content; the fields come from its Resource in Laravel. */
@@ -22,28 +23,12 @@ const props = defineProps<{
   destroyPath: string | null
   isNew: boolean
   fields: FormField[]
+  contact?: ContactInfo
   photos?: { storePath: string; items: Photo[] }
 }>()
 
-/** An image starts empty: without a new file the one that is there stays. */
-function valuesOf(fields: FormField[]): Record<string, string | File | null> {
-  return Object.fromEntries(
-    fields.map((field) => [field.name, field.type === 'image' ? null : (field.value ?? '')]),
-  )
-}
-
 const form = useForm(valuesOf(props.fields))
 useUnsavedGuard(() => form.isDirty)
-
-const sections = computed(() =>
-  [...new Set(props.fields.map((field) => field.section))].map((name) => ({
-    name,
-    fields: props.fields.filter((field) => field.section === name),
-  })),
-)
-
-const errors = computed<Partial<Record<string, string>>>(() => form.errors)
-const hasErrors = computed(() => Object.keys(errors.value).length > 0)
 
 // A new item gets its address from the title, until the user types one.
 const slugField = props.isNew ? props.fields.find((field) => field.type === 'slug') : undefined
@@ -64,14 +49,7 @@ function save(): void {
     onSuccess: () => {
       form.defaults(valuesOf(props.fields)).reset()
     },
-    onError: () => {
-      void nextTick(() => {
-        document.querySelectorAll('details:has([role="alert"])').forEach((card) => {
-          card.setAttribute('open', '')
-        })
-        document.querySelector('form [role="alert"]')?.scrollIntoView({ block: 'center' })
-      })
-    },
+    onError: showFirstError,
   })
 }
 
@@ -90,24 +68,11 @@ async function remove(): Promise<void> {
       <UiButton variant="primary" :busy="form.processing" @click="save">Opslaan</UiButton>
     </template>
   </UiPageHeader>
-  <UiAlert v-if="hasErrors" tone="error">Niet opgeslagen: kijk de rode meldingen na.</UiAlert>
+  <UiAlert v-if="form.hasErrors" tone="error">Niet opgeslagen: kijk de rode meldingen na.</UiAlert>
 
+  <ContactCard v-if="contact" v-bind="contact" />
   <form class="stack" novalidate @submit.prevent="save">
-    <UiCard
-      v-for="section in sections"
-      :key="section.name"
-      :title="section.name || undefined"
-      :folds="section.name !== ''"
-      :start-open="section.name !== 'Zoekmachines'"
-    >
-      <FieldInput
-        v-for="field in section.fields"
-        :key="field.name"
-        v-model="form[field.name]!"
-        :field="field"
-        :error="errors[field.name]"
-      />
-    </UiCard>
+    <FormSections :form="form" :fields="fields" />
     <div><UiButton type="submit" variant="primary" :busy="form.processing">Opslaan</UiButton></div>
   </form>
 

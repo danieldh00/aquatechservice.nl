@@ -47,6 +47,14 @@ docker compose exec -T app php artisan cms:gebruiker smoke@example.com | grep -q
 docker compose exec -T app sh -c 'mkdir -p storage/app/public/images && echo smoke-image > storage/app/public/images/1_smoke.png'
 expect /storage/images/1_smoke.png smoke-image
 expect /storage/images/1716884972_hvt-beregening-beregeningstechniek.webp WEBP
+# Kept first, mailed after the answer; without settings that ends in an error with the request.
+docker compose exec -T web wget -qO - --header 'Accept: application/json' \
+  --post-data 'first_name=Smoke&last_name=Test&email=smoke@example.com&message=Test' \
+  http://127.0.0.1:8080/contact/vraag/indienen | grep -qF 'bedankt'
+sleep 1
+[ "$(docker compose exec -T db psql -U app -d aquatechservice -Atc 'select count(mail_error) from contact_requests')" = 1 ] \
+  || { echo 'WRONG the contact form' >&2; exit 1; }
+echo 'ok    contact form'
 expect /robots.txt 'Sitemap:'
 docker compose exec -T web wget -qSO /dev/null http://127.0.0.1:8080/css/style.css 2>&1 | grep -qi 'X-Robots-Tag: noindex' \
   || { echo 'WRONG no noindex outside aquatechservice.nl' >&2; exit 1; }

@@ -1,11 +1,32 @@
 <script setup lang="ts">
+import { nextTick, ref } from 'vue'
+import { router } from '@inertiajs/vue3'
+import { sendForm } from '../site/send-form'
+import type { FormErrors } from '../site/send-form'
 import { shrinkPhoto } from '../site/shrink-photo'
+import FormError from './FormError.vue'
 import FormField from './FormField.vue'
 
-// Only the markup and the photo step of the old form. Sending, validation, messages and the spam check follow once the
-// old backend is known; until then the address below does not exist here.
+const errors = ref<FormErrors>({})
+const sending = ref(false)
+
 function onPhoto(event: Event): void {
   shrinkPhoto(event.target as HTMLInputElement)
+}
+
+async function onSubmit(event: Event): Promise<void> {
+  if (sending.value) return
+  const form = event.target as HTMLFormElement
+  sending.value = true
+  const result = await sendForm(form)
+  if (result.redirect !== undefined) {
+    router.visit(result.redirect)
+    return
+  }
+  sending.value = false
+  errors.value = result.errors
+  await nextTick()
+  form.querySelector('[role="alert"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
 }
 </script>
 
@@ -15,22 +36,28 @@ function onPhoto(event: Event): void {
     action="/contact/vraag/indienen"
     class="contact_form"
     enctype="multipart/form-data"
+    @submit.prevent="onSubmit"
   >
+    <!-- For spam programs only: people do not see it. -->
+    <div id="my_name_field_wrap" style="display: none" aria-hidden="true">
+      <input type="text" name="my_name" value="" tabindex="-1" autocomplete="off" />
+    </div>
     <div class="contact_form_inner">
-      <FormField name="first_name" label="Voornaam" required />
-      <FormField name="last_name" label="Achternaam" required />
-      <FormField name="email" label="E-mailadres" type="email" required />
-      <FormField name="phone" label="Telefoon" />
-      <FormField name="address" label="Adres" />
-      <FormField name="photo" label="Foto van tuin/project">
+      <FormField name="first_name" label="Voornaam" required :error="errors.first_name" />
+      <FormField name="last_name" label="Achternaam" required :error="errors.last_name" />
+      <FormField name="email" label="E-mailadres" type="email" required :error="errors.email" />
+      <FormField name="phone" label="Telefoon" :error="errors.phone" />
+      <FormField name="address" label="Adres" :error="errors.address" />
+      <FormField name="photo" label="Foto van tuin/project" :error="errors.photo">
         <input type="file" name="photo" accept="image/*" @change="onPhoto" />
       </FormField>
-      <FormField name="message" label="Uw bericht" style="width: 100%">
+      <FormField name="message" label="Uw bericht" style="width: 100%" :error="errors.message">
         <textarea name="message" required></textarea>
       </FormField>
 
       <div class="item" style="width: 100%; margin-top: 15px">
-        <button class="btn_site" type="submit">Verzenden</button>
+        <FormError v-if="errors.form" :text="errors.form" />
+        <button class="btn_site" type="submit" :disabled="sending || undefined">Verzenden</button>
       </div>
     </div>
   </form>

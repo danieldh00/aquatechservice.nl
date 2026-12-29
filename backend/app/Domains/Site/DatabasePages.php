@@ -64,7 +64,8 @@ final readonly class DatabasePages implements PageContent
             ...['', '/login', '/over-ons', '/diensten', '/projecten', '/levering-producten', '/levering/producten'],
             ...['/contact', '/offerte-aanvragen', '/quotation', '/sitemap', '/'.self::THANKS],
             ...Service::query()->orderBy('id')->get(['slug'])->map(static fn (Service $service): string => "/diensten/{$service->slug}"),
-            ...$this->locations()->get(['name'])->map($this->locationPath(...)),
+            // Without capitals, as in the old sitemap; the links on the site do have them.
+            ...$this->locations()->get(['name'])->map(fn (Page $page): string => mb_strtolower($this->locationPath($page))),
             ...Project::query()->orderBy('id')->get(['slug'])->map(static fn (Project $project): string => "/project/{$project->slug}"),
         ];
     }

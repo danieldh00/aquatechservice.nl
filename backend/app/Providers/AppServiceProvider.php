@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Domains\Settings\Settings;
 use App\Domains\Site\DatabasePages;
 use App\Domains\Site\PageCache;
 use App\Domains\Site\PageContent;
@@ -13,6 +14,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(PageContent::class, DatabasePages::class);
+        // Read once per request.
+        $this->app->scoped(Settings::class);
     }
 
     public function boot(): void

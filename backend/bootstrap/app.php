@@ -9,6 +9,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -19,7 +20,8 @@ return Application::configure(basePath: dirname(__DIR__))
         then: static function (): void {
             // The public site has no session and no cookies, so that every page can come from the cache.
             Route::middleware([PageCache::class, HandleInertiaRequests::class])->group(__DIR__.'/../routes/site.php');
-            Route::middleware(['web', CmsPage::class])->group(__DIR__.'/../routes/cms.php');
+            // AuthenticateSession ends the other sessions of a user whose password changes.
+            Route::middleware(['web', AuthenticateSession::class, CmsPage::class])->group(__DIR__.'/../routes/cms.php');
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
