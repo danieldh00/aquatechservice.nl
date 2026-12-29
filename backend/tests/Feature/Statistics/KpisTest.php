@@ -85,7 +85,7 @@ final class KpisTest extends TestCase
         );
     }
 
-    public function test_the_dashboard_compares_with_the_period_before(): void
+    public function test_the_figures_compare_with_the_period_before(): void
     {
         $this->views('2027-02-01', '/', 'direct', 5);
         $this->views('2027-03-03', '/', 'google', 10);
@@ -100,7 +100,7 @@ final class KpisTest extends TestCase
         $this->request(null, 7);
         $this->request('2027-03-08 12:00:00', 8);
 
-        $this->dashboard('?periode=7')->assertInertia(static fn (AssertableInertia $page) => $page
+        $this->figures('?periode=7')->assertInertia(static fn (AssertableInertia $page) => $page
             ->where('kpis.days', 7)->where('kpis.from', '04-03-2027')->where('kpis.since', '01-02-2027')
             ->where('kpis.now', ['requests' => 2, 'visits' => 40, 'views' => 52, 'rate' => 0.05])
             ->where('kpis.before', ['requests' => 1, 'visits' => 10, 'views' => 10, 'rate' => 0.1, 'hasRequests' => true, 'hasVisits' => true])
@@ -122,27 +122,48 @@ final class KpisTest extends TestCase
         $this->request('2027-03-07 12:00:00');
         $this->request('2027-03-09 12:00:00');
 
-        $this->dashboard('?periode=7')->assertInertia(static fn (AssertableInertia $page) => $page
+        $this->figures('?periode=7')->assertInertia(static fn (AssertableInertia $page) => $page
             ->where('kpis.now', ['requests' => 2, 'visits' => 4, 'views' => 4, 'rate' => 0.25])
             ->where('kpis.before.hasRequests', false)->where('kpis.before.hasVisits', false)
             ->where('kpis.bars.2.requests', null)->where('kpis.bars.3.requests', 1)
             ->where('kpis.bars.4.visits', null)->where('kpis.bars.5.visits', 4)->where('kpis.bars.6.visits', 0));
     }
 
-    public function test_the_dashboard_works_without_any_figures_and_with_an_unknown_period(): void
+    public function test_the_screen_works_without_any_figures_and_with_an_unknown_period(): void
     {
-        $this->dashboard('?periode=5')->assertInertia(static fn (AssertableInertia $page) => $page
+        $this->figures('?periode=5')->assertInertia(static fn (AssertableInertia $page) => $page
             ->where('kpis.days', 28)->where('kpis.since', null)->where('kpis.now.rate', null)->has('kpis.bars', 28));
-        $this->dashboard('?periode=364')->assertInertia(static fn (AssertableInertia $page) => $page->has('kpis.bars', 13)
+        $this->figures('?periode=364')->assertInertia(static fn (AssertableInertia $page) => $page->has('kpis.bars', 13)
             ->where('kpis.bars.12.until', '10-03'));
     }
 
+    public function test_the_dashboard_only_has_the_totals_the_newest_requests_and_failed_mails(): void
+    {
+        $this->figures('', '/dashboard')->assertInertia(static fn (AssertableInertia $page) => $page
+            ->has('latest', 0)->where('failedMails', 0)->where('kpis.now.requests', 0));
+
+        $this->views('2027-03-10', '/', 'direct', 14);
+        $this->request('2020-01-01 12:00:00', 8);
+        foreach (range(1, 6) as $day) {
+            $this->request("2027-03-0{$day} 12:00:00");
+        }
+        $newest = ContactRequest::query()->latest('id')->firstOrFail();
+        $newest->update(['mail_error' => 'Geen verbinding']);
+
+        $this->figures('?periode=7', '/dashboard')->assertInertia(static fn (AssertableInertia $page) => $page
+            ->where('kpis.days', 28)->where('kpis.now.requests', 6)->where('kpis.now.visits', 14)
+            ->missing('kpis.bars')->missing('kpis.pages')->missing('kpis.sources')
+            ->has('latest', 5)->where('latest.0.editPath', "/contact/edit/{$newest->id}")
+            ->where('latest.0.cells.date', '06-03-2027 13:00')->where('latest.4.cells.date', '02-03-2027 13:00')
+            ->where('failedMails', 1));
+    }
+
     /** @return TestResponse<Response> */
-    private function dashboard(string $query): TestResponse
+    private function figures(string $query, string $path = '/bezoekcijfers'): TestResponse
     {
         $user = User::query()->firstOrCreate(['email' => 'beheer@example.com'], ['name' => 'Beheer', 'password' => 'geheim-wachtwoord']);
 
-        return $this->actingAs($user)->get("/dashboard{$query}")->assertOk();
+        return $this->actingAs($user)->get($path.$query)->assertOk();
     }
 
     /** @return list<array{string, string, string, int}> */

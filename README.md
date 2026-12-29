@@ -42,13 +42,14 @@ once and can be put back with the same address, or be deleted for good. Nothing 
 - Never go back to a version from before the archive while something is in it: that version shows all of it on the site.
 - Pages cannot be deleted. A new kind of content needs `SoftDeletes`, the column `deleted_at` and a line in `Archive::KINDS`.
 
-## Figures on the dashboard
+## Visits and requests
 `App\Domains\Statistics` counts the visits itself, because Google Analytics misses everybody who refuses its cookies. The browser
 tells the server which page it shows (`frontend/src/site/count-visit.ts`, `POST /bezoek`), as pages come from caches. There are no
 cookies and no visitor numbers: `page_views` only has totals per day, page and kind of source, and it must stay that way, or
 visitors have to be asked first. A visit is a page that was opened from outside the site. Left out are known bots, and browsers with
 the session cookie of the admin. `Kpis` puts the visits next to the new requests; imported requests of the old CMS do not count, and
-a period is only compared with the one before when that was counted as a whole.
+a period is only compared with the one before when that was counted as a whole. All of it is on `/bezoekcijfers`. The dashboard only has
+what matters now: three totals of the last four weeks, the newest requests and failed mails. Give other figures their own screen.
 
 The kind of source goes along with the contact form too, from the memory of the page, so that a request can come from an
 advertisement. That is seen by the marks that Google and Microsoft put in the address (`gclid`, `gad_source`, `msclkid`) or by
@@ -58,7 +59,7 @@ advertisement. That is seen by the marks that Google and Microsoft put in the ad
 `App\Domains\Clarity` shows on `/clarity-cijfers` where visitors get stuck. Clarity only hands out the last three days, ten times
 a day, so `clarity:bijwerken` keeps the figures of a day in `clarity_days` every night. The token is under Instellingen, Microsoft
 Clarity. Microsoft documents only a part of the answer: what is missing counts as zero and is named on the screen. Recordings and heatmaps
-are only at Clarity itself. Clarity sees the visitors who agreed, so its numbers are lower than those on the dashboard.
+are only at Clarity itself. Clarity sees the visitors who agreed, so its numbers are lower than those on `/bezoekcijfers`.
 
 ## SEO tips
 `App\Domains\Seo` measures the stored content and shows on `/seo-tips`, and above the form of a page, service or project, what

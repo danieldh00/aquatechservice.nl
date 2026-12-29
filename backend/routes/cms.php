@@ -20,6 +20,7 @@ use App\Domains\SearchConsole\ConnectionController;
 use App\Domains\SearchConsole\FiguresController;
 use App\Domains\Seo\SeoController;
 use App\Domains\Seo\SeoSuggestionController;
+use App\Domains\Statistics\FiguresController as VisitFiguresController;
 use Illuminate\Support\Facades\Route;
 
 // The CMS, at the addresses of the old one. What was a plain link there but changed something is a DELETE or POST here.
@@ -31,6 +32,7 @@ Route::middleware('guest')->group(function (): void {
 Route::middleware('auth')->group(function (): void {
     Route::post('/logout', [LoginController::class, 'destroy']);
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get(VisitFiguresController::PATH, VisitFiguresController::class);
     Route::get('/profiel', [AccountController::class, 'edit']);
     Route::post('/profiel', [AccountController::class, 'update']);
     Route::get(SettingsController::PATH, [SettingsController::class, 'contact']);
