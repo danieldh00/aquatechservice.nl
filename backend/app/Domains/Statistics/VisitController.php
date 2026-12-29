@@ -20,7 +20,7 @@ final readonly class VisitController
 
     private const string BOTS = '/bot|crawl|spider|slurp|headless|lighthouse|preview|monitor|python|curl|wget/i';
 
-    public function __construct(private PageCache $pages) {}
+    public function __construct(private PageCache $pages, private OwnAddresses $own) {}
 
     public function __invoke(Request $request): Response
     {
@@ -41,6 +41,7 @@ final readonly class VisitController
             && $request->headers->get('Sec-Fetch-Site', 'same-origin') === 'same-origin'
             // Only the admin sets this cookie, so this is somebody of the company.
             && ! $request->cookies->has(config()->string('session.cookie'))
+            && ! $this->own->contains($request->ip())
             && RateLimiter::attempt("visit:{$request->ip()}", self::MAX_PER_VISITOR, static fn (): bool => true);
     }
 }

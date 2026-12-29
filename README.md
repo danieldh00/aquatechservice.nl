@@ -68,8 +68,9 @@ once and can be put back with the same address, or be deleted for good. Nothing 
 `App\Domains\Statistics` counts the visits itself, because Google Analytics misses everybody who refuses its cookies. The browser
 tells the server which page it shows (`frontend/src/site/count-visit.ts`, `POST /bezoek`), as pages come from caches. There are no
 cookies and no visitor numbers: `page_views` only has totals per day, page and kind of source, and it must stay that way, or
-visitors have to be asked first. A visit is a page that was opened from outside the site. Left out are known bots, and browsers with
-the session cookie of the admin. `Kpis` puts the visits next to the new requests; imported requests of the old CMS do not count, and
+visitors have to be asked first. A visit is a page that was opened from outside the site. Left out are known bots, browsers with
+the session cookie of the admin, and the company's own addresses (Instellingen, Statistieken; an IPv6 address stands for its /64). The
+address of a visitor is only compared, never kept; nginx takes it from `Cf-Connecting-Ip`. `Kpis` puts the visits next to the new requests; imported requests of the old CMS do not count, and
 a period is only compared with the one before when that was counted as a whole. All of it is on `/bezoekcijfers`. The dashboard only has
 what matters now: three totals of the last four weeks, the newest requests and failed mails. Give other figures their own screen.
 

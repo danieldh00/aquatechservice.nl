@@ -11,6 +11,7 @@ use App\Domains\Seo\AiFailed;
 use App\Domains\Seo\AiModels;
 use App\Domains\Seo\ClaudeApi;
 use App\Domains\Settings\Settings;
+use App\Domains\Statistics\OwnAddresses;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -48,16 +49,26 @@ final readonly class SettingsController
         ]]);
     }
 
-    public function measuring(): Response
+    public function measuring(Request $request): Response
     {
-        return $this->screen('Statistieken', 'Meet het bezoek. Werkt alleen op aquatechservice.nl, niet op een testadres en nooit in het beheer.', self::MEASURING, $this->measuringFields());
+        return $this->screen('Statistieken', 'Meet het bezoek. Werkt alleen op aquatechservice.nl, niet op een testadres en nooit in het beheer.', self::MEASURING, $this->measuringFields($request));
     }
 
     public function saveMeasuring(Request $request): RedirectResponse
     {
-        return $this->save($request, $this->measuringFields(), [
+        return $this->save($request, $this->measuringFields($request), [
             Settings::ANALYTICS_ID => ['regex:/^G-[A-Z0-9]+$/'],
             Settings::CLARITY_ID => ['regex:/^[a-z0-9]{6,20}$/'],
+            Settings::OWN_ADDRESSES => [
+                static function (string $name, string $value, Closure $fail): void {
+                    foreach (Settings::addresses($value) as $line) {
+                        $problem = OwnAddresses::problem($line);
+                        if ($problem !== null) {
+                            $fail($problem);
+                        }
+                    }
+                },
+            ],
         ]);
     }
 
@@ -216,9 +227,10 @@ final readonly class SettingsController
     }
 
     /** @return list<Field> */
-    private function measuringFields(): array
+    private function measuringFields(Request $request): array
     {
         return [
+            Field::textarea(Settings::OWN_ADDRESSES, 'Niet meetellen vanaf', section: 'Eigen internetadressen', hint: "Elk IP-adres of bereik (zoals 203.0.113.0/29) op een eigen regel. Van een IPv6-adres telt het hele netwerk (/64). Je zit nu op {$request->ip()}. Dit geldt voor Bezoekcijfers, niet voor Google Analytics en Clarity."),
             Field::text(Settings::ANALYTICS_ID, 'Meet-ID', section: 'Google Analytics', hint: 'Begint met G-. Leeg is uit.'),
             Field::text(Settings::CLARITY_ID, 'Project-ID', section: 'Microsoft Clarity', hint: 'De code in het adres van je project, na clarity.microsoft.com/projects/view/. Leeg is uit. Clarity neemt het bezoek op, pas na akkoord op de cookiemelding. Het contactformulier is daarin onleesbaar.'),
         ];
