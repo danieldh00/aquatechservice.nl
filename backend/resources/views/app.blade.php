@@ -12,15 +12,12 @@
     @vite('src/app.ts')
     <link rel="icon" type="image/png" href="/img/favicon.png">
     @inject('settings', 'App\Domains\Settings\Settings')
-    {{-- Only the real site measures its visitors, not a test address. --}}
-    @if (in_array(request()->getHost(), config('site.hosts'), true) && $analytics = $settings->get('google_analytics_id'))
-        <script async src="https://www.googletagmanager.com/gtag/js?id={{ $analytics }}"></script>
-        <script>
-            window.dataLayer = window.dataLayer || [];
-            function gtag(){dataLayer.push(arguments);}
-            gtag('js', new Date());
-            gtag('config', @js($analytics));
-        </script>
+    {{-- What may measure visitors, after they agreed (frontend/src/site/measuring.ts). A test address only asks. --}}
+    @if ($analytics = $settings->get('google_analytics_id'))
+        <meta name="measure-google-analytics" content="{{ $analytics }}">
+    @endif
+    @if (in_array(request()->getHost(), config('site.hosts'), true))
+        <meta name="measure-live" content="1">
     @endif
     @inertiaHead
 </head>

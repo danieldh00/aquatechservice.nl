@@ -217,8 +217,10 @@ async function screenshot(context, url) {
     await slider.and(page.locator('.slick-initialized')).waitFor({ state: 'attached' })
   }
   // The file field looks better than on the old site, on purpose: the same space without a picture on both.
+  // The notice about cookies and its link in the footer are new, also on purpose.
   await page.addStyleTag({
-    content: "input[type='file'] { height: 37px !important; visibility: hidden !important }",
+    content:
+      ".cookies, .cookies_change { display: none !important } input[type='file'] { height: 37px !important; visibility: hidden !important }",
   })
   await page.evaluate(() => document.fonts.ready)
   const image = await page.screenshot({ fullPage: true, animations: 'disabled' })
