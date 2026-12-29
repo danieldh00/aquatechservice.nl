@@ -39,7 +39,7 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
         // Never in the session, as passwords.
-        $exceptions->dontFlash([Settings::AI_KEY, 'token']);
+        $exceptions->dontFlash([Settings::AI_KEY, 'token', 'code', 'own_password']);
         // A form that stood open longer than the session: back to it instead of an error page.
         $exceptions->respond(static fn (Response $response): Response => $response->getStatusCode() === 419
             ? back()->withErrors(['session' => 'Je sessie was verlopen. Probeer het nog eens.'])

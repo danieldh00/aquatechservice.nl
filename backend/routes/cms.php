@@ -9,7 +9,9 @@ use App\Domains\Cms\Http\ContactRequestController;
 use App\Domains\Cms\Http\DashboardController;
 use App\Domains\Cms\Http\GraphSetupController;
 use App\Domains\Cms\Http\LoginController;
+use App\Domains\Cms\Http\MfaController;
 use App\Domains\Cms\Http\ProjectPhotoController;
+use App\Domains\Cms\Http\RequireMfa;
 use App\Domains\Cms\Http\ResourceController;
 use App\Domains\Cms\Http\SettingsController;
 use App\Domains\Cms\Http\SitemapController;
@@ -27,14 +29,25 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [LoginController::class, 'show'])->name('login');
     Route::post('/login', [LoginController::class, 'store']);
+    Route::get('/login/code', [LoginController::class, 'showCode']);
+    Route::post('/login/code', [LoginController::class, 'storeCode']);
 });
 
+// What works without MFA: setting it up.
 Route::middleware('auth')->group(function (): void {
     Route::post('/logout', [LoginController::class, 'destroy']);
+    Route::get(AccountController::PATH, [AccountController::class, 'edit']);
+    Route::post(AccountController::PATH, [AccountController::class, 'update']);
+    Route::post(MfaController::PATH, [MfaController::class, 'start']);
+    Route::delete(MfaController::PATH, [MfaController::class, 'cancel']);
+    Route::post(MfaController::PATH.'/bevestigen', [MfaController::class, 'confirm']);
+    Route::post(MfaController::PATH.'/codes', [MfaController::class, 'renewCodes']);
+});
+
+Route::middleware(['auth', RequireMfa::class])->group(function (): void {
+    Route::delete('/gebruikers/{id}/mfa', [MfaController::class, 'removeOfColleague'])->where('id', '[0-9]{1,9}');
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::get(VisitFiguresController::PATH, VisitFiguresController::class);
-    Route::get('/profiel', [AccountController::class, 'edit']);
-    Route::post('/profiel', [AccountController::class, 'update']);
     Route::get(SettingsController::PATH, [SettingsController::class, 'contact']);
     Route::post(SettingsController::PATH, [SettingsController::class, 'saveContact']);
     Route::get(SettingsController::MEASURING, [SettingsController::class, 'measuring']);
