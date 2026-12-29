@@ -31,6 +31,14 @@ On `/login`, with the screens and the addresses of the old CMS and the look of t
 - Under Versie en updates (`App\Domains\Updates`) the server can be asked to look for a new version or to install it; how that
   works is in `vps/README.md`. Without `SITE_UPDATE_PATH`, as in development, the screen only says that it is not set up.
 
+## SEO tips
+`App\Domains\Seo` measures the stored content and shows on `/seo-tips`, and above the form of a page, service or project, what
+can be better. `Check` has every check with its explanation and the page of Google it comes from; the limits of our own are in
+`Rules` and are called "vuistregel" on the screen. The tips change nothing and never ask for another address or page name. The
+outcome is kept in the page cache, so it is measured again after every change of the content. A field that a page newly shows also
+goes in `ContentPages`; `SeoTest` fails when the two differ. After a change in `img/`, `pdf/` or `storage/`, update
+`site-files.json` (the app container does not have those files).
+
 ## The contact form
 A sent form is kept in `contact_requests` first and mailed after the answer to the visitor, through Microsoft Graph
 (`GraphMailer`). When that fails the request stays in the admin with the reason, and a button there mails it again. The photo is

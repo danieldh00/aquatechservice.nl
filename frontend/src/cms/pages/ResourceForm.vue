@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { watch } from 'vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
-import type { ContactInfo, FormField, Photo } from '../model'
+import type { ContactInfo, FormField, Photo, SeoFinding } from '../model'
 import { slugFrom } from '../slug'
 import { showFirstError, valuesOf } from '../values'
 import { useUnsavedGuard } from '../unsaved'
@@ -9,6 +9,7 @@ import { askDelete } from '../components/ui/ask-confirm'
 import ContactCard from '../components/ContactCard.vue'
 import FormSections from '../components/FormSections.vue'
 import ProjectPhotos from '../components/ProjectPhotos.vue'
+import SeoCard from '../components/SeoCard.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
@@ -23,6 +24,8 @@ const props = defineProps<{
   destroyPath: string | null
   isNew: boolean
   fields: FormField[]
+  /** Null for a new item and for content without a page of its own. */
+  seoTips: SeoFinding[] | null
   contact?: ContactInfo
   photos?: { storePath: string; items: Photo[] }
 }>()
@@ -71,6 +74,7 @@ async function remove(): Promise<void> {
   <UiAlert v-if="form.hasErrors" tone="error">Niet opgeslagen: kijk de rode meldingen na.</UiAlert>
 
   <ContactCard v-if="contact" v-bind="contact" />
+  <SeoCard v-if="seoTips" :tips="seoTips" />
   <form class="stack" novalidate @submit.prevent="save">
     <FormSections :form="form" :fields="fields" />
     <div><UiButton type="submit" variant="primary" :busy="form.processing">Opslaan</UiButton></div>
