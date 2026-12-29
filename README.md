@@ -61,7 +61,9 @@ makes it and takes the key file (kept encrypted). Google has refused the address
 2026 ("email not found"), so the site proves itself: Koppelen asks the Site Verification API for a file name, `/google….html`
 answers with it (`VerificationFileController`), and the account becomes an owner of `https://aquatechservice.nl/`. That works only
 on the real site, and the file has to stay. When the owner did add the account to the domain property, it uses that. The figures are
-kept for six hours; the index is asked per page, in groups and only when the user clicks, within the limit of Google of 2000 a day.
+kept for six hours. Every fifteen minutes the app container runs `search-console:bijwerken` (`UpdateCommand`, only on the real
+site): it submits the sitemap when pages came or went, the only thing the site writes at Google, and asks per page whether it is in
+the index, twice a day and far within the limit of Google of 2000 questions a day. A new property is empty for the first days.
 
 ## The contact form
 A sent form is kept in `contact_requests` first and mailed after the answer to the visitor, through Microsoft Graph

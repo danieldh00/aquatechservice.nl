@@ -11,6 +11,8 @@ use App\Domains\Settings\Settings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
@@ -311,6 +313,64 @@ final class SearchConsoleTest extends TestCase
             },
         ]);
         $this->post(FiguresController::PATH.'/indexering')->assertExactJson(['left' => $total - 9]);
+    }
+
+    public function test_the_background_submits_the_sitemap_once_and_asks_for_every_page(): void
+    {
+        config(['app.url' => 'https://aquatechservice.nl']);
+        $this->connected();
+        $sitemap = 'webmasters/v3/sites/'.rawurlencode(self::DOMAIN).'/sitemaps/'.rawurlencode('https://aquatechservice.nl/sitemap.xml');
+        $submitted = $asked = 0;
+        $this->fakeGoogle([
+            $sitemap => static function (Request $request) use (&$submitted): array {
+                self::assertSame(['PUT', ''], [$request->method(), $request->body()]);
+                $submitted++;
+
+                return [];
+            },
+            'v1/urlInspection/index:inspect' => static function () use (&$asked): array {
+                $asked++;
+
+                return ['inspectionResult' => ['indexStatusResult' => ['verdict' => 'PASS']]];
+            },
+        ]);
+        $total = count(app(SearchPages::class)->all());
+
+        $this->assertSame(0, Artisan::call('search-console:bijwerken'));
+        $this->assertSame([1, $total], [$submitted, $asked]);
+        $this->get(FiguresController::PATH)->assertInertia(static fn (AssertableInertia $page) => $page->where('site', self::DOMAIN)->whereType('checked', 'string'));
+
+        $this->assertSame(0, Artisan::call('search-console:bijwerken'));
+        $this->assertSame([1, $total], [$submitted, $asked]);
+
+        // Another list of pages.
+        Cache::forever('search-console.sitemap', 'old');
+        $this->assertSame(0, Artisan::call('search-console:bijwerken'));
+        $this->assertSame([2, $total], [$submitted, $asked]);
+    }
+
+    public function test_a_refused_sitemap_does_not_stop_the_index(): void
+    {
+        config(['app.url' => 'https://aquatechservice.nl']);
+        $this->connected();
+        Http::fake([
+            'oauth2.googleapis.com/*' => Http::response(['access_token' => 'token']),
+            self::API.'webmasters/*' => Http::response([], 403),
+            self::API.'v1/*' => Http::response(['inspectionResult' => []]),
+        ]);
+        $this->assertSame(1, Artisan::call('search-console:bijwerken'));
+        $this->assertNull(Cache::get('search-console.sitemap'));
+        $this->get(FiguresController::PATH)->assertInertia(static fn (AssertableInertia $page) => $page->whereType('checked', 'string'));
+    }
+
+    #[TestWith(['https://test.example', self::DOMAIN])]
+    #[TestWith(['https://aquatechservice.nl', ''])]
+    public function test_the_background_does_nothing_on_a_test_site_or_without_a_connection(string $url, string $site): void
+    {
+        config(['app.url' => $url]);
+        $this->connected($site);
+        $this->assertSame(0, Artisan::call('search-console:bijwerken'));
+        Http::assertNothingSent();
     }
 
     private static function text(mixed $value): string

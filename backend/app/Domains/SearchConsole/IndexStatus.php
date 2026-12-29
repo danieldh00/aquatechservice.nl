@@ -3,11 +3,12 @@
 namespace App\Domains\SearchConsole;
 
 use App\Domains\Site\SitemapController;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Which pages are in the index of Google. That is one question per page, so it goes in small groups and only when the user
- * asks; the answers are kept until the next time.
+ * Which pages are in the index of Google. That is one question per page, so it goes in small groups: by itself
+ * (UpdateCommand) or when the user asks. The answers are kept until the next time.
  *
  * @phpstan-type Status array{indexed: bool, state: string, crawled: string|null, checkedAt: int}
  */
@@ -16,7 +17,7 @@ final readonly class IndexStatus
     /** Google takes 600 a minute and 2000 a day, and a group has to be ready within the minute that nginx waits. */
     private const int GROUP = 10;
 
-    /** An answer of today is not asked for again. */
+    /** An answer of the last twelve hours is not asked for again, so about 240 questions a day. */
     private const int FRESH = 43200;
 
     public function __construct(private SearchConsoleApi $google, private SearchPages $pages) {}
@@ -31,13 +32,29 @@ final readonly class IndexStatus
     }
 
     /**
-     * Asks for the next group.
+     * Asks for the next group. One at a time: the screen and the background can do this together.
      *
      * @return int How many are left
      *
      * @throws SearchConsoleFailed
      */
     public function next(): int
+    {
+        $lock = Cache::lock($this->name().'.lock', 60);
+        try {
+            $lock->block(20);
+        } catch (LockTimeoutException) {
+            throw new SearchConsoleFailed('De controle loopt al op de achtergrond. Kijk over een paar minuten nog eens.');
+        }
+        try {
+            return $this->ask();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** @throws SearchConsoleFailed */
+    private function ask(): int
     {
         $pages = $this->pages->all();
         $known = array_intersect_key($this->known(), $pages);

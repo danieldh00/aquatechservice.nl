@@ -2,6 +2,7 @@
 
 use App\Domains\Cms\Http\CmsPage;
 use App\Domains\Cms\MakeUserCommand;
+use App\Domains\SearchConsole\UpdateCommand;
 use App\Domains\Settings\Settings;
 use App\Domains\Site\PageCache;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -31,7 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo('/dashboard');
         $middleware->web(append: [HandleInertiaRequests::class]);
     })
-    ->withCommands([MakeUserCommand::class])
+    ->withCommands([MakeUserCommand::class, UpdateCommand::class])
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),

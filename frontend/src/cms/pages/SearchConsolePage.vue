@@ -38,7 +38,7 @@ async function remove(): Promise<void> {
   <Head title="Google Search Console" />
   <UiPageHeader
     title="Google Search Console"
-    subtitle="Toont in het beheer hoe de site het doet in Google. De website leest daar alleen."
+    subtitle="Toont in het beheer hoe de site het doet in Google. De website leest daar alleen, en dient er zelf de sitemap in."
   />
   <UiAlert v-if="site" tone="success"
     >Gekoppeld met {{ site }}. <Link :href="figuresPath">Bekijk de cijfers</Link></UiAlert
