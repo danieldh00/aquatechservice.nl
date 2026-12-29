@@ -61,6 +61,12 @@ a day, so `clarity:bijwerken` keeps the figures of a day in `clarity_days` every
 Clarity. Microsoft documents only a part of the answer: what is missing counts as zero and is named on the screen. Recordings and heatmaps
 are only at Clarity itself. Clarity sees the visitors who agreed, so its numbers are lower than those on `/bezoekcijfers`.
 
+## Structured data
+`App\Domains\Site\StructuredData` puts the company and the page as JSON-LD (schema.org) in `<head>`, for search engines and AI
+assistants. Only what a visitor reads on that same page, as Google asks: the facts of the footer everywhere, the opening hours on the
+contact pages (read from the text in the admin, left out when it does not look like hours), the places on the location pages. A change
+of the address, phone or KvK number goes in the footer and here; a test compares them.
+
 ## SEO tips
 `App\Domains\Seo` measures the stored content and shows on `/seo-tips`, and above the form of a page, service or project, what
 can be better. `Check` has every check with its explanation and the page of Google it comes from; the limits of our own are in
