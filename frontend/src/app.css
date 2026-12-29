@@ -1,3 +1,9 @@
+/* A phone can zoom out to the widest thing on a page, such as the arrow of a slider beside the screen. So nothing sticks out. */
+html,
+body {
+  overflow-x: clip;
+}
+
 /* Until the slider starts, only its first slide shows. Otherwise the page jumps while loading. */
 .right_slider:not(.slick-initialized) > .right ~ .right,
 .reviews_inner:not(.slick-initialized) > .review ~ .review,

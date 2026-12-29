@@ -299,6 +299,20 @@ async function compareScreens(browser, paths) {
   }
 }
 
+/** A phone can zoom out when anything is wider than the screen. The old site had that too, so it is not compared. */
+async function checkPhoneWidth(browser, paths) {
+  const viewport = VIEWPORTS[1]
+  const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true })
+  await each(paths, async (path) => {
+    const page = await context.newPage()
+    await page.goto(address(APP, path), { waitUntil: 'networkidle' })
+    const width = await page.evaluate(() => document.documentElement.scrollWidth)
+    if (width > viewport.width) fail(path, `${width} px wide on a phone of ${viewport.width} px`)
+    await page.close()
+  })
+  await context.close()
+}
+
 const options = process.argv.slice(2)
 const chosen = options.filter((option) => option.startsWith('/'))
 const paths = chosen.length > 0 ? chosen : await capturedPaths()
@@ -314,6 +328,7 @@ const browser = await chromium.launch()
 try {
   await compareHtml(browser, paths)
   await compareScreens(browser, screens)
+  await checkPhoneWidth(browser, screens)
 } finally {
   await browser.close()
 }
