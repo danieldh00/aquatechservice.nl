@@ -30,12 +30,18 @@ final class MakeUserCommand extends Command
         $user->password = $password;
         $hadMfa = $user->hasMfa();
         $user->removeMfa();
+        // Whoever linked an account to this user is out as well.
+        $hadMicrosoft = $user->microsoft_id !== null;
+        $user->unlinkMicrosoft();
         $user->save();
 
         $this->info(($user->wasRecentlyCreated ? 'Gebruiker gemaakt' : 'Nieuw wachtwoord ingesteld').": {$email}");
         $this->line("Wachtwoord: {$password}");
         if ($hadMfa) {
             $this->line('MFA is uitgezet; na het inloggen stel je het opnieuw in.');
+        }
+        if ($hadMicrosoft) {
+            $this->line('Het Microsoft-account is ontkoppeld.');
         }
         $this->line('Dit wachtwoord is hierna niet meer op te vragen. Wijzig het in het beheer onder Mijn profiel.');
 

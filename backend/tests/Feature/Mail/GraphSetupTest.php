@@ -90,7 +90,9 @@ final class GraphSetupTest extends TestCase
         $this->actingAs($this->user('een'));
         $this->start();
         $this->postJson(self::PATH.'/afronden')->assertExactJson(['done' => true]);
-        // The addresses of another copy of the site stay.
+        // The test site has an app of its own.
+        Http::assertSent(static fn (Request $sent): bool => str_contains(urldecode($sent->url()), "displayName eq 'Website aquatechservice.nl mail (test.example.com)'"));
+        // Addresses that were there already stay.
         Http::assertSent(static fn (Request $sent): bool => $sent->method() === 'PATCH' && str_ends_with($sent->url(), '/applications/'.self::APP)
             && data_get($sent->data(), 'web.redirectUris') === ['https://aquatechservice.nl/login/microsoft/terug', 'https://test.example.com/login/microsoft/terug']
             && data_get($sent->data(), 'optionalClaims.idToken.0.name') === 'amr');

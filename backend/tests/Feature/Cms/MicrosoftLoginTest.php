@@ -132,6 +132,7 @@ final class MicrosoftLoginTest extends TestCase
     public function test_the_answer_counts_once_and_only_in_the_browser_that_asked(): void
     {
         $this->linked();
+        $this->get(self::SITE.'/login/microsoft/terug?state[]=a&code[]=b&error[]=c')->assertRedirect(self::SITE.'/login')->assertSessionHasErrors('session');
         $this->get(self::SITE.'/login/microsoft/terug?code=x&state=y')->assertRedirect(self::SITE.'/login')->assertSessionHasErrors('session');
         $to = $this->startUrl();
         $this->get(self::SITE.'/login/microsoft/terug?code=x&state=anders')->assertSessionHasErrors('session');

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Cms\Http;
 
+use App\Domains\Cms\AccountMails;
 use App\Domains\Cms\MicrosoftLogin;
 use App\Domains\Cms\PendingLogin;
 use App\Domains\Cms\User;
@@ -21,7 +22,7 @@ final readonly class MicrosoftLoginController
     /** Under Mijn profiel. */
     public const string LINK = '/profiel/microsoft';
 
-    public function __construct(private MicrosoftLogin $microsoft, private MfaController $mfa) {}
+    public function __construct(private MicrosoftLogin $microsoft, private MfaController $mfa, private AccountMails $mails) {}
 
     /** @return array{ready: bool, name: string|null} */
     public function props(Request $request, User $user): array
@@ -60,11 +61,9 @@ final readonly class MicrosoftLoginController
     {
         $back = Auth::check() ? AccountController::PATH : '/login';
         try {
-            $account = $this->microsoft->finish($request->getHost(), [
-                'state' => $request->string('state')->toString(),
-                'code' => $request->string('code')->toString(),
-                'error' => $request->string('error')->toString(),
-            ]);
+            // Anybody can open this address, also with a list in it.
+            $given = static fn (string $name): string => is_string($value = $request->query($name)) ? $value : '';
+            $account = $this->microsoft->finish($request->getHost(), ['state' => $given('state'), 'code' => $given('code'), 'error' => $given('error')]);
         } catch (MailFailed $failed) {
             return $this->refuse($back, $failed->getMessage());
         }
@@ -103,6 +102,7 @@ final readonly class MicrosoftLoginController
         } catch (UniqueConstraintViolationException) {
             return $this->refuse(AccountController::PATH, 'Dit Microsoft-account is al gekoppeld aan een andere gebruiker.');
         }
+        $this->mails->changed($user, "Microsoft-account {$account['name']} is gekoppeld. Daarmee kan nu worden ingelogd.");
 
         return redirect(AccountController::PATH)->with('status', "Gekoppeld aan {$account['name']}. Je kunt voortaan inloggen met Microsoft.");
     }
