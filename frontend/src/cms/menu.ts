@@ -57,6 +57,12 @@ export const CONTENT: MenuItem[] = [
     under: ['/seo-tips'],
     icon: '<circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/><path d="m8 11.5 2 2 4-4.5"/>',
   },
+  {
+    label: 'Google-cijfers',
+    path: '/google-cijfers',
+    under: ['/google-cijfers'],
+    icon: '<path d="M4 4v16h16"/><path d="m7 15 4-5 3 3 5-7"/>',
+  },
 ]
 
 export const CONTACT: MenuItem[] = [
@@ -107,6 +113,7 @@ export const SETTINGS_MENU: SettingsGroup[] = [
     title: 'Koppelingen',
     items: [
       { label: 'Microsoft 365 (mail)', path: '/instellingen/microsoft' },
+      { label: 'Google Search Console', path: '/instellingen/search-console' },
       { label: 'AI-voorstellen', path: '/instellingen/ai' },
     ],
   },

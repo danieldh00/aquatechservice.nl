@@ -45,6 +45,13 @@ model from Instellingen, AI-voorstellen. Only when the user clicks, at most 100 
 the stored content of that one page goes to Anthropic, never a contact request. The answer is untrusted text: it is cleaned, a
 proposal with a number that is not on the page is dropped, and nothing is saved until the user saves the form.
 
+## Google Search Console
+`App\Domains\SearchConsole` shows on `/google-cijfers` how the site does in Google: searches, pages, the state of the sitemap and
+which pages are in the index. It only reads (scope `webmasters.readonly`). Google does not allow the sign-in with a code of
+Microsoft 365 for this, so it works with the key of a service account: Instellingen, Google Search Console has the command that
+makes it, takes the key file (kept encrypted) and shows the address that an owner of the property adds as a user. The figures are
+kept for six hours; the index is asked per page, in groups and only when the user clicks, within the limit of Google of 2000 a day.
+
 ## The contact form
 A sent form is kept in `contact_requests` first and mailed after the answer to the visitor, through Microsoft Graph
 (`GraphMailer`). When that fails the request stays in the admin with the reason, and a button there mails it again. The photo is
