@@ -43,19 +43,26 @@ async function remove(): Promise<void> {
   >
   <UiCard title="1. Sleutel maken bij Google" :folds="!!email">
     <p>
-      Open
+      Accepteer eerst de
+      <a
+        href="https://console.developers.google.com/terms/universal"
+        target="_blank"
+        rel="noopener noreferrer"
+        >voorwaarden van Google</a
+      >. Zonder akkoord stopt het commando. Een betaalrekening is niet nodig.
+    </p>
+    <p>
+      Open daarna met hetzelfde Google-account
       <a
         href="https://shell.cloud.google.com/?show=terminal"
         target="_blank"
         rel="noopener noreferrer"
         >Google Cloud Shell</a
-      >
-      met je Google-account, plak dit en druk op Enter. Aan het eind downloadt je browser
-      sleutel.json. Een betaalrekening is niet nodig.
+      >, plak dit en druk op Enter. Aan het eind downloadt je browser sleutel.json.
     </p>
     <pre class="commands">{{ commands }}</pre>
     <p class="hint">
-      Eerste keer bij Google Cloud? Dan vraagt Google eerst om akkoord op de voorwaarden.
+      Ging er iets mis? Plak het gerust nog een keer: het gaat verder met wat er al staat.
     </p>
   </UiCard>
   <UiCard title="2. Sleutel hier inlezen" :folds="!!email">
