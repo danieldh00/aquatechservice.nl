@@ -11,7 +11,7 @@ RUN npm run build-only
 
 FROM mirror.gcr.io/library/nginx:stable-alpine@sha256:f0727776f9401cbf050049551a438f4a5343b007220b14c9432af54a0bb9a849
 RUN apk upgrade --no-cache
-COPY ops/docker/web/nginx.conf /etc/nginx/nginx.conf
+COPY ops/docker/web/nginx.conf ops/docker/web/laravel.conf /etc/nginx/
 COPY ops/docker/web/entrypoint.sh /usr/local/bin/web-entrypoint
 COPY backend/public/robots.txt favicon.ico /srv/public/
 COPY css /srv/public/css

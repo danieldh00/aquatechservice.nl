@@ -27,6 +27,11 @@ class User extends Authenticatable
                 $user->setRememberToken(Str::random(60));
             }
         });
+        self::saved(static function (self $user): void {
+            if ($user->wasChanged('password')) {
+                Mfa::clearLimits($user);
+            }
+        });
         // Taking someone out of the archive must not give access by itself: that takes a new password.
         self::deleting(static function (self $user): void {
             if (! $user->isForceDeleting()) {

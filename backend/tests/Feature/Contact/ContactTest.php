@@ -29,7 +29,6 @@ final class ContactTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->withoutDefer();
         Storage::fake('local');
         Http::preventStrayRequests();
     }
@@ -41,6 +40,8 @@ final class ContactTest extends TestCase
 
         $this->postJson(self::ADDRESS, [...self::FORM, 'photo' => $this->photo()])->assertOk()
             ->assertExactJson(['redirect' => '/'.DatabasePages::THANKS]);
+        Http::assertNothingSent();
+        $this->artisan('aanvragen:mailen');
 
         $request = ContactRequest::query()->sole();
         $this->assertNotNull($request->mailed_at);
@@ -60,7 +61,47 @@ final class ContactTest extends TestCase
         $this->assertStringNotContainsString('/contact/edit/', $body);
         $this->assertStringNotContainsString('beheer', $body);
         $this->assertSame(['bezoeker@example.com'], data_get($mails, '1.toRecipients.*.emailAddress.address'));
-        $this->assertStringNotContainsString('/contact/edit/', (string) json_encode(data_get($mails, '1.body.content'), JSON_UNESCAPED_SLASHES));
+        // Anyone can fill in that address, so the mail has nothing of the form.
+        $confirmation = data_get($mails, '1.body.content');
+        $this->assertIsString($confirmation);
+        $this->assertStringContainsString('Bedankt voor uw aanvraag.', $confirmation);
+        foreach (['Bezoeker', 'bezoeker@example.com', 'regel', 'tweede', '<table'] as $typed) {
+            $this->assertStringNotContainsString($typed, $confirmation);
+        }
+    }
+
+    public function test_there_is_a_limit_on_the_confirmations_of_an_hour(): void
+    {
+        $this->connect();
+        $this->graph(202);
+        for ($i = 1; $i <= 62; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => "192.0.2.{$i}"])->postJson(self::ADDRESS, self::FORM)->assertOk();
+        }
+        $this->artisan('aanvragen:mailen');
+        // Each request to the company, and sixty confirmations.
+        $this->assertCount(62 + 60, Http::recorded(static fn (Request $sent): bool => str_ends_with($sent->url(), '/sendMail')));
+        $this->assertSame(62, ContactRequest::query()->whereNotNull('mailed_at')->count());
+    }
+
+    public function test_without_a_text_there_is_no_confirmation(): void
+    {
+        $this->connect();
+        app(Settings::class)->save([Settings::COPY_TEXT => '']);
+        $this->graph(202);
+        $this->postJson(self::ADDRESS, self::FORM)->assertOk();
+        $this->artisan('aanvragen:mailen');
+        $this->assertCount(1, Http::recorded(static fn (Request $sent): bool => str_ends_with($sent->url(), '/sendMail')));
+    }
+
+    public function test_a_saved_text_does_not_announce_the_form_any_more(): void
+    {
+        $settings = app(Settings::class);
+        $settings->save([Settings::COPY_TEXT => 'Dank u wel. Hieronder ziet u wat u heeft ingevuld.']);
+        $migration = require database_path('migrations/2026_12_29_000013_shorten_the_confirmation.php');
+        $this->assertIsObject($migration);
+        $this->assertTrue(method_exists($migration, 'up'));
+        $migration->up();
+        $this->assertSame('Dank u wel.', Setting::query()->where('name', Settings::COPY_TEXT)->value('value'));
     }
 
     public function test_a_request_keeps_where_the_visitor_came_from(): void
@@ -84,6 +125,7 @@ final class ContactTest extends TestCase
         $this->connect();
         $this->graph(403);
         $this->postJson(self::ADDRESS, self::FORM)->assertOk();
+        $this->artisan('aanvragen:mailen');
 
         $request = ContactRequest::query()->sole();
         $this->assertNull($request->mailed_at);
@@ -94,6 +136,7 @@ final class ContactTest extends TestCase
     public function test_without_a_connection_the_request_is_kept(): void
     {
         $this->postJson(self::ADDRESS, self::FORM)->assertOk();
+        $this->artisan('aanvragen:mailen');
         $this->assertNotNull(ContactRequest::query()->sole()->mail_error);
         Http::assertNothingSent();
     }
@@ -131,6 +174,26 @@ final class ContactTest extends TestCase
         }
         $this->postJson(self::ADDRESS, self::FORM)->assertStatus(429)->assertJsonStructure(['errors' => ['form']]);
         $this->assertSame(5, ContactRequest::query()->count());
+    }
+
+    public function test_an_ipv6_connection_counts_as_one_visitor(): void
+    {
+        $send = fn (string $address) => $this->withServerVariables(['REMOTE_ADDR' => $address])->postJson(self::ADDRESS, self::FORM);
+        for ($i = 1; $i <= 5; $i++) {
+            $send("2001:db8:1:1::{$i}")->assertOk();
+        }
+        $send('2001:db8:1:1:ffff::6')->assertStatus(429);
+        $send('2001:db8:1:2::1')->assertOk();
+    }
+
+    public function test_after_many_photos_the_form_still_works_without_one(): void
+    {
+        for ($i = 1; $i <= 60; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => "192.0.2.{$i}"])->postJson(self::ADDRESS, [...self::FORM, 'photo' => $this->photo()])->assertOk();
+        }
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.200']);
+        $this->postJson(self::ADDRESS, [...self::FORM, 'photo' => $this->photo()])->assertStatus(429)->assertJsonStructure(['errors' => ['photo']]);
+        $this->postJson(self::ADDRESS, self::FORM)->assertOk();
     }
 
     public function test_the_photo_is_only_for_the_cms_and_goes_with_the_request(): void

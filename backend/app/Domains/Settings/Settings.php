@@ -19,6 +19,11 @@ final class Settings
 
     public const string COPY_TEXT = 'contact_copy_text';
 
+    /** Cloudflare Turnstile on the contact form: the public key and the secret one. */
+    public const string TURNSTILE_KEY = 'turnstile_key';
+
+    public const string TURNSTILE_SECRET = 'turnstile_secret';
+
     public const string TENANT_ID = 'graph_tenant_id';
 
     public const string CLIENT_ID = 'graph_client_id';
@@ -69,13 +74,13 @@ final class Settings
         self::SUBJECT => 'Nieuwe aanvraag via aquatechservice.nl',
         self::SEND_COPY => '1',
         self::COPY_SUBJECT => 'Uw aanvraag bij Aquatech Service',
-        self::COPY_TEXT => 'Bedankt voor uw aanvraag. Wij nemen zo snel mogelijk contact met u op. Hieronder ziet u wat u heeft ingevuld.',
+        self::COPY_TEXT => 'Bedankt voor uw aanvraag. Wij nemen zo snel mogelijk contact met u op.',
         // The account of the old site.
         self::ANALYTICS_ID => 'G-2NH9WDVCWF',
     ];
 
     /** Never shown again after saving, and encrypted in the database. */
-    public const array SECRETS = [self::CLIENT_SECRET, self::AI_KEY, self::SEARCH_KEY, self::CLARITY_TOKEN];
+    public const array SECRETS = [self::CLIENT_SECRET, self::AI_KEY, self::SEARCH_KEY, self::CLARITY_TOKEN, self::TURNSTILE_SECRET];
 
     /** @var array<string, string>|null */
     private ?array $saved = null;

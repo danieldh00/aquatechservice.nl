@@ -10,6 +10,7 @@ use App\Domains\Site\PageController;
 use App\Domains\Site\SitemapController;
 use App\Domains\Statistics\VisitController;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Support\HealthController;
 use Illuminate\Support\Facades\Route;
 
 // The public addresses of the old site. They must not change: search engines and other sites link to them.
@@ -43,6 +44,9 @@ Route::get('/contact/adres', AddressController::class)->withoutMiddleware([PageC
 
 // Counts a page that a browser shows, for the dashboard of the CMS.
 Route::post(VisitController::PATH, VisitController::class)->withoutMiddleware([PageCache::class, HandleInertiaRequests::class]);
+
+// For a monitor from outside.
+Route::get(HealthController::PATH, HealthController::class)->withoutMiddleware([PageCache::class, HandleInertiaRequests::class]);
 
 // Images uploaded in the CMS; the web server serves the ones of the old site itself.
 Route::get('/storage/images/{file}', ImageController::class)->where('file', '[\w.-]+\.(jpg|jpeg|png|webp|gif)')

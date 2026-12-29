@@ -24,12 +24,15 @@ final readonly class Mfa
 
     private const int PER_SECONDS = 300;
 
+    /** Wrong codes of the app per account and day, against somebody who goes on for months. */
+    private const int PER_DAY = 30;
+
     private const int RECOVERY_CODES = 8;
 
     /** Without characters that look alike. */
     private const string ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
-    public function __construct(private Google2FA $totp) {}
+    public function __construct(private Google2FA $totp, private AccountMails $mails) {}
 
     public function newSecret(): string
     {
@@ -49,7 +52,7 @@ final readonly class Mfa
     /** Turns MFA on, or replaces the app, once the user shows that the app gives the right codes. */
     public function turnOn(User $user, string $secret, string $code): void
     {
-        $this->limited($user, function () use ($user, $secret, $code): bool {
+        $this->limited("mfa-setup:{$user->id}", function () use ($user, $secret, $code): bool {
             $step = $this->step($secret, $code, null);
             if ($step === null) {
                 return false;
@@ -72,7 +75,13 @@ final readonly class Mfa
     /** Accepts a code of the app or a recovery code, each of them once; anything else is an error at the field `code`. */
     public function check(User $user, string $code): void
     {
-        $this->limited($user, fn (): bool => DB::transaction(function () use ($user, $code): bool {
+        $app = preg_match('/^\d{6}$/D', $this->plain($code)) === 1;
+        $day = "mfa-day:{$user->id}";
+        if ($app && RateLimiter::tooManyAttempts($day, self::PER_DAY)) {
+            $this->refuse('Er zijn vandaag te veel foute codes ingevuld. Gebruik een herstelcode.');
+        }
+        // A recovery code cannot be guessed. It counts per address, so that nobody can keep the owner out by filling the limit.
+        $this->limited($app ? "mfa:{$user->id}" : "mfa-recovery:{$user->id}:".request()->ip(), fn (): bool => DB::transaction(function () use ($user, $code): bool {
             // Locked, so that two requests at the same time cannot use the same code.
             $locked = User::query()->lockForUpdate()->findOrFail($user->id);
             try {
@@ -89,7 +98,7 @@ final readonly class Mfa
             }
 
             return $valid;
-        }));
+        }), $user, $app ? $day : null);
     }
 
     private function uses(User $user, string $code): bool
@@ -122,21 +131,37 @@ final readonly class Mfa
         return is_int($step) ? $step : null;
     }
 
-    /** @param  callable(): bool  $try */
-    private function limited(User $user, callable $try): void
+    /** The limits belong to the old password: whoever had that is out now. */
+    public static function clearLimits(User $user): void
     {
-        $limit = "mfa:{$user->id}";
+        RateLimiter::clear("mfa:{$user->id}");
+        RateLimiter::clear("mfa-day:{$user->id}");
+    }
+
+    /** @param  callable(): bool  $try */
+    private function limited(string $limit, callable $try, ?User $warn = null, ?string $day = null): void
+    {
         // The number that hit() gives counts too, for requests at the same moment.
-        if (RateLimiter::tooManyAttempts($limit, self::ATTEMPTS) || RateLimiter::hit($limit, self::PER_SECONDS) > self::ATTEMPTS) {
+        $attempt = RateLimiter::tooManyAttempts($limit, self::ATTEMPTS) ? null : RateLimiter::hit($limit, self::PER_SECONDS);
+        if ($attempt === null || $attempt > self::ATTEMPTS) {
             $minutes = (int) ceil(RateLimiter::availableIn($limit) / 60);
-            throw ValidationException::withMessages([
-                'code' => 'Te veel pogingen. Probeer het over '.($minutes === 1 ? '1 minuut' : "{$minutes} minuten").' opnieuw.',
-            ]);
+            $this->refuse('Te veel pogingen. Probeer het over '.($minutes === 1 ? '1 minuut' : "{$minutes} minuten").' opnieuw.');
         }
         if (! $try()) {
-            throw ValidationException::withMessages(['code' => 'Deze code klopt niet of is al gebruikt.']);
+            if ($day !== null) {
+                RateLimiter::hit($day, 86400);
+            }
+            if ($attempt === self::ATTEMPTS && $warn !== null) {
+                $this->mails->wrongCodes($warn);
+            }
+            $this->refuse('Deze code klopt niet of is al gebruikt.');
         }
         RateLimiter::clear($limit);
+    }
+
+    private function refuse(string $message): never
+    {
+        throw ValidationException::withMessages(['code' => $message]);
     }
 
     /** @return list<string> */

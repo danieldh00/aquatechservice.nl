@@ -58,6 +58,12 @@ final readonly class Field
         return new self($name, $label, 'password', ['string', 'max:255'], $section, $hint, $required, saved: $saved);
     }
 
+    /** A code of MFA, only checked. */
+    public static function code(string $name, string $label): self
+    {
+        return new self($name, $label, 'text', ['string', 'max:50'], required: true, saved: false);
+    }
+
     public static function number(string $name, string $label): self
     {
         return new self($name, $label, 'number', ['integer', 'between:1,999'], required: true);

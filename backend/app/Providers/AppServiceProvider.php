@@ -7,6 +7,7 @@ use App\Domains\Settings\Settings;
 use App\Domains\Site\DatabasePages;
 use App\Domains\Site\PageCache;
 use App\Domains\Site\PageContent;
+use App\Domains\Site\PageRenderer;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
@@ -22,6 +23,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        PageRenderer::watch();
         Event::listen(Login::class, RequireMfa::remember(...));
         // Every change of the content, wherever it comes from.
         Event::listen(['eloquent.saved: App\Domains\Site\Models\*', 'eloquent.deleted: App\Domains\Site\Models\*'], static function (): void {

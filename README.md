@@ -37,9 +37,11 @@ Everybody needs MFA (Daniël 2026-12-29): an authenticator app and eight recover
 - A user without it signs in with the password and then only gets to Mijn profiel, to set it up (`RequireMfa`). So nobody is
   locked out by an update, and a new user or a user from before MFA needs nothing else.
 - Phone gone: a recovery code, each of them works once. Those gone too: a colleague takes MFA off under Gebruikers, or
-  `cms:gebruiker <email>` on the server gives a new password and takes MFA off.
+  `cms:gebruiker <email>` on the server gives a new password and takes MFA off. Both also unlink a Microsoft account.
 - Turning MFA on or changing the phone ends the other sessions and remembered browsers of that user (`RequireMfa`).
-- A code works once, and after five wrong ones that account waits five minutes. Changing the phone or the codes takes the password and a code.
+- A code works once, and after five wrong ones that account waits five minutes and its user gets a mail (once a day). After 30 wrong
+  codes of the app in a day only a recovery code works; those count per address, so nobody can keep the owner out. A new password clears it. Changing the phone or the codes, and changing
+  another user, takes the password and a code.
 - The secret is encrypted with the key of the app. With another key no code is right any more; use the command then.
 - A version from before MFA asks only for the password.
 
@@ -49,8 +51,8 @@ A user links an account of our own Microsoft 365 under Mijn profiel, with the pa
 - The link is the fixed ID of the account in our tenant (Daniël 2026-12-29: no other tenants). Never link by e-mail address: that can
   change hands, and it may differ from the address here.
 - It uses the app registration of the mail. `GraphSetup` adds the addresses of this site and the claim `amr`, so a connection from before
-  this needs "Opnieuw koppelen" once under Instellingen, Microsoft 365. Until then there is no button. The test site and live share
-  the app, so the addresses of the other one stay.
+  this needs "Opnieuw koppelen" once under Instellingen, Microsoft 365. Until then there is no button. The test
+  site makes an app of its own, with its address in the name; until it is connected again it still uses the one of live.
 - The token says whether somebody did MFA at Microsoft. If not, the site asks for its own code.
 - An archived user loses the link.
 
@@ -116,9 +118,30 @@ site): it submits the sitemap when pages came or went, the only thing the site w
 the index, twice a day and far within the limit of Google of 2000 questions a day. A new property is empty for the first days.
 
 ## The contact form
-A sent form is kept in `contact_requests` first and mailed after the answer to the visitor, through Microsoft Graph
-(`GraphMailer`). When that fails the request stays in the admin with the reason, and a button there mails it again. The photo is
-on the private disk, only the admin shows it, and it goes away when the request is deleted for good.
+A sent form is kept in `contact_requests` first. Every half a minute the app container runs `aanvragen:mailen`, that mails what
+waits (`MailQueue`) through Microsoft Graph (`GraphMailer`); never in the web request, where a slow Microsoft would hold a worker of
+PHP. A mail that fails is tried again after 5 and 15 minutes, 1, 3, 6 and 12 hours and then every day, for two weeks, and at once
+after a change of the settings or the connection. A process that is cut off means a later attempt, so the company can get a mail
+twice but never not at all. The request stays in the admin with the reason, and a button there mails it again. The dashboard shows
+how many were not mailed and why new ones will not be, also a month before the secret of Microsoft ends; `/health` says `mail` when
+one waits for more than an hour. The photo is
+on the private disk, only the admin shows it, and it goes away when the request is deleted for good. The visitor gets a
+confirmation with only the text of the settings: anyone can fill in any address, so nothing of the form goes there.
+
+`ContactController` limits the forms per visitor and per hour, with a limit of their own for photos. An IPv6 connection counts as
+one visitor (`VisitorNetwork`). nginx only lets large requests through at the addresses with uploads: a new screen with images
+needs its address in `ops/docker/web/nginx.conf`, and `UploadAddressesTest` says so when it is missing.
+
+Cloudflare Turnstile keeps programs out (`App\Domains\Contact\Turnstile`, `frontend/src/site/turnstile.ts`). It is off until its keys are
+filled in under Instellingen, Cloudflare Turnstile. With wrong keys nobody could send the form, so that screen first tries them the way a
+visitor does and only saves keys that work, per site. What to know:
+- The script loads when somebody starts to fill in the form, not before, and shows nothing unless Cloudflare is in doubt. It is protection
+  and sets no cookies as long as pre-clearance is off at Cloudflare, so it does not wait for the cookie notice.
+- The server asks Cloudflare about every token, and also about a missing one. A clear no, another host or another form is refused, with
+  a message that says to call. No answer from Cloudflare, or a secret that it no longer knows, lets the form through: no request is lost.
+  That is logged and shown on the screen, and Cloudflare is not asked again for a minute, so that the visitors do not wait for it.
+- Forms that are refused count for the limit of that visitor, not for the one of the whole site.
+- The test keys of Cloudflare do not get through the check, because their answer has another host and no action.
 
 Instead of the address field of the old site there are a postcode and house number (`AddressFields.vue`); `/contact/adres` gives the
 street and town from the BAG, through PDOK without a key (`AddressLookup`, kept for a day). It is only a help: the server looks the
@@ -142,7 +165,18 @@ not when it is gone for good: `deleted_old_contact_requests` keeps its old numbe
 `PageCache` keeps every finished public page of the sitemap, as a document and as an Inertia visit. A saved or deleted model of
 `App\Domains\Site\Models` clears all of them, and so does a start of the container. A change straight in the database does not:
 run `php artisan cache:clear pages`. The response header `X-Page-Cache` says `hit`, `miss` or `bypass`. The public site has no
-session and no cookies; keep it that way, or the pages cannot be shared between visitors.
+session and no cookies; keep it that way, or the pages cannot be shared between visitors. Every fifteen minutes the app container
+runs `cache:opruimen`, that removes the expired files of the file cache; Laravel does not do that itself.
+
+## Watching the site
+`/health` (`App\Support\Health`) is for a monitor from outside: 200 with `{"status":"ok","problems":[]}`, or 503 with
+`"status":"storing"` and what does not work: `database`, `pagina-opbouw` (the ssr container), `achtergrondtaken` (the rounds of
+`entrypoint.sh`, more than an hour ago), `mail` (a request waits for more than an hour) or `back-up` (the last one is too old, by `backup.json` of the update script). The pages come from a
+cache, so a check of the homepage alone does not notice these. Look at the status or for `"status":"ok"`. The answer is kept for ten
+seconds. `/up` only says that PHP answers; the containers use that one.
+
+When the ssr container does not answer within four seconds the browser renders the page, with a line in the log, and the next ten
+seconds nobody waits for it (`PageRenderer`). PHP-FPM stops a request after two minutes.
 
 ## Development
 Needs PHP 8.5 (with `pdo_pgsql`), Composer, Node 24 and a PostgreSQL server with a role `app` that may make databases

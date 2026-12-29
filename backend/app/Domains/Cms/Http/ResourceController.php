@@ -182,6 +182,7 @@ final readonly class ResourceController
             $labels[$field->name] = $field->label;
         }
         $request->validate($rules, attributes: $labels);
+        $resource->confirm($request);
 
         foreach ($fields as $field) {
             if ($field->type === 'image') {

@@ -28,10 +28,19 @@ if [ "${1:-app}" = app ]; then
   # The pages of earlier releases are of no use to this one; the release that still runs makes its own again.
   mkdir -p storage/framework/cache/pages
   php artisan cache:clear pages --quiet
-  # Keeps Google Search Console and the figures of Microsoft Clarity up to date. What goes wrong is in the log, and the next round tries again.
+  # Every quarter of an hour: clears expired files of the cache, and keeps Google Search Console and the figures of Microsoft
+  # Clarity up to date. What goes wrong is in the log, and the next round tries again.
+  # /health looks at the time of this file to see that the rounds still run.
+  touch storage/framework/background-round
   while sleep 900; do
+    php artisan cache:opruimen --quiet || true
     php artisan search-console:bijwerken || true
     php artisan clarity:bijwerken || true
+    touch storage/framework/background-round
+  done &
+  # The mails of the contact form, apart from the rounds: a slow one of those must not hold a request.
+  while sleep 30; do
+    php artisan aanvragen:mailen || true
   done &
   exec php-fpm --nodaemonize
 fi
