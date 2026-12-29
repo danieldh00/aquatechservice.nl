@@ -149,6 +149,15 @@ function printReleased(waiting) {
   }
 }
 
+/** Only the GitHub proxy of a cloud session has this address. The next run tries again. */
+function turnOnAutoMerge(pull) {
+  try {
+    api(`pulls/${pull.number}/ccr/auto_merge`, 'PUT', { merge_method: 'merge' })
+  } catch (error) {
+    console.log(`LET OP: auto-merge staat niet aan op ${pull.html_url}: ${error.stderr?.trim() || error.message}`)
+  }
+}
+
 function openRelease(part) {
   const head = part.at(-1).sha
   const tree = mergeTree(MAIN, head)
@@ -170,8 +179,7 @@ function openRelease(part) {
       list('Technical, goes along', part.filter((change) => change.technical)),
   })
   console.log(`RELEASE GEOPEND: ${pull.html_url}`)
-  // Only the GitHub proxy of a cloud session has this address; elsewhere turn auto-merge on by hand.
-  api(`pulls/${pull.number}/ccr/auto_merge`, 'PUT', { merge_method: 'merge' })
+  turnOnAutoMerge(pull)
 }
 
 function main() {
@@ -186,7 +194,8 @@ function main() {
     git('fetch', '--quiet', 'origin', open.head.sha)
     const lost = changes.find((change) => change.reasons.length && isAncestor(change.sha, open.head.sha))
     if (!lost) {
-      console.log(`RELEASE STAAT OPEN: ${open.html_url}`)
+      console.log(`RELEASE STAAT OPEN: ${open.html_url}${open.auto_merge ? '' : ', zonder auto-merge'}`)
+      if (options.open && !open.auto_merge && !open.draft) turnOnAutoMerge(open)
       return 0
     }
     console.log(`MOET DICHT: ${open.html_url}, want ${name(lost)} is niet meer goedgekeurd`)

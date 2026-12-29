@@ -14,6 +14,8 @@ Same setup as `danieldh00/Aquatech`, with a smaller release step (no release not
 2. Required checks: `Claude code review`, `Claude security review`, `guards` (server scripts, workflow syntax), `secrets`
    (gitleaks) and `ci` (tests and build of the app, `app-ci.yml`). A check that was cancelled because two runs started at
    once (for example a new base and ready for review at the same moment) keeps the pull request blocked: re-run it.
+   After the merge `ci` does not test again what the pull request already tested on exactly the same content
+   (`.github/scripts/already-tested.sh`); when the base moved in between, everything runs.
 3. Fix blocking findings, answer the others briefly with a reason. A new push starts a review of that push only.
 4. Turn on auto-merge (merge commit) when the pull request is ready for review. A blocking verdict keeps its check red, so it
    only merges once all required checks are green. GitHub refuses auto-merge when everything is already green. Smaller

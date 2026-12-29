@@ -22,6 +22,10 @@
     @if (in_array(request()->getHost(), config('site.hosts'), true))
         <meta name="measure-live" content="1">
     @endif
+    {{-- App\Domains\Site\StructuredData: already safe to print here. Pages of the admin have none. --}}
+    @isset($structuredData)
+        <script type="application/ld+json">{!! $structuredData !!}</script>
+    @endisset
     @inertiaHead
 </head>
 <body>
