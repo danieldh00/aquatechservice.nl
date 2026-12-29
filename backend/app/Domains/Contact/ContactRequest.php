@@ -2,6 +2,7 @@
 
 namespace App\Domains\Contact;
 
+use App\Domains\Statistics\Source;
 use Illuminate\Database\Eloquent\Attributes\Unguarded;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -36,6 +37,14 @@ class ContactRequest extends Model
     public function fullName(): string
     {
         return "{$this->first_name} {$this->last_name}";
+    }
+
+    /** For the CMS: where the visitor came from, with the campaign of an advertisement; null when that is not known. */
+    public function origin(): ?string
+    {
+        $source = Source::tryFrom((string) $this->source)?->label();
+
+        return $source === null || $this->campaign === null ? $source : "{$source}, campagne {$this->campaign}";
     }
 
     /** For the CMS: whether the mail about this request went out. */

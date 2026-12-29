@@ -63,6 +63,22 @@ final class ContactTest extends TestCase
         $this->assertStringNotContainsString('/contact/edit/', (string) json_encode(data_get($mails, '1.body.content'), JSON_UNESCAPED_SLASHES));
     }
 
+    public function test_a_request_keeps_where_the_visitor_came_from(): void
+    {
+        foreach ([
+            ['from' => 'www.google.com', 'ad' => '1', 'campaign' => ' Voorjaar 2027 '],
+            ['from' => 'www.google.com', 'campaign' => 'zonder advertentie'],
+            ['from' => '', 'ad' => '1', 'campaign' => '<script>'],
+            [],
+        ] as $origin) {
+            $this->postJson(self::ADDRESS, [...self::FORM, ...$origin])->assertOk();
+        }
+        $this->assertSame(
+            ['Advertentie, campagne Voorjaar 2027', 'Google', 'Advertentie', null],
+            ContactRequest::query()->orderBy('id')->get()->map(static fn (ContactRequest $request): ?string => $request->origin())->all(),
+        );
+    }
+
     public function test_a_request_is_not_lost_when_the_mail_fails(): void
     {
         $this->connect();

@@ -1,5 +1,7 @@
 <?php
 
+use App\Domains\Clarity\ConnectionController as ClarityConnectionController;
+use App\Domains\Clarity\FiguresController as ClarityFiguresController;
 use App\Domains\Cms\Http\AccountController;
 use App\Domains\Cms\Http\ArchiveController;
 use App\Domains\Cms\Http\ContactImportController;
@@ -55,6 +57,10 @@ Route::middleware('auth')->group(function (): void {
     Route::delete(ConnectionController::PATH, [ConnectionController::class, 'destroy']);
     Route::get(FiguresController::PATH, [FiguresController::class, 'show']);
     Route::post(FiguresController::PATH.'/indexering', [FiguresController::class, 'index'])->middleware('throttle:60,10');
+    Route::get(ClarityConnectionController::PATH, [ClarityConnectionController::class, 'show']);
+    Route::post(ClarityConnectionController::PATH, [ClarityConnectionController::class, 'store'])->middleware('throttle:5,60');
+    Route::delete(ClarityConnectionController::PATH, [ClarityConnectionController::class, 'destroy']);
+    Route::get(ClarityFiguresController::PATH, ClarityFiguresController::class);
     Route::post('/sitemap/generate', SitemapController::class);
     Route::get(ArchiveController::PATH, [ArchiveController::class, 'index']);
     Route::post(ArchiveController::PATH.'/terugzetten', [ArchiveController::class, 'restore']);

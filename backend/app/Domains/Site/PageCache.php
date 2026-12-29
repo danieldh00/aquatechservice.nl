@@ -99,6 +99,19 @@ final readonly class PageCache
         return self::store()->remember('known.'.self::version(), self::DAY, fn (): array => $this->known());
     }
 
+    /** The path as in the sitemap, with a slash in front, or '' for any other address: those are endless. */
+    public function knownPath(string $sent): string
+    {
+        $wanted = mb_strtolower(trim(rawurldecode($sent), '/'));
+        foreach ($this->knownPaths() as $path) {
+            if (mb_strtolower($path) === $wanted) {
+                return "/{$path}";
+            }
+        }
+
+        return '';
+    }
+
     /** @return list<string> */
     private function known(): array
     {
