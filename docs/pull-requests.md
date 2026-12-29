@@ -25,17 +25,18 @@ Same setup as `danieldh00/Aquatech`, with a smaller release step (no release not
    merge, is in `CLAUDE.md` under "Meldingen".
 
 ## Release
-1. After the merge into `develop`, wait until the test site runs it, test it with the list in `docs/abuse-checks.md`, and ask Daniël to look: a melding goes to `testing`, other
-   work is asked in the chat with a link to the page.
+1. After the merge into `develop`, wait until the test site runs it. Claude goes through "Before every release" in `docs/abuse-checks.md`
+   itself, in a sandbox and on the test site, and then asks Daniël to look: a melding goes to `testing`, other work is asked in the chat
+   with a link to the page.
 2. He approves a melding with the button in the dashboard, other work in his own words in the chat. An approval by Claude
    (`approve-request`) does not count for a release.
 3. Save the unchanged answer of `list-open-requests` for this project to a file, outside the repository, and run
    `node scripts/release-gate.mjs --requests <file> [--approved <numbers of pull requests he approved in the chat>]`. It only looks.
    It takes the oldest merges on `develop` up to the first one that is not approved. So something that waits holds back what
    came after it: approve it, or revert it on `develop`, and then he approves both numbers.
-   It also refuses a release that was not checked: `--tested <commit>` is the commit of `develop` that ran on the test site when
-   somebody went through that list, `--audited <commit>` the same for the short audit that a large release needs, and at that moment the test
-   site has to run everything in the release and pass `scripts/check-test-site.mjs`. `https://<test address>/release` tells its commit.
+   It also refuses a release that was not checked: `--tested <commit>` is the commit of `develop` for which both
+   parts of that list were done, in the sandbox and on the test site, `--audited <commit>` the one for which the short audit was done that
+   a large release needs. At that moment the test site has to run everything in the release and pass `scripts/check-test-site.mjs`. `https://<test address>/release` tells its commit.
    Only pass a commit for which that work was really done: the release names it.
 4. The same with `--open` makes the pull request to `main`, on a branch `release/...` that stays as it is, with auto-merge. All
    checks and both reviews run there again. A finding is fixed through `develop`; then close the release and run the script again.
