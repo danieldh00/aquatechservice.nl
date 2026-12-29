@@ -53,12 +53,15 @@ final readonly class PageCache
         self::store()->clear();
     }
 
-    /** Changes with the content: put it in the key of everything that is made from the content. */
+    /**
+     * Changes with the content and with the release: put it in the key of everything that is made from the content. During an
+     * update two releases use this cache at the same time.
+     */
     public static function version(): string
     {
         $version = Cache::get('pages.version', '');
 
-        return is_string($version) ? $version : '';
+        return config()->string('app.release').'.'.(is_string($version) ? $version : '');
     }
 
     public static function store(): Repository

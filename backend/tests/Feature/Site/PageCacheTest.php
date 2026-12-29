@@ -31,6 +31,15 @@ final class PageCacheTest extends TestCase
         $this->flushHeaders()->get('/contact')->assertHeader('X-Page-Cache', 'miss')->assertSee('<!DOCTYPE html>', false);
     }
 
+    public function test_two_releases_do_not_use_each_others_pages(): void
+    {
+        $this->get('/sitemap.xml');
+        config(['app.release' => 'next']);
+        $this->get('/sitemap.xml')->assertHeader('X-Page-Cache', 'miss');
+        config(['app.release' => 'local']);
+        $this->get('/sitemap.xml')->assertHeader('X-Page-Cache', 'hit');
+    }
+
     public function test_a_page_that_was_not_rendered_on_the_server_is_not_kept(): void
     {
         $this->get('/contact')->assertOk();

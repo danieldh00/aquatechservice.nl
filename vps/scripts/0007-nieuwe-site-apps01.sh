@@ -155,6 +155,9 @@ set -euo pipefail
 install -d -m 0755 "$1"
 rm -f "$1/mislukt"
 [ -d "$1/repo/.git" ] || { rm -rf "$1/repo"; git clone --quiet --depth 1 --branch "$3" "$2" "$1/repo"; }
+# The newest updater does this update too. The timer always updates with the script of the version that runs.
+git -C "$1/repo" fetch --quiet origin "$3"
+git -C "$1/repo" checkout --quiet FETCH_HEAD -- vps/scripts
 REMOTE
   log "nieuwste versie bouwen en starten op $SERVER (de eerste keer een minuut of tien)"
   remote env "APP_URL=https://$SITE_HOST" "BRANCH=$BRANCH" bash "$UPDATE" </dev/null \

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # VPS task 0008: install or update the new site (ops/) on the Docker server this runs on; 0007 starts it on apps01.
-# Makes the secrets, builds the images from the followed branch, starts the containers
-# and checks the pages. When the new version does not work, the previous one comes back. A timer repeats this every 15 minutes.
+# Makes the secrets, builds the images from the followed branch, starts the new containers next to the running ones and checks the
+# pages there. Only then the visitors go to the new version and the old containers stop; when it does not work they never saw it.
+# A timer repeats this every 15 minutes.
 # Usage:      sudo ./0008-nieuwe-site-bijwerken.sh [--dry-run] [--force] [--check] [--status]
 #                                                    [--backup] [--restore <back-up>] [--user <e-mail>]
 #               --force   build again, also when there is no new commit or when this commit failed before
@@ -19,6 +20,8 @@
 #             in between) and run.json (the last update: step and result). <SITE_DIR>/update/request/ is the only place where the app
 #             can write: a file `check` or `update` there starts --requested. Only its name counts, so the app has no rights on
 #             Docker or on this machine and cannot choose what gets installed.
+# Releases:   every start of a version is a release, <commit>-<time>, in .env and as a label on its containers. While the next one
+#             starts, .env.vorige holds the settings of the release that serves the visitors; a run that was cut off is undone with it.
 # Back-ups:   <SITE_DIR>/back-ups/<time>-<kind>/ with database.dump (pg_dump, custom format) and, except before an update,
 #             files/: storage/app of the site, so the images of the admin and the photos of visitors (personal data).
 #             A file that did not change is a hard link to the previous back-up. Kept: 14 nightly, 10 before an update, 5 others,
@@ -37,6 +40,7 @@ SYSTEMD_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
 REPO_DIR="$(cd "$VPS_DIR/.." && pwd)"
 ENV_FILE="$SITE_DIR/.env"
 SECRETS="$SITE_DIR/secrets"
+PREVIOUS="$SITE_DIR/.env.vorige"
 BACKUPS="$SITE_DIR/back-ups"
 STATUS_DIR="$SITE_DIR/update/status"
 REQUESTS="$SITE_DIR/update/request"
@@ -166,17 +170,94 @@ UNIT
   systemctl enable --now aquatechservice-site.timer aquatechservice-site-backup.timer aquatechservice-site-request.path >/dev/null 2>&1
 }
 
+# From here on until end_release or undo_release, .env describes a release that has no visitors yet.
+begin_release() { # <commit>
+  local release
+  release="${1:0:12}-$(date +%s)"
+  if [ -s "$SITE_DIR/versie" ]; then cp -p "$ENV_FILE" "$PREVIOUS"; fi
+  set_kv "$ENV_FILE" RELEASE "$release"
+}
 use_version() { # <commit>
+  begin_release "$1"
   git -C "$REPO_DIR" checkout --quiet --force --detach "$1"
-  set_kv "$ENV_FILE" APP_IMAGE "aquatechservice-app:${1:0:12}"
-  set_kv "$ENV_FILE" WEB_IMAGE "aquatechservice-web:${1:0:12}"
+  # A name of its own per release, so that building a version again leaves the images of the running containers alone.
+  set_kv "$ENV_FILE" APP_IMAGE "aquatechservice-app:$(env_get RELEASE "$ENV_FILE")"
+  set_kv "$ENV_FILE" WEB_IMAGE "aquatechservice-web:$(env_get RELEASE "$ENV_FILE")"
+}
+end_release() { rm -f "$PREVIOUS"; remove_others; }
+undo_release() {
+  local release
+  mv -f "$PREVIOUS" "$ENV_FILE"
+  release="$(env_get RELEASE "$ENV_FILE")"
+  git -C "$REPO_DIR" checkout --quiet --force --detach "${release%%-*}" 2>/dev/null || git -C "$REPO_DIR" checkout --quiet --force --detach "$(cat "$SITE_DIR/versie")"
+  remove_others
+}
+
+# The containers of app, ssr and web that are not of the release in .env. First web, so that nothing new comes in for the others;
+# every container finishes its running requests. Without a web container of the release in .env they are all there is: they stay.
+remove_others() {
+  local release service id own='' others=()
+  release="$(env_get RELEASE "$ENV_FILE")"
+  for service in web app ssr; do
+    for id in $(compose ps --all --quiet "$service"); do
+      if [ "$(docker inspect --format '{{index .Config.Labels "nl.aquatechservice.release"}}' "$id")" = "${release:-local}" ]; then
+        [ "$service" != web ] || own="$id"
+      else others+=("$id"); fi
+    done
+  done
+  if [ -z "$own" ]; then return 0; fi
+  for id in ${others[@]+"${others[@]}"}; do docker stop "$id" >/dev/null && docker rm "$id" >/dev/null || true; done
+}
+
+wait_healthy() { # <seconds> <container>
+  local end=$((SECONDS + ${WAIT_LIMIT:-$1}))
+  until [ "$(docker inspect --format '{{.State.Health.Status}}' "$2" 2>/dev/null)" = healthy ]; do
+    [ "$SECONDS" -lt "$end" ] || return 1
+    sleep 1
+  done
+}
+
+# Starts one more container of a service, with the settings of now, and waits until it works. The ones that run stay as they are.
+add_container() { # <service> <seconds>
+  local before id
+  before="$(compose ps --all --quiet "$1")"
+  compose up --detach --no-deps --no-recreate --scale "$1=$(($(grep -c . <<<"$before" || true) + 1))" "$1" || return 1
+  id="$(compose ps --all --quiet "$1" | grep -vxF -e "${before:-none}" | head -n 1)"
+  [ -n "$id" ] && wait_healthy "$2" "$id"
+}
+
+# The release in .env next to the one that runs. The tunnel looks for the name `web`, so visitors only come once the last container
+# starts; before that a web container without that name shows whether the pages work. Only a change in the settings of the
+# database restarts the database; the pages in the cache do not need it.
+start_release() {
+  local trial result=0
+  compose up --detach --wait --wait-timeout 60 db && add_container app 180 && add_container ssr 60 || return 1
+  trial="$(compose run --detach --no-deps web)" || return 1
+  if wait_healthy 60 "$trial" && page_works "$trial"; then fill_cache "$trial"; else result=1; docker logs --tail 10 "$trial" 2>&1 | cut -c1-300; fi
+  docker rm --force "$trial" >/dev/null || true
+  [ "$result" = 0 ] && add_container web 60
+}
+
+# Asks for every page of the sitemap, so that visitors get them from the cache. Never a reason to stop an update.
+fill_cache() { # <web container>
+  local host
+  host="$(env_get APP_URL "$ENV_FILE")"; host="${host#*://}"
+  # shellcheck disable=SC2016 # runs in the container
+  timeout 180 docker exec "$1" sh -c 'get() { wget -qO - --header "Host: $1" --header "X-Forwarded-Proto: https" "http://127.0.0.1:8080$2"; }
+    get "$1" /sitemap.xml | sed -n "s#.*<loc>[a-z]*://[^/<]*\([^<]*\)</loc>.*#\1#p" | sed "s/&amp;/\&/g" | while read -r path; do get "$1" "${path:-/}" >/dev/null; done' sh "${host%%/*}" >/dev/null 2>&1 \
+    || log "niet alle pagina's staan klaar in de cache; ze worden gemaakt bij het eerste bezoek"
 }
 
 # Through nginx, PHP and the Vue server; the test address must also tell search engines to stay away.
 site_works() {
+  local id
+  id="$(compose ps --quiet web | head -n 1)"
+  [ -n "$id" ] && page_works "$id"
+}
+page_works() { # <web container>
   local host page
   host="$(env_get APP_URL "$ENV_FILE")"; host="${host#*://}"
-  page="$(compose exec -T web wget -qSO - --header "Host: ${host%%/*}" http://127.0.0.1:8080/ 2>&1)" || return 1
+  page="$(docker exec "$1" wget -qSO - --header "Host: ${host%%/*}" http://127.0.0.1:8080/ 2>&1)" || return 1
   grep -qF 'data-server-rendered="true"' <<<"$page" || return 1
   case "$host" in
     aquatechservice.nl* | www.aquatechservice.nl*) ;;
@@ -184,7 +265,8 @@ site_works() {
   esac
 }
 
-start_site() { compose up --detach --wait --wait-timeout 180 "${SERVICES[@]}" && site_works; }
+# What should run already, or the first install.
+start_site() { remove_others; compose up --detach --wait --wait-timeout 180 "${SERVICES[@]}" && site_works; }
 
 # A container for one command on the volume of the app, so it also works when the app itself does not start.
 in_app() { compose run --rm --no-deps -T --entrypoint sh app -c "$1" 2>/dev/null; }
@@ -232,10 +314,22 @@ take_lock() { # <seconds to wait>
     RUN_KIND="$(sed -n 's/.*"kind":"\([a-z]*\)".*/\1/p' "$STATUS_DIR/run.json")"; RUN_START="$(sed -n 's/.*"startedAt":"\([^"]*\)".*/\1/p' "$STATUS_DIR/run.json")"
     write_run failed "$(run_step)" 'afgebroken, bijvoorbeeld door een herstart van de server'; RUN_KIND=''
   fi
+  if [ -f "$PREVIOUS" ]; then log "de vorige update is afgebroken; die wordt eerst ongedaan gemaakt"; undo_release; fi
 }
 
-# The database goes back in one transaction: it is replaced completely or not at all. The app migrates an older one when it starts.
-# Files are put back over what is there; newer ones stay.
+# A new major version of PostgreSQL cannot read the files of the old one: the database would not start.
+require_same_postgres() { # <commit>
+  local have want
+  # shellcheck disable=SC2016 # runs in the container
+  have="$(compose exec -T db sh -c 'cat "$PGDATA/PG_VERSION"' </dev/null 2>/dev/null || true)"
+  want="$(git -C "$REPO_DIR" show "$1:ops/compose.yaml" 2>/dev/null | sed -n 's#.*/postgres:\([0-9]*\).*#\1#p' || true)"
+  if [ -n "$have" ] && [ -n "$want" ] && [ "$have" != "$want" ]; then
+    die "deze versie wil PostgreSQL $want en de database is van $have; dat gaat niet vanzelf. Er is niets bijgewerkt"
+  fi
+}
+
+# The database goes back in one transaction: it is replaced completely or not at all. The app migrates an older one when it starts,
+# so a new release of the same version follows. The site stays up. Files are put back over what is there; newer ones stay.
 restore() { # <back-up>
   local from="$BACKUPS/$1" back=0
   if [[ ! "$1" =~ ^[0-9]{8}-[0-9]{6}-[a-z]+$ ]] || [ ! -s "$from/database.dump" ]; then
@@ -248,12 +342,13 @@ restore() { # <back-up>
     tar -C "$from/files" -cf - . | in_app 'exec tar -C storage/app -xof -' \
       || die "bestanden terugzetten mislukt; de database is niet veranderd"
   fi
-  compose stop web app
   # shellcheck disable=SC2016 # runs in the container
-  compose exec -T db sh -c 'set -o pipefail; { echo "SET client_min_messages = warning; BEGIN; DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION pg_database_owner;"
+  compose exec -T db sh -c 'set -o pipefail; { echo "SET client_min_messages = warning; SET lock_timeout = 20000; BEGIN; DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION pg_database_owner;"
     pg_restore -f - && echo "COMMIT;"; } | psql -qX -v ON_ERROR_STOP=1 -U app -d aquatechservice >/dev/null' <"$from/database.dump" || back=1
-  start_site || die "de site start niet goed na het terugzetten; kijk met --status"
-  [ "$back" = 0 ] || die "terugzetten van de database mislukt; de site draait weer met de database die er stond (bestanden uit de back-up zijn wel teruggezet)"
+  [ "$back" = 0 ] || die "terugzetten van de database mislukt; de site draait door met de database die er stond (bestanden uit de back-up zijn wel teruggezet)"
+  begin_release "$(cat "$SITE_DIR/versie")"
+  if ! start_release; then undo_release; die "de database staat terug, maar de site start er niet goed mee; kijk met --status"; fi
+  end_release
   log "back-up $1 staat terug en de site werkt"
 }
 
@@ -264,6 +359,23 @@ make_user() { # <e-mail>
   compose exec -T app php artisan cms:gebruiker "$1" || die "gebruiker maken mislukt"
 }
 
+# Cloudflare lets a tunnel run twice, so the new container connects before the old one says goodbye.
+tunnel_changed() {
+  local id
+  id="$(compose ps --quiet tunnel | head -n 1)"
+  [ -n "$id" ] && [ "$(compose config --hash tunnel | cut -d' ' -f2)" != "$(docker inspect --format '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$id")" ]
+}
+renew_tunnel() {
+  local before id keep=new
+  before="$(compose ps --all --quiet tunnel)"
+  add_container tunnel 90 || keep=old
+  for id in $(compose ps --all --quiet tunnel); do
+    if grep -qxF "$id" <<<"$before"; then [ "$keep" = new ] || continue; else [ "$keep" = old ] || continue; fi
+    docker stop "$id" >/dev/null && docker rm "$id" >/dev/null || true
+  done
+  [ "$keep" = new ] || log "LET OP: de nieuwe tunnel-container maakt geen verbinding; de vorige blijft draaien"
+}
+
 # A token of another tunnel would take part of the visitors of the sites behind it, so look at what the tunnel serves.
 start_tunnel() {
   local host names='' strange _
@@ -272,6 +384,7 @@ start_tunnel() {
   # A new token is a new file behind the same mount: only a new container reads it.
   if [ "$(sha256sum <"$SECRETS/tunnel_token")" != "$(cat "$SITE_DIR/tunnel" 2>/dev/null || true)" ]; then
     compose up --detach --force-recreate --no-deps tunnel; sha256sum <"$SECRETS/tunnel_token" >"$SITE_DIR/tunnel"
+  elif tunnel_changed; then renew_tunnel
   else
     compose up --detach --no-deps tunnel
   fi
@@ -296,8 +409,8 @@ start_tunnel() {
 clean_up() {
   local tag
   while read -r tag; do
-    case "$tag" in *":${1:0:12}" | *":${2:0:12}") ;; *) docker image rm "$tag" >/dev/null 2>&1 || true ;; esac
-  done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E '^aquatechservice-(app|web):[0-9a-f]{12}$' || true)
+    case "$tag" in *":${1:0:12}"* | *":${2:0:12}"*) ;; *) docker image rm "$tag" >/dev/null 2>&1 || true ;; esac
+  done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E '^aquatechservice-(app|web):[0-9a-f]{12}(-[0-9]+)?$' || true)
 }
 
 json_text() { # <text>
@@ -464,13 +577,14 @@ main() {
 
   [ -n "$RUN_KIND" ] || start_run update check
   require_room
+  require_same_postgres "$new"
   write_run running backup
   if [ -n "$current" ]; then back_up update || die "back-up vóór de update mislukt; er is niets bijgewerkt"; fi
   log "versie $number bouwen"
   write_run running build
   use_version "$new"
-  if build_images && built=1 && write_run running start && start_site; then
-    printf '%s\n' "$new" >"$SITE_DIR/versie"; rm -f "$SITE_DIR/mislukt"; write_status "$new"
+  if build_images && built=1 && write_run running start && if [ -n "$current" ]; then start_release; else start_site; fi; then
+    rm -f "$PREVIOUS"; printf '%s\n' "$new" >"$SITE_DIR/versie"; end_release; rm -f "$SITE_DIR/mislukt"; write_status "$new"
     log "versie $number draait"
     clean_up "$new" "${current:-$new}"
     start_tunnel
@@ -480,10 +594,10 @@ main() {
   compose logs --tail 30 app ssr web 2>&1 | cut -c1-300 || true
   # Skipped from now on. Not after a failed build: that can be a download that works the next time.
   if [ "$built" = 1 ]; then printf '%s\n' "$new" >"$SITE_DIR/mislukt"; write_status "$new"; fi
-  if [ -n "$current" ] && [ "$current" != "$new" ]; then
-    use_version "$current"
-    start_site || die "versie $number werkt niet en de vorige start ook niet"
-    die "versie $number werkt niet; de vorige ($(number_of "$current")) draait weer"
+  if [ -n "$current" ]; then
+    undo_release
+    start_site || die "versie $number werkt niet en de vorige antwoordt ook niet goed"
+    die "versie $number werkt niet; de vorige ($(number_of "$current")) draait gewoon door"
   fi
   die "versie $number start niet goed; zie de regels hierboven"
 }

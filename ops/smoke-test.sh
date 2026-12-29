@@ -66,4 +66,7 @@ echo 'ok    noindex outside aquatechservice.nl'
 expect /css/style.css 'service_block'
 asset="$(get / | grep -oE '/build/assets/app-[^"]+\.js' | sed -n 1p)"
 expect "$asset" 'function'
+# What a page from before an update asks for: the web container keeps the built files of earlier releases on a volume.
+docker compose exec -T web sh -c 'echo earlier-build > /srv/kept/build/assets/earlier.js'
+expect /build/assets/earlier.js earlier-build
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' $(docker compose ps -q)
