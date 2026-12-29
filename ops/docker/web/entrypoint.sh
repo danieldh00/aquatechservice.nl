@@ -3,7 +3,7 @@
 set -eu
 
 # During an update two releases run side by side; each web container only talks to its own app.
-printf 'set $php app-%s:9000;\n' "${RELEASE:-local}" > /tmp/release.conf
+printf 'set $php app-%s:9000;\nset $release %s;\n' "${RELEASE:-local}" "${RELEASE:-local}" > /tmp/release.conf
 
 # A page from just before an update still asks for the files of that version, so those stay for 30 days.
 kept=/srv/kept/build
