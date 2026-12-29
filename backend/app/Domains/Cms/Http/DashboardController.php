@@ -25,7 +25,7 @@ final class DashboardController
             'requestsPath' => $requests->indexPath(),
             'latest' => $latest->map(static fn (ContactRequest $request): array => [
                 'id' => $request->id,
-                'cells' => Arr::only($requests->row($request), ['date', 'name', 'phone']),
+                'cells' => Arr::only($requests->row($request), ['date', 'name']),
                 'editPath' => $requests->editPath($request->id),
                 'destroyPath' => null,
             ]),

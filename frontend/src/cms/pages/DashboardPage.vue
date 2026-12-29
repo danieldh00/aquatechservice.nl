@@ -50,9 +50,8 @@ const tiles = computed(() => {
     <DataTable
       label="Laatste aanvragen"
       :columns="[
-        { key: 'date', label: 'Datum' },
+        { key: 'date', label: 'Datum', short: true },
         { key: 'name', label: 'Naam' },
-        { key: 'phone', label: 'Telefoon', short: true },
       ]"
       :rows="latest"
     >
