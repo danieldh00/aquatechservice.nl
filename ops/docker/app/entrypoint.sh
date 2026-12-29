@@ -26,6 +26,8 @@ if [ "${1:-app}" = app ]; then
   # The pages may look different with this version.
   mkdir -p storage/framework/cache/pages
   php artisan cache:clear pages --quiet
+  # Keeps Google Search Console up to date. What goes wrong is in the log, and the next round tries again.
+  while sleep 900; do php artisan search-console:bijwerken --quiet || true; done &
   exec php-fpm --nodaemonize
 fi
 exec "$@"

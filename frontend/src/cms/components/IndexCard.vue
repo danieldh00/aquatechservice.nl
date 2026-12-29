@@ -7,8 +7,11 @@ import UiAlert from './ui/UiAlert.vue'
 import UiButton from './ui/UiButton.vue'
 import UiCard from './ui/UiCard.vue'
 
-/** Which pages are in Google. The server asks for a few at a time, so this goes on until it says that none are left. */
-const props = defineProps<{ path: string; pages: SearchPage[] }>()
+/**
+ * Which pages are in Google. The server keeps this up to date by itself; the button does it now. It asks for a few at a time,
+ * so this goes on until none are left.
+ */
+const props = defineProps<{ path: string; pages: SearchPage[]; checked: string | null }>()
 
 const COLUMNS = [
   { key: 'name', label: 'Pagina' },
@@ -57,7 +60,7 @@ async function check(): Promise<void> {
       : 'Het controleren is gestopt. Probeer het over een paar minuten opnieuw.'
   }
   busy.value = false
-  router.reload({ only: ['pages'] })
+  router.reload({ only: ['pages', 'checked'] })
 }
 </script>
 
@@ -69,8 +72,12 @@ async function check(): Promise<void> {
       }}</UiButton>
     </template>
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
+    <p class="hint">
+      De website controleert dit zelf, twee keer per dag. Dit scherm hoeft niet open te blijven.
+      <template v-if="checked">Laatste controle: {{ checked }}.</template>
+    </p>
     <p v-if="known.length === 0">
-      Nog niet gecontroleerd. Dat duurt ongeveer een minuut; laat dit scherm zo lang open.
+      Nog niet gecontroleerd. De uitkomst staat hier meestal binnen een half uur.
     </p>
     <template v-else>
       <p>
