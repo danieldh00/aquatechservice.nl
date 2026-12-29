@@ -118,11 +118,14 @@ attack 'head -c 1000000 /dev/zero > /tmp/slow
   || { echo 'WRONG slow uploads stop the site' >&2; exit 1; }
 echo 'ok    slow uploads'
 
-# An image of the CMS that many visitors read slowly. What waits for them is on the disk, up to a number, and not in the memory of nginx.
+# An image of the CMS that many visitors read slowly, one of them with forty requests at once: the others still get theirs. What waits for them is on the disk, up to a number, and not in the memory of nginx.
 docker compose exec -T app sh -c 'head -c 10000000 /dev/urandom > storage/app/public/images/large.png'
-answers="$(attack 'for visitor in $(seq 1 75); do curl -s -o /dev/null -w "%{http_code}\n" --limit-rate 20k -m 8 http://web:8080/storage/images/large.png & done > /tmp/codes
-  sleep 5; curl -sf -m 10 -o /dev/null "http://web:8080/contact?images" || echo "no page"; wait; sort /tmp/codes | uniq -c')"
-[ "$(tr -s ' \n' ' ' <<< "$answers")" = ' 60 200 15 429 ' ] || { echo "WRONG slow readers: $answers" >&2; exit 1; }
+answers="$(attack 'large=http://web:8080/storage/images/large.png
+  read_slowly() { for i in $(seq 1 "$2"); do curl -s -o /dev/null -w "$1 %{http_code}\n" --limit-rate 20k -m 10 -H "Cf-Connecting-Ip: 198.51.100.$1" $large & done; }
+  { read_slowly 1 40; sleep 3; read_slowly 2 15; read_slowly 3 15; read_slowly 4 15; } > /tmp/codes
+  sleep 4; curl -sf -m 10 -o /dev/null "http://web:8080/contact?images" || echo "no page"; wait
+  grep -c "^1 200" /tmp/codes; grep -c "^[234] 200" /tmp/codes; grep -c " 429" /tmp/codes')"
+[ "$(tr '\n' ' ' <<< "$answers")" = '30 30 25 ' ] || { echo "WRONG slow readers: $answers" >&2; exit 1; }
 log="$(docker compose logs --no-log-prefix web)"
 ! grep -q 'exited on signal' <<< "$log" || { echo 'WRONG nginx ran out of its memory' >&2; exit 1; }
 echo 'ok    slow readers'
