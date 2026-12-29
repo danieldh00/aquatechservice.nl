@@ -56,12 +56,15 @@ final readonly class GraphMailer
 
             return;
         }
+        $app = new GraphApp(...array_map($this->settings->get(...), [Settings::TENANT_ID, Settings::CLIENT_ID, Settings::CLIENT_SECRET, Settings::SENDER]));
         try {
-            $this->deliver($mail, new GraphApp(...array_map($this->settings->get(...), [Settings::TENANT_ID, Settings::CLIENT_ID, Settings::CLIENT_SECRET, Settings::SENDER])));
+            $this->deliver($mail, $app);
             $this->remember('');
         } catch (MailFailed $failed) {
             // Only what does not go away by itself; the admin shows it until a mail goes out again.
-            if ($failed->getCode() === self::NOT_ALLOWED) {
+            $this->settings->reload();
+            // Not when somebody connected again in the meantime.
+            if ($failed->getCode() === self::NOT_ALLOWED && $this->settings->get(Settings::CLIENT_SECRET) === $app->secret) {
                 $this->remember($failed->getMessage());
             }
             throw $failed;

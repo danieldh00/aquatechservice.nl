@@ -129,6 +129,8 @@ final readonly class SettingsController
                     'sender' => $waiting['settings'][Settings::SENDER] ?? '',
                     'error' => $waiting['error'],
                     'refused' => $waiting['refused'],
+                    'good' => $waiting['good'],
+                    'needed' => $limited->needed(),
                     'gaveUp' => $limited->gaveUp($waiting),
                     'commands' => $setup->commands(),
                 ],

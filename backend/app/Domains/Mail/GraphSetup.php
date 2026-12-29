@@ -111,10 +111,6 @@ final readonly class GraphSetup
         }
         try {
             $session = $this->session($user) ?? throw new MailFailed('De inlogcode is verlopen. Begin opnieuw.');
-            // Made already; the sign-in is only still there for tidyUp().
-            if ($session['device_code'] === '') {
-                return true;
-            }
             if ($session['token'] === '') {
                 $token = $this->token($user, $session['device_code']);
                 if ($token === null) {
@@ -158,8 +154,9 @@ final readonly class GraphSetup
             $role = null;
             $error = $failed->getMessage();
         }
-        // The app that the site mails through already: it only gets a new secret.
-        $known = $role !== null && $this->settings->get(Settings::CLIENT_ID) === $app['client'] && $this->settings->get(Settings::SENDER) === $session['sender'];
+        // The app that the site mails through already, and that works: it only gets a new secret, and what the connection of before
+        // could do more goes. Not sooner: only after days or hours of mailing it is sure that nothing leans on that any more.
+        $known = $role !== null && $this->settings->get(Settings::REFUSED) === '' && $this->settings->get(Settings::CLIENT_ID) === $app['client'] && $this->settings->get(Settings::SENDER) === $session['sender'];
         if ($known) {
             $this->removeOldPermissions($token, $app['principal'], $role);
         }
@@ -170,30 +167,10 @@ final readonly class GraphSetup
 
             return true;
         }
-        $this->locked(fn () => $this->limited->wait($new, $user, $error));
-        $this->keep($user, [...$session, 'device_code' => ''], self::SESSION_SECONDS);
+        $this->locked(fn () => $this->limited->wait($new, $error));
+        $this->cancel($user);
 
         return true;
-    }
-
-    /**
-     * After the site changed over: takes away what the connection of before could do more. Only while the sign-in of the
-     * administrator is still there; otherwise that waits for the next one, and the screen says so.
-     */
-    public function tidyUp(int $user): void
-    {
-        $session = $this->session($user);
-        if ($session === null || $session['device_code'] !== '' || $session['token'] === '') {
-            return;
-        }
-        try {
-            $principal = $this->settings->get(Settings::LIMITED_APP);
-            $this->removeOldPermissions($session['token'], $principal, $this->allowMailbox($session['token'], $principal, $this->settings->get(Settings::SENDER)));
-            $this->settings->save([Settings::OLD_PERMISSION => '']);
-        } catch (MailFailed) {
-            // Still on the screen.
-        }
-        $this->cancel($user);
     }
 
     /** For Exchange Online PowerShell, or null when nothing waits for it. */
@@ -338,9 +315,9 @@ final readonly class GraphSetup
     /**
      * Gives the app the role to mail from this mailbox, in Exchange Online.
      *
-     * @return string The ID of what was given
+     * @return array{id: string, role: string, scope: string} What was given
      */
-    private function allowMailbox(#[\SensitiveParameter] string $token, string $principal, string $sender): string
+    private function allowMailbox(#[\SensitiveParameter] string $token, string $principal, string $sender): array
     {
         $mailboxes = $this->graph($token, 'het zoeken naar de mailbox', "/users?\$filter=mail eq '".rawurlencode($sender)."'&\$select=id");
         if ($mailboxes->collect('value')->count() !== 1) {
@@ -357,24 +334,29 @@ final readonly class GraphSetup
         $given = $this->roles($token, $principal)->first(static fn (mixed $given): bool => data_get($given, 'roleDefinitionId') === $role
             && strcasecmp(self::string($given, 'directoryScopeId'), $scope) === 0);
 
-        return self::string($given ?? $this->graph($token, $doing, '/beta/roleManagement/exchange/roleAssignments', [
+        $id = self::string($given ?? $this->graph($token, $doing, '/beta/roleManagement/exchange/roleAssignments', [
             'principalId' => "/ServicePrincipals/{$principal}", 'roleDefinitionId' => $role, 'directoryScopeId' => $scope, 'appScopeId' => null,
         ])->json(), 'id');
+
+        return ['id' => $id, 'role' => $role, 'scope' => $scope];
     }
 
     /** @return Collection<array-key, mixed> What the app may do in Exchange Online */
     private function roles(#[\SensitiveParameter] string $token, string $principal): Collection
     {
-        return $this->graph($token, 'het opvragen van de rollen in Exchange Online', "/beta/roleManagement/exchange/roleAssignments?\$filter=principalId eq '/ServicePrincipals/{$principal}'")->collect('value');
+        return $this->graph($token, 'het opvragen van de rollen in Exchange Online', "/beta/roleManagement/exchange/roleAssignments?\$filter=principalId eq '/ServicePrincipals/{$principal}'")->collect('value')
+            // Checked here too: some of these are deleted, and never one of another app.
+            ->filter(static fn (mixed $role): bool => strcasecmp(self::string($role, 'principalId'), "/ServicePrincipals/{$principal}") === 0);
     }
 
-    /** @param  string  $keep  The role that stays */
-    private function removeOldPermissions(#[\SensitiveParameter] string $token, string $principal, string $keep): void
+    /** @param  array{id: string, role: string, scope: string}  $keep  The role that stays */
+    private function removeOldPermissions(#[\SensitiveParameter] string $token, string $principal, array $keep): void
     {
         $doing = 'het weghalen van de oude machtiging';
         foreach ($this->roles($token, $principal) as $role) {
             $id = self::string($role, 'id');
-            if ($id !== '' && $id !== $keep) {
+            if ($id !== '' && $id !== $keep['id'] && self::string($role, 'roleDefinitionId') === $keep['role']
+                && strcasecmp(self::string($role, 'directoryScopeId'), $keep['scope']) !== 0) {
                 $this->graph($token, $doing, '/beta/roleManagement/exchange/roleAssignments/'.rawurlencode($id), method: 'DELETE');
             }
         }

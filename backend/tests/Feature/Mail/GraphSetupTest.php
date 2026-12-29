@@ -121,7 +121,7 @@ final class GraphSetupTest extends TestCase
         $this->assertSame('https://test.example.com/login/microsoft/terug', app(Settings::class)->get(Settings::LOGIN_CALLBACKS));
     }
 
-    public function test_an_app_for_one_mailbox_takes_over_after_a_test_mail(): void
+    public function test_an_app_for_one_mailbox_takes_over_after_test_mails_in_a_row(): void
     {
         $this->connectedForAll();
         $this->exchange();
@@ -135,8 +135,8 @@ final class GraphSetupTest extends TestCase
         Http::assertSent(static fn (Request $sent): bool => $sent->method() === 'POST' && str_ends_with($sent->url(), '/beta/roleManagement/exchange/roleAssignments')
             && $sent->data() === ['principalId' => '/ServicePrincipals/'.self::LIMITED_PRINCIPAL, 'roleDefinitionId' => self::EXCHANGE_ROLE, 'directoryScopeId' => '/Users/'.self::MAILBOX, 'appScopeId' => null]);
 
-        // Asking again makes nothing.
-        $this->postJson(self::PATH.'/afronden')->assertExactJson(['done' => true]);
+        // The sign-in of the administrator is gone, so asking again makes nothing.
+        $this->postJson(self::PATH.'/afronden')->assertJsonStructure(['error']);
         $this->assertCount(1, $this->sent('POST', 'addPassword'));
 
         // Nothing has changed yet, and the secret does not leave the server.
@@ -153,37 +153,67 @@ final class GraphSetupTest extends TestCase
         $this->assertSame(self::CLIENT, $this->setting(Settings::CLIENT_ID));
         $this->assertCount(0, $this->sent('DELETE', ''));
 
-        $this->mailStatus = 202;
-        $this->travel(11)->minutes();
+        // One server of Exchange Online that knows the role is not enough: the next one refuses again.
+        $mails = 1;
+        foreach ([202, 202, 202, 403, 202, 202, 202] as $this->mailStatus) {
+            $this->travel(31)->minutes();
+            $this->artisan('aanvragen:mailen');
+            $this->assertCount(++$mails, $this->sent('POST', '/sendMail'));
+            $this->assertSame(self::CLIENT, $this->setting(Settings::CLIENT_ID));
+        }
+        $this->get(self::PATH)->assertInertia(static fn (AssertableInertia $page) => $page->where('connection.waiting.good', 3)->where('connection.waiting.needed', 4));
+        $this->travel(14)->minutes();
         $this->artisan('aanvragen:mailen');
-        $this->assertSame([self::LIMITED_CLIENT, 'beperkt-geheim', self::LIMITED_PRINCIPAL, '', ''], array_map($this->setting(...), [Settings::CLIENT_ID, Settings::CLIENT_SECRET, Settings::LIMITED_APP, Settings::WAITING_CONNECTION, Settings::OLD_PERMISSION]));
+        $this->assertCount($mails, $this->sent('POST', '/sendMail'));
+        $this->travel(1)->minutes();
+        $this->artisan('aanvragen:mailen');
+        $this->assertSame([self::LIMITED_CLIENT, 'beperkt-geheim', self::LIMITED_PRINCIPAL, '', '1'], array_map($this->setting(...), [Settings::CLIENT_ID, Settings::CLIENT_SECRET, Settings::LIMITED_APP, Settings::WAITING_CONNECTION, Settings::OLD_PERMISSION]));
         // The test mails went through the new app, to the mailbox itself.
         Http::assertSent(static fn (Request $sent): bool => str_contains($sent->url(), self::TENANT.'/oauth2') && $sent['client_id'] === self::LIMITED_CLIENT);
         Http::assertNotSent(static fn (Request $sent): bool => str_contains($sent->url(), self::TENANT.'/oauth2') && $sent['client_id'] === self::CLIENT);
         Http::assertSent(static fn (Request $sent): bool => str_ends_with($sent->url(), '/sendMail') && data_get($sent->data(), 'message.toRecipients.*.emailAddress.address') === ['info@example.com']);
-        $this->assertCount(1, $this->sent('DELETE', self::PRINCIPAL.'/appRoleAssignments/eerder'));
-        $this->assertCount(1, $this->sent('DELETE', ''));
-        // The sign-in of the administrator is gone.
-        $this->postJson(self::PATH.'/afronden')->assertJsonStructure(['error']);
+        // Nothing is taken away while it is new.
+        $this->assertCount(0, $this->sent('DELETE', ''));
     }
 
-    public function test_the_old_permission_waits_for_the_administrator_when_the_sign_in_is_over(): void
+    public function test_connecting_once_more_takes_the_old_permission_away_only_when_the_new_one_mails(): void
     {
         $this->connectedForAll();
         $this->exchange();
+        $this->mailStatus = 202;
         $this->start('sender');
         $this->postJson(self::PATH.'/afronden')->assertExactJson(['done' => true]);
-        $this->mailStatus = 202;
-        $this->travel(40)->minutes();
-        $this->artisan('aanvragen:mailen');
+        for ($mail = 1; $mail <= 4; $mail++) {
+            $this->travel(16)->minutes();
+            $this->artisan('aanvragen:mailen');
+        }
         $this->assertSame(self::LIMITED_CLIENT, $this->setting(Settings::CLIENT_ID));
-        $this->assertCount(0, $this->sent('DELETE', ''));
         $this->get(self::PATH)->assertInertia(static fn (AssertableInertia $page) => $page->where('connection.oldPermission', true)->where('connection.waiting', null));
 
-        // Connecting once more takes it away, and the site keeps mailing through the same app.
+        // While Microsoft refuses it: nothing goes, and it waits for a test mail again.
+        app(Settings::class)->save([Settings::REFUSED => 'geweigerd']);
+        $this->start('sender');
+        $this->postJson(self::PATH.'/afronden')->assertExactJson(['done' => true]);
+        $this->assertCount(0, $this->sent('DELETE', ''));
+        // Nothing mails now, so the first one is enough.
+        $this->travel(2)->minutes();
+        $this->artisan('aanvragen:mailen');
+        $this->assertSame(['', ''], [$this->setting(Settings::WAITING_CONNECTION), $this->setting(Settings::REFUSED)]);
+
+        // Of the roles only an older one of this app for another mailbox goes.
+        $role = $this->given[0];
+        $this->given = [
+            $role,
+            [...$role, 'id' => 'dubbel'],
+            [...$role, 'id' => 'oud', 'directoryScopeId' => '/Users/'.self::TENANT],
+            [...$role, 'id' => 'lezen', 'roleDefinitionId' => self::APP, 'directoryScopeId' => '/'],
+            [...$role, 'id' => 'ander', 'principalId' => '/ServicePrincipals/'.self::GRAPH, 'directoryScopeId' => '/'],
+        ];
         $this->start('sender');
         $this->postJson(self::PATH.'/afronden')->assertExactJson(['done' => true]);
         $this->assertCount(1, $this->sent('DELETE', self::PRINCIPAL.'/appRoleAssignments/eerder'));
+        $this->assertCount(1, $this->sent('DELETE', '/exchange/roleAssignments/oud'));
+        $this->assertCount(2, $this->sent('DELETE', ''));
         $this->get(self::PATH)->assertInertia(static fn (AssertableInertia $page) => $page->where('connection.oldPermission', false)->where('connection.waiting', null)->where('connection.limited', true));
     }
 
@@ -358,11 +388,12 @@ final class GraphSetupTest extends TestCase
             "{$graph}/servicePrincipals/".self::LIMITED_PRINCIPAL.'/appRoleAssignments' => Http::response(['value' => []]),
             "{$exchange}/roleDefinitions?*" => Http::response(['value' => [['id' => self::APP, 'displayName' => 'Application Mail.Read'], ['id' => self::EXCHANGE_ROLE, 'displayName' => 'Application Mail.Send']]]),
             "{$exchange}/roleAssignments?*" => fn () => Http::response(['value' => $this->given]),
+            "{$exchange}/roleAssignments/*" => Http::response(status: 204),
             "{$exchange}/roleAssignments" => function () {
                 if ($this->assignStatus !== 201) {
                     return Http::response(['error' => ['code' => 'Refused']], $this->assignStatus);
                 }
-                $this->given = [['id' => 'rol', 'roleDefinitionId' => self::EXCHANGE_ROLE, 'directoryScopeId' => '/Users/'.self::MAILBOX]];
+                $this->given = [['id' => 'rol', 'principalId' => '/ServicePrincipals/'.self::LIMITED_PRINCIPAL, 'roleDefinitionId' => self::EXCHANGE_ROLE, 'directoryScopeId' => '/Users/'.self::MAILBOX]];
 
                 return Http::response($this->given[0], 201);
             },
