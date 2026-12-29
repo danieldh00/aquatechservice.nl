@@ -24,6 +24,7 @@
 #             Its command is `aquatechservice-live`, with the same actions except leegmaken, and three more for copies of its back-ups here:
 #               kopie-instellen          fetch the back-ups every night from now on, and once at once. Makes an ssh key that can only
 #                                        read back-ups. COPY_DIR (/var/lib/aquatechservice-kopie) can be a mounted share.
+#                                        Installs rsync on the VPS when it is not there.
 #               kopie                    fetch them now (what the timer does)
 #               kopie-terugzetten <name> put a copy on the VPS, with the key that belongs to it, also on a new VPS after an install
 # Copies:     COPY_DIR holds personal data, only for root: a folder per back-up, a file that did not change is a hard link. Kept for 30 days,
@@ -239,10 +240,12 @@ set_up_copies() {
   for tool in rsync ssh-keygen flock systemctl; do command -v "$tool" >/dev/null 2>&1 || die "'$tool' ontbreekt op deze host"; done
   if [ "$DRY_RUN" = 1 ]; then log "[dry-run] sleutel maken, op de VPS toelaten voor alleen back-ups, en elke nacht ophalen naar $map"; return 0; fi
   remote bash -s -- "$UPDATE" <<'REMOTE' || die "de VPS is nog niet klaar voor kopieën (zie hierboven)"
-command -v rsync >/dev/null || { echo "'rsync' ontbreekt op de VPS: apt-get install rsync" >&2; exit 1; }
 grep -q -- '--send-back-ups' "$1" || { echo 'de versie op de VPS kent de kopieën nog niet; werk live eerst bij' >&2; exit 1; }
 REMOTE
   confirm "de back-ups van live elke nacht op te halen naar $map op deze host"
+  remote bash -s <<'REMOTE' || die "rsync installeren op de VPS is mislukt (zie hierboven); er is verder niets veranderd"
+rsync --version >/dev/null 2>&1 || { export DEBIAN_FRONTEND=noninteractive; apt-get -qq update && apt-get -qq install --yes --no-install-recommends rsync >/dev/null && rsync --version >/dev/null; }
+REMOTE
   install -d -m 0700 "$KEY_DIR"
   if [ ! -e "$map/.kopie" ]; then
     if [ -d "$map" ] && [ -n "$(ls -A "$map")" ]; then die "$map is niet leeg; kies een eigen map met COPY_DIR"; fi

@@ -25,7 +25,7 @@ gaan daar. Voor de testsite is het `aquatechservice-site` in plaats van `aquatec
 
 ## De VPS is helemaal weg
 De Proxmox-host heeft van elke nacht een kopie, met de sleutel die erbij hoort.
-1. Neem een nieuwe VPS met Docker, git en rsync, en een gebruiker met sudo zonder wachtwoord. Log er één keer op in vanaf de host met ssh.
+1. Neem een nieuwe VPS met Docker en git, en een gebruiker met sudo zonder wachtwoord. Log er één keer op in vanaf de host met ssh.
 2. `LIVE_SSH=<gebruiker>@<nieuwe VPS> aquatechservice-live --token`: installeert de site en vraagt het token van de tunnel. DNS hoeft niet anders.
    Zet eerst de oude VPS uit als die nog half werkt, anders krijgt die een deel van de bezoekers.
 3. `aquatechservice-live kopie-terugzetten x` geeft de namen van de kopieën; daarna `aquatechservice-live kopie-terugzetten <naam>`.
