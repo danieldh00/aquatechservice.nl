@@ -36,6 +36,17 @@ expect / 'data-server-rendered="true"'
 expect /over-ons '<title data-inertia>Over Aquatech Service</title>'
 expect '/diensten/water-&-pomptechniek' 'Op zoek naar een waterpomp?'
 expect /sitemap.xml '<loc>https://aquatechservice.nl/contact</loc>'
+# Only a page that the ssr container rendered is kept, so this tests both.
+headers="$(docker compose exec -T web wget -qSO /dev/null http://127.0.0.1:8080/over-ons 2>&1)"
+grep -qi 'X-Page-Cache: hit' <<< "$headers" || { echo "WRONG /over-ons does not come from the cache" >&2; exit 1; }
+! grep -qi 'Set-Cookie' <<< "$headers" || { echo "WRONG the public site sets a cookie" >&2; exit 1; }
+echo 'ok    page cache'
+expect /login 'LoginPage'
+docker compose exec -T app php artisan cms:gebruiker smoke@example.com | grep -q Wachtwoord
+# An image from the CMS is on the volume of `app`, one of the old site in the image of `web`.
+docker compose exec -T app sh -c 'mkdir -p storage/app/public/images && echo smoke-image > storage/app/public/images/1_smoke.png'
+expect /storage/images/1_smoke.png smoke-image
+expect /storage/images/1716884972_hvt-beregening-beregeningstechniek.webp WEBP
 expect /robots.txt 'Sitemap:'
 docker compose exec -T web wget -qSO /dev/null http://127.0.0.1:8080/css/style.css 2>&1 | grep -qi 'X-Robots-Tag: noindex' \
   || { echo 'WRONG no noindex outside aquatechservice.nl' >&2; exit 1; }

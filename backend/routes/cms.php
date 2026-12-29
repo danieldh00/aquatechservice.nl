@@ -1,0 +1,47 @@
+<?php
+
+use App\Domains\Cms\Http\AccountController;
+use App\Domains\Cms\Http\DashboardController;
+use App\Domains\Cms\Http\LoginController;
+use App\Domains\Cms\Http\ProjectPhotoController;
+use App\Domains\Cms\Http\ResourceController;
+use App\Domains\Cms\Http\SitemapController;
+use App\Domains\Cms\Resources\Resource;
+use Illuminate\Support\Facades\Route;
+
+// The CMS, at the addresses of the old one. What was a plain link there but changed something is a DELETE or POST here.
+Route::middleware('guest')->group(function (): void {
+    Route::get('/login', [LoginController::class, 'show'])->name('login');
+    Route::post('/login', [LoginController::class, 'store']);
+});
+
+Route::middleware('auth')->group(function (): void {
+    Route::post('/logout', [LoginController::class, 'destroy']);
+    Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/profiel', [AccountController::class, 'edit']);
+    Route::post('/profiel', [AccountController::class, 'update']);
+    Route::post('/sitemap/generate', SitemapController::class);
+
+    foreach (Resource::all() as $resource) {
+        // A path for item 0 becomes one with a parameter.
+        $item = static fn (?string $path): ?string => $path === null ? null : str_replace('/0', '/{id}', $path);
+        $routes = [
+            ['GET', $resource->indexPath(), 'index'],
+            ['GET', $resource->createPath(), 'create'],
+            ['POST', $resource->storePath(), 'store'],
+            ['GET', $item($resource->editPath(0)), 'edit'],
+            ['POST', $item($resource->updatePath(0)), 'update'],
+            ['DELETE', $item($resource->destroyPath(0)), 'destroy'],
+        ];
+        foreach ($routes as [$method, $path, $action]) {
+            if ($path !== null) {
+                Route::match([$method], $path, [ResourceController::class, $action])
+                    ->defaults('resource', $resource::class)->where('id', '[0-9]{1,9}');
+            }
+        }
+    }
+
+    Route::post('/works/{id}/photos', [ProjectPhotoController::class, 'store'])->where('id', '[0-9]{1,9}');
+    Route::post('/workImage/update/{id}', [ProjectPhotoController::class, 'update'])->where('id', '[0-9]{1,9}');
+    Route::delete('/workImage/destroy/{id}', [ProjectPhotoController::class, 'destroy'])->where('id', '[0-9]{1,9}');
+});

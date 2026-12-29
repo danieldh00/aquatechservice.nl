@@ -1,0 +1,183 @@
+<?php
+
+namespace App\Domains\Cms\Http;
+
+use App\Domains\Cms\Images;
+use App\Domains\Cms\Resources\Field;
+use App\Domains\Cms\Resources\Resource;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** The list, the form, saving and deleting for every Resource. Its class comes from the route. */
+final class ResourceController
+{
+    public function index(Request $request): Response
+    {
+        $resource = $this->resource($request);
+        $search = trim($request->string('zoek')->toString());
+        $filter = $resource->filter();
+        $chosen = $filter === null ? 0 : $request->integer($filter['name']);
+
+        $query = $resource->query();
+        if ($search !== '' && $resource->searchIn() !== []) {
+            // % and _ are ordinary characters for someone who searches.
+            $query->whereAny($resource->searchIn(), 'ilike', '%'.addcslashes($search, '%_\\').'%');
+        }
+        if ($filter !== null && isset($filter['options'][$chosen])) {
+            $query->where($filter['name'], $chosen);
+        }
+        $items = $query->orderBy('id')->paginate($resource->perPage())->withQueryString();
+
+        return Inertia::render('ResourceIndex', [
+            'title' => $resource->plural(),
+            'singular' => $resource->singular(),
+            'path' => $resource->indexPath(),
+            'createPath' => $resource->createPath(),
+            'actions' => $resource->actions(),
+            'search' => $resource->searchIn() === [] ? null : $search,
+            'filter' => $filter === null ? null : [
+                'name' => $filter['name'],
+                'value' => $chosen === 0 ? '' : (string) $chosen,
+                'options' => [
+                    ['value' => '', 'label' => $filter['label']],
+                    ...array_map(
+                        static fn (int $id, string $label): array => ['value' => (string) $id, 'label' => $label],
+                        array_keys($filter['options']),
+                        array_values($filter['options']),
+                    ),
+                ],
+            ],
+            'columns' => array_map(
+                static fn (string $key, string $label): array => ['key' => $key, 'label' => $label],
+                array_keys($resource->columns()),
+                array_values($resource->columns()),
+            ),
+            'rows' => array_map(fn (Model $item): array => [
+                'id' => $this->id($item),
+                'cells' => $resource->row($item),
+                'editPath' => $resource->editPath($this->id($item)),
+                'destroyPath' => $resource->destroyPath($this->id($item)),
+            ], array_values($items->items())),
+            'pages' => [
+                'current' => $items->currentPage(),
+                'last' => $items->lastPage(),
+                'from' => $items->firstItem() ?? 0,
+                'to' => $items->lastItem() ?? 0,
+                'total' => $items->total(),
+            ],
+        ]);
+    }
+
+    public function create(Request $request): Response
+    {
+        return $this->form($this->resource($request), null);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $resource = $this->resource($request);
+        $item = $resource->query()->getModel()->newInstance();
+        $this->save($request, $resource, $item);
+
+        return redirect($resource->editPath($this->id($item)) ?? $resource->indexPath())
+            ->with('status', "{$resource->singular()} is opgeslagen.");
+    }
+
+    public function edit(Request $request, int $id): Response
+    {
+        $resource = $this->resource($request);
+
+        return $this->form($resource, $resource->query()->findOrFail($id));
+    }
+
+    public function update(Request $request, int $id): RedirectResponse
+    {
+        $resource = $this->resource($request);
+        $this->save($request, $resource, $resource->query()->findOrFail($id));
+
+        return back()->with('status', "{$resource->singular()} is opgeslagen.");
+    }
+
+    public function destroy(Request $request, int $id): RedirectResponse
+    {
+        $resource = $this->resource($request);
+        $resource->query()->findOrFail($id)->delete();
+
+        return redirect($resource->indexPath())->with('status', "{$resource->singular()} is verwijderd.");
+    }
+
+    private function form(Resource $resource, ?Model $item): Response
+    {
+        return Inertia::render('ResourceForm', [
+            'title' => $resource->singular().($item === null ? ' toevoegen' : ' bewerken'),
+            'singular' => $resource->singular(),
+            'plural' => $resource->plural(),
+            'indexPath' => $resource->indexPath(),
+            'savePath' => $item === null ? $resource->storePath() : $resource->updatePath($this->id($item)),
+            'destroyPath' => $item === null ? null : $resource->destroyPath($this->id($item)),
+            'isNew' => $item === null,
+            'fields' => array_map(function (Field $field) use ($resource, $item): array {
+                $value = $item?->getAttribute($field->name);
+                $value = is_scalar($value) ? (string) $value : null;
+
+                return [
+                    ...$field->toArray(),
+                    'value' => $field->type === 'image' ? Images::url($value) : ($value ?? ''),
+                    'locked' => $item !== null && $resource->locked($field, $item),
+                ];
+            }, $resource->fields()),
+            ...($item === null ? [] : $resource->extraProps($item)),
+        ]);
+    }
+
+    private function save(Request $request, Resource $resource, Model $item): void
+    {
+        $fields = array_filter($resource->fields(), static fn (Field $field): bool => ! $item->exists || ! $resource->locked($field, $item));
+        $extra = $resource->extraRules($request, $item->exists ? $item : null);
+        $rules = [];
+        $labels = [];
+        foreach ($fields as $field) {
+            // An image that is there already may stay: then no new file comes along.
+            $required = $field->required && ! ($field->type === 'image' && $item->exists);
+            $options = $field->type === 'select' ? ['in:'.implode(',', array_keys($field->options))] : [];
+            $rules[$field->name] = [$required ? 'required' : 'nullable', ...$field->rules, ...$options, ...($extra[$field->name] ?? [])];
+            $labels[$field->name] = $field->label;
+        }
+        $request->validate($rules, attributes: $labels);
+
+        foreach ($fields as $field) {
+            if ($field->type === 'image') {
+                $file = $request->file($field->name);
+                if ($file instanceof UploadedFile) {
+                    $item->setAttribute($field->name, Images::store($file));
+                }
+
+                continue;
+            }
+            $item->setAttribute($field->name, $request->input($field->name));
+        }
+        $item->save();
+    }
+
+    private function id(Model $item): int
+    {
+        $id = $item->getKey();
+
+        return is_int($id) ? $id : 0;
+    }
+
+    private function resource(Request $request): Resource
+    {
+        $class = $request->route('resource');
+        foreach (Resource::all() as $resource) {
+            if ($resource::class === $class) {
+                return $resource;
+            }
+        }
+        abort(404);
+    }
+}

@@ -5,7 +5,7 @@ import vue from '@vitejs/plugin-vue'
 export default defineConfig({
   plugins: [
     laravel({
-      input: 'src/app.ts',
+      input: ['src/app.ts', 'src/cms/main.ts'],
       ssr: 'src/ssr.ts',
       publicDirectory: '../backend/public',
       ssrOutputDirectory: '../backend/bootstrap/ssr',
