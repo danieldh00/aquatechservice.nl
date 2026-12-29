@@ -38,8 +38,9 @@ final class ContactTest extends TestCase
     {
         $this->connect();
         $this->graph(202);
+        config(['app.url' => 'https://site.example']);
 
-        $this->postJson(self::ADDRESS, [...self::FORM, 'photo' => $this->photo()])->assertOk()
+        $this->postJson('http://other.example/'.ltrim(self::ADDRESS, '/'), [...self::FORM, 'photo' => $this->photo()])->assertOk()
             ->assertExactJson(['redirect' => '/'.DatabasePages::THANKS]);
 
         $request = ContactRequest::query()->sole();
@@ -56,7 +57,7 @@ final class ContactTest extends TestCase
         $body = data_get($mails, '0.body.content');
         $this->assertIsString($body);
         $this->assertStringContainsString('&lt;b&gt;tweede&lt;/b&gt;', $body);
-        $this->assertStringContainsString("/contact/edit/{$request->id}", $body);
+        $this->assertStringContainsString("https://site.example/contact/edit/{$request->id}", $body);
         $this->assertSame(['bezoeker@example.com'], data_get($mails, '1.toRecipients.*.emailAddress.address'));
         $this->assertStringNotContainsString('/contact/edit/', (string) json_encode(data_get($mails, '1.body.content'), JSON_UNESCAPED_SLASHES));
     }

@@ -8,7 +8,9 @@ cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
 if ! command -v graphify >/dev/null 2>&1; then
   command -v uv >/dev/null 2>&1 || pip install -q "uv==0.11.32" >/dev/null 2>&1 || exit 0
   uv tool install -q "graphifyy==${GRAPHIFY_VERSION}" >/dev/null 2>&1 || exit 0
-  export PATH="$(uv tool dir --bin 2>/dev/null):$PATH"
+  bin="$(uv tool dir --bin 2>/dev/null)"
+  # An empty entry in PATH would be the folder of the repository.
+  export PATH="${bin:+$bin:}$PATH"
 fi
 graphify update . >/dev/null 2>&1 && echo "Graphify: graph ready in graphify-out/." || true
 exit 0
