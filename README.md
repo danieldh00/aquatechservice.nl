@@ -9,18 +9,24 @@
 | everything else | The captured copy of the old site, see `MISSING.md` |
 
 ## Status of the new site
-All public pages are there and equal to the old ones. Their content comes straight from the captured copy: `CapturedPages`
-reads it, behind the interface `PageContent`. Nothing is imported yet.
+All public pages are there, equal to the old ones, and come from PostgreSQL (`DatabasePages`). The migrations make the tables
+and put in the content of the old CMS as it was on 2026-12-29 (`backend/database/content/site.json`).
 
-This waits until the CMS of the old site has been seen: the tables, the import, the admin with its login, and sending the
-contact and quote forms (they are shown, but there is no route that receives them). A version that reads the database then
-takes the place of `CapturedPages` in `AppServiceProvider`; the Vue side keeps its data (`frontend/src/site/model.ts`).
+Not there yet: the admin with its login, and sending the contact and quote forms (they are shown, but there is no route that
+receives them).
+
+The addresses are those of the old site and must stay that way. The less obvious rules, with tests in `PagesTest`:
+- `/hvtberegening/<text>` shows the first page that has the text in its name, so `/hvtberegening/maarsbergen` works although
+  that page has another kind of name. Without a match it goes to the homepage.
+- Capitals and accents do not matter after `/hvtberegening/`, `/diensten/` and `/project/`.
+- An address with a slash at the end goes to the one without (301).
 
 ## Development
-Needs PHP 8.5 (with `pdo_pgsql`), Composer and Node 24.
+Needs PHP 8.5 (with `pdo_pgsql`), Composer, Node 24 and a PostgreSQL server with a role `app` that may make databases
+(`DB_*` in `backend/.env`). The tests use a database of their own, `aquatechservice_test`.
 
 ```bash
-cd backend && composer install && cp .env.example .env && php artisan key:generate
+cd backend && composer install && cp .env.example .env && php artisan key:generate && php artisan migrate
 cd ../frontend && npm ci && npm run build
 
 # in two terminals, both in backend/

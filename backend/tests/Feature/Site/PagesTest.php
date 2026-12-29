@@ -2,12 +2,20 @@
 
 namespace Tests\Feature\Site;
 
+use App\Domains\Site\Models\Service;
+use App\Http\Middleware\RemoveTrailingSlash;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Inertia\Testing\AssertableInertia;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class PagesTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -28,6 +36,10 @@ class PagesTest extends TestCase
         yield 'quote' => ['/offerte-aanvragen', 'ContactPage'];
         yield 'sitemap' => ['/sitemap', 'SitemapPage'];
         yield 'location' => ['/hvtberegening/elburg', 'LocationPage'];
+        yield 'thanks' => ['/bedankt/voor/het/indienen/van/het/contactformulier', 'ThanksPage'];
+        yield 'location by a part of its name' => ['/hvtberegening/maarsbergen', 'LocationPage'];
+        yield 'location with other capitals and an accent' => ['/hvtberegening/%C3%89lburg', 'LocationPage'];
+        yield 'service with other capitals' => ['/diensten/Beregening-Voor-Tuin', 'ServicePage'];
         yield "location with ' and a space" => ["/hvtberegening/'t%20harde", 'LocationPage'];
     }
 
@@ -42,15 +54,20 @@ class PagesTest extends TestCase
     /** Every address in the sitemap of the old site keeps working: search engines know them. */
     public function test_every_address_of_the_old_sitemap_answers(): void
     {
-        $xml = $this->get('/sitemap.xml')->assertOk()->getContent();
+        $xml = file_get_contents(base_path('../sitemap.xml'));
         $this->assertIsString($xml);
+        $new = $this->get('/sitemap.xml')->assertOk()->assertHeader('Content-Type', 'text/xml; charset=UTF-8')->getContent();
+        $this->assertIsString($new);
         preg_match_all('~<loc>https://aquatechservice\.nl([^<]*)</loc>~', $xml, $matches);
         $addresses = array_map(html_entity_decode(...), $matches[1]);
         $this->assertGreaterThan(100, count($addresses));
+        foreach ($matches[0] as $location) {
+            $this->assertStringContainsStringIgnoringCase($location, $new);
+        }
 
         $broken = [];
-        // Not built yet: the login of the CMS and the page after sending the form.
-        $later = ['/login', '/bedankt/voor/het/indienen/van/het/contactformulier'];
+        // Not built yet: the login of the CMS.
+        $later = ['/login'];
         foreach (array_diff($addresses, $later) as $address) {
             $status = $this->get($address === '' ? '/' : $address)->getStatusCode();
             if (! in_array($status, [200, 301, 302], true)) {
@@ -70,9 +87,10 @@ class PagesTest extends TestCase
 
     public function test_old_addresses_redirect(): void
     {
-        $this->get('/quotation')->assertRedirect('/offerte-aanvragen')->assertStatus(301);
-        $this->get('/levering/producten')->assertRedirect('/levering-producten')->assertStatus(301);
+        $this->get('/quotation')->assertRedirect('/offerte-aanvragen')->assertStatus(302);
+        $this->get('/levering/producten')->assertRedirect('/levering-producten')->assertStatus(302);
         $this->get('/hvtberegening/&')->assertRedirect('/');
+        $this->get('/hvtberegening/bestaat-niet')->assertRedirect('/');
     }
 
     public function test_unknown_pages_are_not_found(): void
@@ -83,8 +101,53 @@ class PagesTest extends TestCase
 
     public function test_an_address_cannot_leave_its_folder(): void
     {
-        $this->get('/hvtberegening/..')->assertNotFound();
+        $this->get('/hvtberegening/..')->assertRedirect('/');
         $this->get('/diensten/%2e%2e')->assertNotFound();
+    }
+
+    public function test_strange_characters_do_not_break_the_search(): void
+    {
+        $this->get('/hvtberegening/%5C')->assertRedirect('/');
+        $this->get('/hvtberegening/%00')->assertRedirect('/');
+        $this->get('/diensten/%00')->assertNotFound();
+        $this->get('/hvtberegening/elburg%20')->assertOk();
+    }
+
+    /** Several names can have the text; the old site showed the oldest page. */
+    public function test_the_first_page_with_the_text_in_its_name_is_shown(): void
+    {
+        $this->get('/hvtberegening/waterbron-laten-maken-nunspeet')->assertInertia(
+            fn (AssertableInertia $page) => $page->where('hero.title', 'Waterbron laten aanleggen in Nunspeet en omgeving'),
+        );
+        $this->get('/hvtberegening/_')->assertInertia(
+            fn (AssertableInertia $page) => $page->where('hero.title', 'Specialist in beregeningstechniek!'),
+        );
+    }
+
+    #[TestWith(['/contact/?a=b%20c', '/contact?a=b%20c'])]
+    #[TestWith(['/diensten/water-&-pomptechniek/', '/diensten/water-&-pomptechniek'])]
+    #[TestWith(['//example.com/', '/example.com'])]
+    #[TestWith(['/contact', null])]
+    #[TestWith(['/', null])]
+    public function test_a_slash_at_the_end_is_removed(string $address, ?string $target): void
+    {
+        // The get() of the tests removes the slash itself.
+        $request = Request::create('/');
+        $request->server->set('REQUEST_URI', $address);
+        $response = (new RemoveTrailingSlash)->handle($request, static fn (): Response => new Response);
+
+        $this->assertSame($target === null ? 200 : 301, $response->getStatusCode());
+        $this->assertSame($target, $response->headers->get('Location'));
+    }
+
+    public function test_photos_of_a_service_are_shown(): void
+    {
+        $service = Service::query()->where('slug', 'beregening-voor-tuin')->sole();
+        $service->photos()->create(['image' => 'images/1_foto.webp']);
+
+        $this->get('/diensten/beregening-voor-tuin')->assertInertia(
+            fn (AssertableInertia $page) => $page->where('photos', ['/storage/images/1_foto.webp']),
+        );
     }
 
     public function test_measuring_is_off_without_settings(): void
