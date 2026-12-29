@@ -4,7 +4,7 @@
 set -euo pipefail
 SCRIPTS="$(cd "$(dirname "$0")/../scripts" && pwd)"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
-mkdir -p "$WORK/bin" "$WORK/units" "$WORK/origin/vps/scripts" "$WORK/site"
+mkdir -p "$WORK/bin" "$WORK/images" "$WORK/units" "$WORK/origin/vps/scripts" "$WORK/site"
 export FAKE="$WORK" PATH="$WORK/bin:$PATH" SITE_DIR="$WORK/site" SYSTEMD_DIR="$WORK/units" APP_URL=https://test.example.com TUNNEL_TRIES=1 MEMINFO="$WORK/meminfo"
 echo 'MemAvailable: 3000000 kB' >"$WORK/meminfo"
 printf 'Size Avail\n60000M 20000M\n' >"$WORK/df"
@@ -16,6 +16,11 @@ case "$*" in
   info*) echo "$FAKE" ;;
   *' build --builder aquatechservice') [ ! -e "$FAKE/failbuild" ] || exit 1; grep '^APP_IMAGE=' "$SITE_DIR/.env" >"$FAKE/built" ;;
   *' up '*web) if grep -qsF "$(cat "$FAKE/broken" 2>/dev/null || echo none)" "$SITE_DIR/.env"; then exit 1; fi ;;
+  *' pg_dump '*) [ ! -e "$FAKE/faildump" ] || exit 1; echo dump ;;
+  *' run --rm --no-deps '*'exec tar -C "$d"'*) tar -C "$FAKE/images" -cf - . ;;
+  *' run --rm --no-deps '*) tar -tf - >"$FAKE/restored" ;;
+  *'DROP SCHEMA'*) cat >"$FAKE/restored-db" ;;
+  *' cms:gebruiker '*) echo "Wachtwoord: geheim123" ;;
   *' exec -T web '*) printf '  X-Robots-Tag: noindex, nofollow\n<div data-server-rendered="true">\n' ;;
   *' logs --no-log-prefix tunnel') if [ -e "$FAKE/names" ]; then printf 'INF Updated to new configuration config="{\\"ingress\\":[{\\"hostname\\":\\"%s\\",\\"service\\":\\"http://web:8080\\"},{\\"service\\":\\"http_status:404\\"}]}" version=1\n' "$(cat "$FAKE/names")"; fi ;;
 esac
@@ -46,7 +51,7 @@ run || fail "install"
 one="$(repo rev-parse HEAD)"; [ "$(version)" = "$one" ] || fail "version"; says 'nog geen tunnel-token'
 grep -qF "{\"current\":\"$one\",\"available\":\"$one\",\"failed\":\"\"" "$WORK/site/update/status/status.json" || fail "status file"
 [ "$(stat -c %a "$WORK/site/secrets")" = 700 ] || fail "secrets folder"
-grep -q 'enable --now aquatechservice-site.timer' "$WORK/systemctl" || fail "timer"
+grep -q 'enable --now aquatechservice-site.timer aquatechservice-site-backup.timer' "$WORK/systemctl" || fail "timer"
 before="$(cat "$WORK/site/secrets/"*)"; rm "$WORK/built"
 run || fail "second run"; says 'al bij'
 [ ! -e "$WORK/built" ] && [ "$(cat "$WORK/site/secrets/"*)" = "$before" ] || fail "built again or changed the secrets"
@@ -73,6 +78,27 @@ echo other.example.com >"$WORK/names"
 if run; then fail "accepted the tunnel of another site"; fi; says 'ander adres'
 grep -q ' rm --stop --force tunnel$' "$WORK/docker" && [ ! -e "$WORK/site/secrets/tunnel_token" ] || fail "tunnel not stopped"
 echo "ok refuses the tunnel of another site"
+
+backups="$WORK/site/back-ups"
+list() { find "$backups" -mindepth 1 -maxdepth 1 -name "*-$1" -printf "%f\n"; }
+[ -n "$(list update)" ] || fail "no back-up before the update"
+repo commit -q --allow-empty -m four; touch "$WORK/faildump"; rm -f "$WORK/built"; before="$(version)"
+if run; then fail "updated without a back-up"; fi; says 'er is niets bijgewerkt'; [ "$(version)" = "$before" ] && [ ! -e "$WORK/built" ] || fail "updated without a back-up"
+rm "$WORK/faildump"; echo one >"$WORK/images/1.png"; echo two >"$WORK/images/2 b.png"
+run --backup || fail "back-up"; first="$(list hand)"; echo new >"$WORK/images/2 b.png"; sleep 1
+run --backup-nightly || fail "nightly back-up"; night="$(list nacht)"
+[ "$(stat -c %a "$backups")" = 700 ] && [ "$backups/$first/images/1.png" -ef "$backups/$night/images/1.png" ] || fail "the same image is there twice"
+[ "$(cat "$backups/$first/images/2 b.png")" = two ] && [ "$(cat "$backups/$night/images/2 b.png")" = new ] || fail "images"
+for day in $(seq 10 28); do mkdir "$backups/202601$day-024000-nacht"; done
+sleep 1; run --backup-nightly || fail "nightly back-up"; [ "$(list nacht | wc -l)" = 14 ] && [ -d "$backups/$first" ] || fail "clean-up of back-ups"
+echo "ok backs up before an update and by itself, keeps 14 nights, stores an image once"
+
+if run --restore ../../etc; then fail "strange name"; fi; says "$first"; [ ! -e "$WORK/restored-db" ] || fail "restored"
+run --restore "$first" || fail "restore"; says 'staat terug'; [ "$(cat "$WORK/restored-db")" = dump ] && grep -q '1.png' "$WORK/restored" || fail "restore"
+[ -n "$(list herstel)" ] || fail "no back-up before the restore"
+if run --user 'x y'; then fail "strange address"; fi; run --user beheer@example.com || fail "user"; says 'geheim123'
+if grep -rqsF geheim123 "$WORK/site"; then fail "the password is stored"; fi
+echo "ok restores, and makes a user"
 
 if grep -E '^(image|builder|system|volume|network|container) prune|^(rm|stop|kill) ' "$WORK/docker"; then fail "touched something that is not of the site"; fi
 if grep -E '^compose ' "$WORK/docker" | grep -v -- "--env-file $WORK/site/.env"; then fail "compose without the settings of the site"; fi

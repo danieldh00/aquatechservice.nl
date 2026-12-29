@@ -30,7 +30,16 @@ Cloudflare DNS -> own tunnel -> apps01: tunnel (cloudflared) -> web (nginx) -> a
   Mount that folder read-only in `app`. For the buttons, let the admin write a request file that a systemd path unit on apps01
   picks up, as `0006-updaten-vanuit-de-app.sh` of the Hub does; the app never gets the Docker socket.
 - **Search engines.** nginx sends `X-Robots-Tag: noindex, nofollow` for every address except `aquatechservice.nl`.
-- **Not there yet:** database migrations and back-ups, because there are no tables. Add both to 0008 with the first migration.
+- **Users of the admin.** `aquatechservice-site gebruiker <e-mail>` on the host makes a user or gives an existing one a new
+  password. It shows the password once, on that terminal only.
+- **Back-ups.** Every night at 02:40 the database and the uploaded images, before every update the database, and by hand with
+  `aquatechservice-site back-up`. They are in `/opt/aquatechservice-site/back-ups/<time>-<kind>`; an image that did not change is
+  a hard link and takes no extra room. Kept: 14 nightly, 10 before an update, 5 of the others. An update does not go on without
+  its back-up. They are on the disk of apps01, so keep the back-up of the VM itself.
+- **Putting one back.** `aquatechservice-site terugzetten <name>`: first backs up what is there, then replaces the database in one
+  transaction and restarts the site, which migrates an older database. Images are added back; newer ones stay.
+  Going back to the previous version after a failed update does not touch the database, so a migration has to work with the
+  previous version too.
 
 # VPS: Laravel + WordPress in Docker
 
