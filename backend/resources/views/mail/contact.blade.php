@@ -5,6 +5,7 @@
         @if ($intro !== null)
             <p style="margin: 0 0 20px">{!! nl2br(e($intro)) !!}</p>
         @endif
+        @if ($rows !== [])
         <table style="width: 100%; border-collapse: collapse">
             @foreach ($rows as $label => $value)
                 <tr>
@@ -13,6 +14,7 @@
                 </tr>
             @endforeach
         </table>
+        @endif
     </div>
 </body>
 </html>

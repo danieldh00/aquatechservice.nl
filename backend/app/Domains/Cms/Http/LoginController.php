@@ -6,6 +6,7 @@ use App\Domains\Cms\Mfa;
 use App\Domains\Cms\MicrosoftLogin;
 use App\Domains\Cms\PendingLogin;
 use App\Domains\Cms\User;
+use App\Support\VisitorNetwork;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -16,10 +17,12 @@ use Inertia\Response;
 
 final class LoginController
 {
-    /** Wrong passwords per minute, for one address and for one account from any address. */
+    /** Wrong passwords per minute: for one account from one address, for one account from any address, and for one visitor. */
     private const int ATTEMPTS = 5;
 
     private const int ATTEMPTS_PER_ACCOUNT = 20;
+
+    private const int ATTEMPTS_PER_VISITOR = 30;
 
     public function show(Request $request, MicrosoftLogin $microsoft): Response
     {
@@ -37,6 +40,7 @@ final class LoginController
         $limits = [
             'login:'.sha1("{$email}|{$request->ip()}") => self::ATTEMPTS,
             'login:'.sha1($email) => self::ATTEMPTS_PER_ACCOUNT,
+            'login-from:'.VisitorNetwork::of($request) => self::ATTEMPTS_PER_VISITOR,
         ];
         foreach ($limits as $key => $attempts) {
             if (RateLimiter::tooManyAttempts($key, $attempts)) {
@@ -59,7 +63,8 @@ final class LoginController
             throw ValidationException::withMessages(['email' => 'Deze combinatie van e-mailadres en wachtwoord klopt niet.']);
         }
 
-        foreach (array_keys($limits) as $key) {
+        // Not the one of the visitor: that would start again with every good password in between.
+        foreach (array_slice(array_keys($limits), 0, 2) as $key) {
             RateLimiter::clear($key);
         }
         $request->session()->regenerate();

@@ -3,6 +3,7 @@
 namespace App\Domains\Statistics;
 
 use App\Domains\Site\PageCache;
+use App\Support\VisitorNetwork;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\RateLimiter;
@@ -15,7 +16,7 @@ final readonly class VisitController
 {
     public const string PATH = '/bezoek';
 
-    /** In a minute from one address. */
+    /** In a minute from one visitor. */
     private const int MAX_PER_VISITOR = 60;
 
     private const string BOTS = '/bot|crawl|spider|slurp|headless|lighthouse|preview|monitor|python|curl|wget/i';
@@ -42,6 +43,6 @@ final readonly class VisitController
             // Only the admin sets this cookie, so this is somebody of the company.
             && ! $request->cookies->has(config()->string('session.cookie'))
             && ! $this->own->contains($request->ip())
-            && RateLimiter::attempt("visit:{$request->ip()}", self::MAX_PER_VISITOR, static fn (): bool => true);
+            && RateLimiter::attempt('visit:'.VisitorNetwork::of($request), self::MAX_PER_VISITOR, static fn (): bool => true);
     }
 }

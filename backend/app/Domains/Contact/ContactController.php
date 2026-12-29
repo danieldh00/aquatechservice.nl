@@ -4,6 +4,7 @@ namespace App\Domains\Contact;
 
 use App\Domains\Site\DatabasePages;
 use App\Domains\Statistics\Source;
+use App\Support\VisitorNetwork;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,11 +17,13 @@ use function Illuminate\Support\defer;
 /** Receives the contact and the quote form, at the address of the old site. Those pages come from the cache, so no session. */
 final class ContactController
 {
-    /** In ten minutes from one address. */
+    /** In ten minutes from one visitor. */
     private const int MAX_PER_VISITOR = 5;
 
-    /** In an hour for the whole site: the copy goes to an address that anyone can fill in. */
-    private const int MAX_TOTAL = 60;
+    /** In an hour for the whole site. The photos have their own limit, because they stay on the disk. */
+    private const int MAX_TOTAL = 300;
+
+    private const int MAX_PHOTOS = 60;
 
     public function __invoke(Request $request, ContactMails $mails, AddressLookup $lookup): JsonResponse|RedirectResponse
     {
@@ -54,13 +57,14 @@ final class ContactController
         if ($validator->fails()) {
             return $this->refuse($request, $validator->errors()->toArray(), 422);
         }
-        foreach (["contact:{$request->ip()}" => [self::MAX_PER_VISITOR, 600], 'contact' => [self::MAX_TOTAL, 3600]] as $key => [$most, $seconds]) {
-            if (! RateLimiter::attempt($key, $most, static fn (): bool => true, $seconds)) {
-                return $this->refuse($request, ['form' => ['Het formulier is te vaak verstuurd. Probeer het later opnieuw of bel ons.']], 429);
-            }
+        if (! $this->allows('contact:'.VisitorNetwork::of($request), self::MAX_PER_VISITOR, 600) || ! $this->allows('contact', self::MAX_TOTAL, 3600)) {
+            return $this->refuse($request, ['form' => ['Het formulier is te vaak verstuurd. Probeer het later opnieuw of bel ons.']], 429);
+        }
+        $photo = $request->file('photo');
+        if ($photo !== null && ! $this->allows('contact-photo', self::MAX_PHOTOS, 3600)) {
+            return $this->refuse($request, ['photo' => ['Op dit moment kan er geen foto mee. Verstuur het formulier zonder foto.']], 429);
         }
 
-        $photo = $request->file('photo');
         $source = Source::fromRequest($request);
         $sent = ContactRequest::query()->create([
             'first_name' => $request->string('first_name')->toString(),
@@ -77,6 +81,11 @@ final class ContactController
         defer(static fn (): bool => $mails->send($sent));
 
         return $this->answer($request, $thanks);
+    }
+
+    private function allows(string $key, int $most, int $seconds): bool
+    {
+        return (bool) RateLimiter::attempt($key, $most, static fn (): bool => true, $seconds);
     }
 
     /** What the visitor typed as an address, or else the one of the postcode. Never a reason to refuse the form. */
