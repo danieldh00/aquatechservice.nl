@@ -31,6 +31,7 @@ class User extends Authenticatable
         self::deleting(static function (self $user): void {
             if (! $user->isForceDeleting()) {
                 $user->unlinkMicrosoft();
+                $user->removeMfa();
                 $user->update(['password' => Str::random(60)]);
             }
         });
@@ -40,6 +41,14 @@ class User extends Authenticatable
     {
         // Not decrypted, so that a wrong key of the app never looks like no MFA.
         return $this->getRawOriginal('mfa_secret') !== null;
+    }
+
+    /** Stands for the MFA the user has now, without giving anything away; null without MFA. */
+    public function mfaMark(): ?string
+    {
+        $secret = $this->getRawOriginal('mfa_secret');
+
+        return is_string($secret) ? hash('sha256', $secret) : null;
     }
 
     public function recoveryCodesLeft(): int

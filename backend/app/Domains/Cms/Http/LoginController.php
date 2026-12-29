@@ -99,6 +99,8 @@ final class LoginController
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+        // The Back button must not show the last screens any more.
+        Inertia::clearHistory();
 
         return redirect('/login');
     }
