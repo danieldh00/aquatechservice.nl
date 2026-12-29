@@ -13,8 +13,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Keeps the finished public pages, so that a visit takes no query and no rendering. Every change of the content clears
- * all of them. Only the addresses of the sitemap are kept: the site also answers to endless variants of the locations,
- * which would fill the disk.
+ * all of them. Only the addresses of the sitemap are kept, each of them once: the site also answers to endless variants
+ * of the locations and to every other way to write an address, which would fill the disk.
  */
 final readonly class PageCache
 {
@@ -32,7 +32,7 @@ final readonly class PageCache
 
         /** @var Response $response */
         $response = $next($request);
-        if ($key !== null && $this->isComplete($request, $response)) {
+        if ($key !== null && $this->isWrittenPlainly($request) && $this->isComplete($request, $response)) {
             self::store()->put($key, [
                 'content' => $response->getContent(),
                 'headers' => array_filter([
@@ -89,7 +89,20 @@ final readonly class PageCache
             return null;
         }
 
-        return hash('xxh128', implode('|', [$version, $build, $isVisit ? 'visit' : 'document', $request->url()]));
+        return hash('xxh128', implode('|', [$version, $build, $isVisit ? 'visit' : 'document', $request->getSchemeAndHttpHost(), $path]));
+    }
+
+    /**
+     * Whether this answer may be kept for everybody: a page repeats the address as it was asked, so only one that is written
+     * as the links on the site do. Not after a HEAD, that has no content.
+     */
+    private function isWrittenPlainly(Request $request): bool
+    {
+        $path = trim($request->decodedPath(), '/');
+        // What a browser does with a link: only encode what cannot be in an address.
+        $plain = preg_replace_callback('#[^A-Za-z0-9\-._~!$&\'()*+,;=:@/]#', static fn (array $found): string => rawurlencode($found[0]), $path);
+
+        return $request->isMethod('GET') && $request->getRequestUri() === "/{$plain}";
     }
 
     /**

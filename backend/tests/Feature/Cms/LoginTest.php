@@ -62,6 +62,18 @@ final class LoginTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_one_visitor_cannot_go_through_many_accounts(): void
+    {
+        $this->user();
+        for ($i = 0; $i < 30; $i++) {
+            $this->post('/login', ['email' => "iemand{$i}@example.com", 'password' => 'fout']);
+        }
+        $good = ['email' => 'beheer@example.com', 'password' => 'geheim-wachtwoord'];
+        $this->post('/login', $good)->assertSessionHasErrors('email');
+        $this->assertGuest();
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.9'])->post('/login', $good)->assertRedirect('/dashboard');
+    }
+
     public function test_changing_the_password_needs_the_current_one(): void
     {
         $user = $this->user();

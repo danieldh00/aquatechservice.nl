@@ -206,14 +206,14 @@ final readonly class SettingsController
     private function contactFields(): array
     {
         $request = 'Aanvraag';
-        $copy = 'Kopie voor de bezoeker';
+        $confirmation = 'Bevestiging voor de bezoeker';
 
         return [
             Field::textarea(Settings::RECIPIENTS, 'Aanvragen mailen naar', section: $request, hint: 'Een of meer e-mailadressen, elk op een eigen regel.'),
             Field::text(Settings::SUBJECT, 'Onderwerp', section: $request, hint: 'De naam van de bezoeker komt erachter.'),
-            Field::checkbox(Settings::SEND_COPY, 'De bezoeker krijgt een kopie', section: $copy),
-            Field::text(Settings::COPY_SUBJECT, 'Onderwerp van de kopie', section: $copy),
-            Field::textarea(Settings::COPY_TEXT, 'Tekst boven de kopie', section: $copy),
+            Field::checkbox(Settings::SEND_COPY, 'De bezoeker krijgt een bevestiging', section: $confirmation),
+            Field::text(Settings::COPY_SUBJECT, 'Onderwerp van de bevestiging', section: $confirmation),
+            Field::textarea(Settings::COPY_TEXT, 'Tekst van de bevestiging', section: $confirmation, hint: 'Alleen deze tekst gaat mee, niet wat de bezoeker heeft ingevuld. Leeg is geen bevestiging.'),
         ];
     }
 

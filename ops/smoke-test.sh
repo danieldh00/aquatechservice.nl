@@ -60,6 +60,17 @@ sleep 1
 [ "$(docker compose exec -T db psql -U app -d aquatechservice -Atc 'select count(mail_error) from contact_requests')" = 1 ] \
   || { echo 'WRONG the contact form' >&2; exit 1; }
 echo 'ok    contact form'
+# upload <address> <megabytes>: the status of a form with a photo of that size.
+upload() {
+  docker compose exec -T web sh -c 'head -c "$2"000000 /dev/zero > /tmp/photo.png; curl -s -o /dev/null -w "%{http_code}" -H "Accept: application/json" \
+    -F "photo=@/tmp/photo.png" "http://127.0.0.1:8080$1"; rm /tmp/photo.png' sh "$1" "$2"
+}
+# 422 is Laravel, that got all of it and misses the other fields; 413 is nginx.
+[ "$(upload /contact/vraag/indienen 9)" = 422 ] || { echo 'WRONG a photo with the contact form' >&2; exit 1; }
+[ "$(upload /contact/vraag/indienen 14)" = 413 ] || { echo 'WRONG a photo that is too large' >&2; exit 1; }
+[ "$(upload /login 2)" = 413 ] || { echo 'WRONG a large request to another address' >&2; exit 1; }
+echo 'ok    uploads'
+docker compose exec -T app php artisan cache:opruimen
 expect /robots.txt 'Sitemap:'
 headers="$(docker compose exec -T web wget -qSO /dev/null http://127.0.0.1:8080/css/style.css 2>&1)"
 grep -qi 'X-Robots-Tag: noindex' <<< "$headers" || { echo 'WRONG no noindex outside aquatechservice.nl' >&2; exit 1; }

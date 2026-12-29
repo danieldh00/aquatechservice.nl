@@ -8,6 +8,7 @@ use App\Domains\Settings\Settings;
 use App\Domains\Site\PageCache;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RemoveTrailingSlash;
+use App\Support\PruneCacheCommand;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -33,7 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo('/dashboard');
         $middleware->web(append: [HandleInertiaRequests::class]);
     })
-    ->withCommands([MakeUserCommand::class, UpdateCommand::class, ClarityUpdateCommand::class])
+    ->withCommands([MakeUserCommand::class, UpdateCommand::class, ClarityUpdateCommand::class, PruneCacheCommand::class])
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),

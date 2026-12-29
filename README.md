@@ -120,7 +120,12 @@ the index, twice a day and far within the limit of Google of 2000 questions a da
 ## The contact form
 A sent form is kept in `contact_requests` first and mailed after the answer to the visitor, through Microsoft Graph
 (`GraphMailer`). When that fails the request stays in the admin with the reason, and a button there mails it again. The photo is
-on the private disk, only the admin shows it, and it goes away when the request is deleted for good.
+on the private disk, only the admin shows it, and it goes away when the request is deleted for good. The visitor gets a
+confirmation with only the text of the settings: anyone can fill in any address, so nothing of the form goes there.
+
+`ContactController` limits the forms per visitor and per hour, with a limit of their own for photos. An IPv6 connection counts as
+one visitor (`VisitorNetwork`). nginx only lets large requests through at the addresses with uploads: a new screen with images
+needs its address in `ops/docker/web/nginx.conf`, and `UploadAddressesTest` says so when it is missing.
 
 Instead of the address field of the old site there are a postcode and house number (`AddressFields.vue`); `/contact/adres` gives the
 street and town from the BAG, through PDOK without a key (`AddressLookup`, kept for a day). It is only a help: the server looks the
@@ -144,7 +149,8 @@ not when it is gone for good: `deleted_old_contact_requests` keeps its old numbe
 `PageCache` keeps every finished public page of the sitemap, as a document and as an Inertia visit. A saved or deleted model of
 `App\Domains\Site\Models` clears all of them, and so does a start of the container. A change straight in the database does not:
 run `php artisan cache:clear pages`. The response header `X-Page-Cache` says `hit`, `miss` or `bypass`. The public site has no
-session and no cookies; keep it that way, or the pages cannot be shared between visitors.
+session and no cookies; keep it that way, or the pages cannot be shared between visitors. Every fifteen minutes the app container
+runs `cache:opruimen`, that removes the expired files of the file cache; Laravel does not do that itself.
 
 ## Development
 Needs PHP 8.5 (with `pdo_pgsql`), Composer, Node 24 and a PostgreSQL server with a role `app` that may make databases
