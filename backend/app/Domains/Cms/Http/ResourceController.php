@@ -5,6 +5,7 @@ namespace App\Domains\Cms\Http;
 use App\Domains\Cms\Images;
 use App\Domains\Cms\Resources\Field;
 use App\Domains\Cms\Resources\Resource;
+use App\Domains\Seo\SeoTips;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,8 +14,10 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /** The list, the form, saving and deleting for every Resource. Its class comes from the route. */
-final class ResourceController
+final readonly class ResourceController
 {
+    public function __construct(private SeoTips $tips) {}
+
     public function index(Request $request): Response|RedirectResponse
     {
         $resource = $this->resource($request);
@@ -169,6 +172,8 @@ final class ResourceController
                     'locked' => $item !== null && $resource->locked($field, $item),
                 ];
             }, $resource->fields()),
+            // Measured again after every save, because that clears the cache.
+            'seoTips' => $item === null ? null : $this->tips->for($item),
             ...($item === null ? [] : $resource->extraProps($item)),
         ]);
     }

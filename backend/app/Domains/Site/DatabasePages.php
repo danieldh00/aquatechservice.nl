@@ -29,32 +29,59 @@ final readonly class DatabasePages implements PageContent
 
     public const string THANKS = 'bedankt/voor/het/indienen/van/het/contactformulier';
 
-    private const string DEFAULT_TITLE = 'AquaTech Service | Home';
+    public const string DEFAULT_TITLE = 'AquaTech Service | Home';
 
     /** How many location pages the footer links to. */
     private const int FOOTER_LOCATIONS = 5;
 
     public function find(string $path): ?SitePage
     {
+        if ($path === self::THANKS) {
+            return $this->page('ThanksPage', [], ['title' => self::DEFAULT_TITLE]);
+        }
+        $item = $this->item($path);
+
+        return match (true) {
+            $item instanceof Service => $this->service($item),
+            $item instanceof Project => $this->project($item),
+            $item instanceof Page => isset(self::FIXED[$path]) ? $this->fixed($path, $item) : $this->location($item),
+            default => null,
+        };
+    }
+
+    /** The row whose content an address shows; null when there is none. */
+    public function item(string $path): Page|Service|Project|null
+    {
         // PostgreSQL refuses text with this character.
         if (str_contains($path, "\0")) {
             return null;
         }
-        if ($path === self::THANKS) {
-            return $this->page('ThanksPage', [], ['title' => self::DEFAULT_TITLE]);
-        }
         if (isset(self::FIXED[$path])) {
-            return $this->fixed($path, Page::query()->where('name', self::FIXED[$path])->firstOrFail());
+            return Page::query()->where('name', self::FIXED[$path])->firstOrFail();
         }
 
         [$kind, $slug] = [...explode('/', $path, 2), ''];
 
         return match ($kind) {
-            'diensten' => $this->service($slug),
-            'project' => $this->project($slug),
-            'hvtberegening' => $this->location($slug),
+            'diensten' => $this->bySlug(Service::query(), $slug)->first(),
+            'project' => $this->bySlug(Project::query(), $slug)->first(),
+            'hvtberegening' => $this->byPartOfName($slug),
             default => null,
         };
+    }
+
+    /**
+     * The address of every location page, and the row that it shows. That can be another page: see byPartOfName().
+     *
+     * @return list<array{id: int, path: string, shows: int}>
+     */
+    public function locationAddresses(): array
+    {
+        return array_values($this->locations()->get(['id', 'name'])->map(fn (Page $page): array => [
+            'id' => $page->id,
+            'path' => $this->locationPath($page),
+            'shows' => $this->byPartOfName($this->locationSlug($page))->id ?? $page->id,
+        ])->all());
     }
 
     public function sitemapPaths(): array
@@ -129,12 +156,10 @@ final readonly class DatabasePages implements PageContent
         };
     }
 
-    private function service(string $slug): ?SitePage
+    private function service(Service $service): SitePage
     {
-        $service = $this->bySlug(Service::query()->with('photos'), $slug)->first();
-
         // The old site never showed the author of a service, although its CMS had the field.
-        return $service === null ? null : $this->page('ServicePage', [
+        return $this->page('ServicePage', [
             ...$this->banner($service->title, $service->image),
             ...$this->intro(e($service->intro), $service->text1),
             'photos' => $service->photos->map(fn (ServicePhoto $photo): string => $this->image($photo->image))->all(),
@@ -147,11 +172,9 @@ final readonly class DatabasePages implements PageContent
         ], $this->seo($service->title, $service->meta_description, $service->meta_keywords, null));
     }
 
-    private function project(string $slug): ?SitePage
+    private function project(Project $project): SitePage
     {
-        $project = $this->bySlug(Project::query()->with('photos'), $slug)->first();
-
-        return $project === null ? null : $this->page('ProjectPage', [
+        return $this->page('ProjectPage', [
             ...$this->banner($project->title, $project->image),
             ...$this->intro(e($project->intro), $project->text1),
             'photos' => $project->photos->map(fn (ProjectPhoto $photo): array => $this->block($photo->image, $photo->text))->all(),
@@ -163,15 +186,19 @@ final readonly class DatabasePages implements PageContent
      * Search engines know addresses that only work because of that (/hvtberegening/maarsbergen), so this does the same:
      * capitals and accents do not matter, and % and _ stand for any text and any character.
      */
-    private function location(string $slug): ?SitePage
+    private function byPartOfName(string $slug): ?Page
     {
-        $page = Page::query()
+        return Page::query()
             ->whereRaw("lower(unaccent(name)) LIKE lower(unaccent(?)) ESCAPE ''", ['%'.rtrim($slug).'%'])
             ->orderBy('id')
             ->first();
+    }
+
+    private function location(Page $page): SitePage
+    {
         $home = Page::query()->where('name', Page::HOME)->firstOrFail();
 
-        return $page === null ? null : $this->page('LocationPage', $this->landing($page, $home), $this->pageSeo($page));
+        return $this->page('LocationPage', $this->landing($page, $home), $this->pageSeo($page));
     }
 
     /**

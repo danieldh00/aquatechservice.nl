@@ -1,0 +1,19 @@
+import type { SeoFinding, SeoLevel } from './model'
+
+/** How sure a tip is. */
+export const LEVELS: Record<SeoLevel, { label: string; hint: string }> = {
+  error: { label: 'Fout', hint: 'Dit werkt niet.' },
+  advice: { label: 'Advies van Google', hint: 'Google raadt dit aan in zijn documentatie.' },
+  rule: { label: 'Vuistregel', hint: 'Google noemt hier geen grens; deze is van ons.' },
+}
+
+/** The findings of one check together, in the order they come in. */
+export function byCheck(tips: SeoFinding[]): [SeoFinding, ...SeoFinding[]][] {
+  const groups = new Map<string, [SeoFinding, ...SeoFinding[]]>()
+  for (const tip of tips) {
+    const group = groups.get(tip.check)
+    if (group) group.push(tip)
+    else groups.set(tip.check, [tip])
+  }
+  return [...groups.values()]
+}

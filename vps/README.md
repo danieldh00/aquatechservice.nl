@@ -2,6 +2,7 @@
 
 - `0001` to `0006`: the old sites on a VPS, described from "VPS: Laravel + WordPress in Docker" on.
 - `0007` and `0008`: the new site (`backend/`, `frontend/`, `ops/`) on apps01, started from the Proxmox host.
+- `0009`: checks every known address from outside, for the switch of aquatechservice.nl to the new site.
 
 # The new site on apps01
 
@@ -21,7 +22,8 @@ Cloudflare DNS -> own tunnel -> apps01: tunnel (cloudflared) -> web (nginx) -> a
 - **PostgreSQL has its own container**, on a network without a way out.
 - **Tunnel.** `aquatechservice` in the Cloudflare dashboard, Networking > Tunnels, with the public hostname of the site ->
   `http://web:8080`. The script asks for its token, hidden; it goes to apps01 over stdin and is only stored there. A token of a
-  tunnel with other addresses, such as the one of the Hub, is refused.
+  tunnel with other addresses, such as the one of the Hub, is refused. Next to the test address only `aquatechservice.nl` and
+  `www.aquatechservice.nl` may be on it.
 - **Updates.** `0008-nieuwe-site-bijwerken.sh` runs on apps01 every 15 minutes: it builds each new commit of the followed branch
   (`BRANCH` in `/opt/aquatechservice-site/.env`, default `main`), checks the pages and goes back to the previous version when
   they fail. By hand, on the host: `aquatechservice-site controleren` (only looks) and `aquatechservice-site bijwerken` (at once).
@@ -48,6 +50,38 @@ Cloudflare DNS -> own tunnel -> apps01: tunnel (cloudflared) -> web (nginx) -> a
   transaction and restarts the site, which migrates an older database. Files are added back; newer ones stay.
   Going back to the previous version after a failed update does not touch the database, so a migration has to work with the
   previous version too.
+
+## The switch of aquatechservice.nl
+
+Only after Daniël's go. The test address keeps working and `APP_URL` stays the test address: canonical, sitemap, noindex,
+Analytics and the links in mails look at the address of the visitor.
+
+The zone (read on 2026-12-29): same Cloudflare account as the tunnel, SSL strict, "Always Use HTTPS" on, no page rules and no
+redirect, cache or other rules. http goes to https at Cloudflare; www answers by itself, without a redirect. Leave all of that.
+
+Before:
+1. apps01 runs a version with 0009 in it. An older 0008 sees the new addresses as the tunnel of another site: it stops the tunnel
+   and removes the token.
+2. The contact form works: Microsoft 365 connected, recipients set, a test mail and a sent form received.
+3. Export the zone (Cloudflare, DNS > Records > Export) and keep the file outside the repository. The records of the root and `www`
+   in it are the way back. Look for other names that point to the old hosting: they stop when it does.
+4. `0009-omzetting-controleren.sh test` is good, and `aquatechservice-site back-up` is made.
+
+The switch:
+1. Tunnel `aquatechservice`: add `aquatechservice.nl` and `www.aquatechservice.nl` -> `http://web:8080`, before the last rule (404).
+   This does nothing yet, because DNS still points to the old hosting.
+2. DNS: replace the A, AAAA or CNAME records of the root and `www` by a proxied CNAME to `<tunnel id>.cfargotunnel.com`. Nothing
+   else: MX, TXT (SPF, DMARC), DKIM, autodiscover and all other records stay.
+3. Purge the cache of the zone, so that no file of the old hosting stays.
+
+After:
+1. `0009-omzetting-controleren.sh nieuw`: every address on both hosts, http, noindex, canonical.
+2. Send the form on the real address; the mail and the copy arrive, and the link in the mail opens the admin.
+3. Mail in both directions with an address outside; a new export differs from the first one only in the root and `www`.
+4. After the next quarter of an hour the site still answers (0008 has looked at the tunnel). Then Search Console: send the sitemap.
+
+Back: put the old records of the root and `www` back and purge the cache; `0009-omzetting-controleren.sh oud` tells whether it worked.
+The addresses on the tunnel may stay. This only works while the old hosting is still there.
 
 # VPS: Laravel + WordPress in Docker
 

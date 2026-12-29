@@ -22,7 +22,7 @@ case "$*" in
   *'DROP SCHEMA'*) cat >"$FAKE/restored-db" ;;
   *' cms:gebruiker '*) echo "Wachtwoord: geheim123" ;;
   *' exec -T web '*) printf '  X-Robots-Tag: noindex, nofollow\n<div data-server-rendered="true">\n' ;;
-  *' logs --no-log-prefix tunnel') if [ -e "$FAKE/names" ]; then printf 'INF Updated to new configuration config="{\\"ingress\\":[{\\"hostname\\":\\"%s\\",\\"service\\":\\"http://web:8080\\"},{\\"service\\":\\"http_status:404\\"}]}" version=1\n' "$(cat "$FAKE/names")"; fi ;;
+  *' logs --no-log-prefix tunnel') if [ -e "$FAKE/names" ]; then printf 'INF Updated to new configuration config="{\\"ingress\\":['; for name in $(cat "$FAKE/names"); do printf '{\\"hostname\\":\\"%s\\",\\"service\\":\\"http://web:8080\\"},' "$name"; done; printf '{\\"service\\":\\"http_status:404\\"}]}" version=1\n'; fi ;;
 esac
 SH
 printf '#!/bin/sh\necho "$*" >>"$FAKE/systemctl"\n' >"$WORK/bin/systemctl"
@@ -76,7 +76,11 @@ echo "ok goes back when a version is broken, and on with the next; tries a faile
 
 printf token >"$WORK/site/secrets/tunnel_token"; echo test.example.com >"$WORK/names"
 run || fail "tunnel"; says 'tunnel actief voor test.example.com'; grep -q -- '--force-recreate --no-deps tunnel' "$WORK/docker" || fail "a new token needs a new container"
-echo other.example.com >"$WORK/names"
+echo test.example.com aquatechservice.nl www.aquatechservice.nl >"$WORK/names"
+run || fail "tunnel with the real site"; says 'tunnel actief voor aquatechservice.nl test.example.com www.aquatechservice.nl'
+[ -s "$WORK/site/secrets/tunnel_token" ] || fail "refused the real site"
+echo "ok the tunnel can also serve the real site"
+echo test.example.com other.example.com >"$WORK/names"
 if run; then fail "accepted the tunnel of another site"; fi; says 'ander adres'
 grep -q ' rm --stop --force tunnel$' "$WORK/docker" && [ ! -e "$WORK/site/secrets/tunnel_token" ] || fail "tunnel not stopped"
 echo "ok refuses the tunnel of another site"

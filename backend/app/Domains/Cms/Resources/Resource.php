@@ -113,7 +113,7 @@ abstract class Resource
     {
         return [
             Field::textarea('meta_description', 'Meta omschrijving', section: 'Zoekmachines'),
-            Field::textarea('meta_keywords', 'Meta keywords', section: 'Zoekmachines'),
+            Field::textarea('meta_keywords', 'Meta keywords', section: 'Zoekmachines', hint: 'Google gebruikt dit veld niet.'),
             Field::text('meta_author', 'Meta auteur', section: 'Zoekmachines'),
         ];
     }

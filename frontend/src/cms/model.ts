@@ -105,3 +105,31 @@ export interface UpdateState {
   } | null
   run: UpdateRun | null
 }
+
+export type SeoLevel = 'error' | 'advice' | 'rule'
+
+/** What an SEO check says (backend/app/Domains/Seo/Check.php). */
+export interface SeoCheck {
+  check: string
+  level: SeoLevel
+  title: string
+  advice: string
+  /** Page of Google with the explanation. */
+  source: string | null
+}
+
+/** Where a check found something, and what it measured there. */
+export interface SeoFinding extends SeoCheck {
+  /** Label of the field, or '' for the whole page. */
+  place: string
+  detail: string
+}
+
+export interface SeoGroup extends SeoCheck {
+  pages: {
+    label: string
+    path: string | null
+    editPath: string
+    tips: { place: string; detail: string }[]
+  }[]
+}
