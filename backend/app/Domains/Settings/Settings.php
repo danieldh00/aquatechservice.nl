@@ -40,6 +40,9 @@ final class Settings
 
     public const string CLARITY_ID = 'microsoft_clarity_id';
 
+    /** Internet addresses of the company itself, one per line: their visits do not count (App\Domains\Statistics\OwnAddresses). */
+    public const string OWN_ADDRESSES = 'own_addresses';
+
     /** Token to read the figures of Clarity. */
     public const string CLARITY_TOKEN = 'microsoft_clarity_token';
 
