@@ -9,12 +9,14 @@ use App\Domains\Builder\ImageLibrary;
 use App\Domains\Builder\Layouts;
 use App\Domains\Builder\PageLayout;
 use App\Domains\Builder\StartBlocks;
+use App\Domains\Cms\Http\PagePreview;
 use App\Domains\Cms\Images;
 use App\Domains\Cms\Resources\Pages;
 use App\Domains\Site\DatabasePages;
 use App\Domains\Site\Models\Page;
 use App\Domains\Site\SiteLists;
 use App\Support\SiteStyles;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -51,8 +53,9 @@ final readonly class BuilderController
             'uploadPath' => self::PATH.'/foto',
             'formPath' => (new Pages)->editPath($id),
             'indexPath' => (new Pages)->indexPath(),
+            'isDraft' => $page->is_draft,
             'state' => $this->state($page, Layouts::of($id), true),
-            'pages' => $this->pages(),
+            'pages' => $this->pages($page),
             'images' => $this->images->paths(),
             'lists' => [
                 'services' => SiteLists::services(),
@@ -61,7 +64,7 @@ final readonly class BuilderController
                 'steps' => SiteLists::steps(),
                 'locations' => SiteLists::locations(),
             ],
-            'footer' => $this->site->find($address)->footer ?? ['services' => [], 'locations' => []],
+            'footer' => $this->site->of($page)->footer,
             'styles' => SiteStyles::urls(),
         ]);
     }
@@ -130,16 +133,9 @@ final readonly class BuilderController
     {
         $page = $this->page($id);
         $layout = Layouts::of($id);
-        $shown = $this->site->find($this->address($page)) ?? abort(404);
-        $built = BuiltPage::make($shown, $layout->draft ?? $layout->published ?? StartBlocks::of($page));
-        // The document of the public site; the middleware of the admin already chose its own.
-        Inertia::setRootView('app');
+        $built = BuiltPage::make($this->site->of($page), $layout->draft ?? $layout->published ?? StartBlocks::of($page));
 
-        return Inertia::render($built->component, [
-            ...$built->props,
-            'seo' => [...$built->seo, 'canonical' => $request->url()],
-            'footer' => $built->footer,
-        ]);
+        return PagePreview::render($built, $request);
     }
 
     /** @return array<string, mixed> */
@@ -174,7 +170,7 @@ final readonly class BuilderController
     /** Rows without a page of their own, such as the proof for Google, cannot be built. */
     private function page(int $id): Page
     {
-        $page = Page::query()->findOrFail($id);
+        $page = Page::withDrafts()->findOrFail($id);
         abort_unless(self::canBuild($page), 404);
 
         return $page;
@@ -193,10 +189,11 @@ final readonly class BuilderController
         return is_string($fixed) ? $fixed : 'hvtberegening/'.SiteLists::locationSlug($page);
     }
 
-    /** @return list<array{id: int, name: string, address: string}> Every page that can be built, to go there or to link to. */
-    private function pages(): array
+    /** @return list<array{id: int, name: string, address: string}> Every page that can be built, to go there or to link to: nothing can link to a draft. */
+    private function pages(Page $current): array
     {
-        return array_values(Page::query()->orderBy('id')->get(['id', 'name', 'title'])->filter(self::canBuild(...))
+        return array_values(Page::withDrafts()->where(static fn (Builder $query): Builder => $query->where('is_draft', false)->orWhere('id', $current->id))
+            ->orderBy('id')->get(['id', 'name', 'title'])->filter(self::canBuild(...))
             ->map(fn (Page $page): array => [
                 'id' => $page->id,
                 'name' => $page->name === Page::HOME ? 'Home' : ($page->title ?? $page->name),

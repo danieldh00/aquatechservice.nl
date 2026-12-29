@@ -40,6 +40,8 @@ export interface BuilderProps {
   uploadPath: string
   formPath: string
   indexPath: string
+  /** Visitors do not see this page yet, whatever is published here. */
+  isDraft: boolean
   state: LayoutState
   pages: PageChoice[]
   images: string[]

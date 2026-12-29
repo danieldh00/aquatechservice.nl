@@ -22,6 +22,8 @@ use App\Domains\Cms\MicrosoftLogin;
 use App\Domains\Cms\Resources\ContactRequests;
 use App\Domains\Cms\Resources\Resource;
 use App\Domains\Contact\TurnstileController;
+use App\Domains\Locations\Http\BulkPagesController;
+use App\Domains\Locations\Http\DraftsController;
 use App\Domains\Monitor\TokenController;
 use App\Domains\SearchConsole\ConnectionController;
 use App\Domains\SearchConsole\FiguresController;
@@ -97,6 +99,17 @@ Route::middleware(['auth', RequireMfa::class])->group(function (): void {
     Route::get(ArchiveController::PATH, [ArchiveController::class, 'index']);
     Route::post(ArchiveController::PATH.'/terugzetten', [ArchiveController::class, 'restore']);
     Route::post(ArchiveController::PATH.'/verwijderen', [ArchiveController::class, 'destroy']);
+
+    // Many location pages from one example, and the drafts that come out of it.
+    Route::get(BulkPagesController::PATH, [BulkPagesController::class, 'show']);
+    Route::middleware('throttle:60,1,bulk')->group(function (): void {
+        Route::post(BulkPagesController::PATH, [BulkPagesController::class, 'check']);
+        Route::post(BulkPagesController::PATH.'/voorbeeld', [BulkPagesController::class, 'preview']);
+        Route::post(BulkPagesController::PATH.'/aanmaken', [BulkPagesController::class, 'store']);
+        Route::post(DraftsController::PUBLISH, [DraftsController::class, 'publish']);
+    });
+    Route::get(DraftsController::PATH, [DraftsController::class, 'index']);
+    Route::get(DraftsController::PATH.'/{id}/voorbeeld', [DraftsController::class, 'preview'])->where('id', '[0-9]{1,9}');
 
     // The page builder. Each limit has a name of its own: without one all limits of a user share one counter.
     Route::prefix(BuilderController::PATH)->group(function (): void {
