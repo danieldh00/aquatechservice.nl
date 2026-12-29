@@ -47,9 +47,12 @@ proposal with a number that is not on the page is dropped, and nothing is saved 
 
 ## Google Search Console
 `App\Domains\SearchConsole` shows on `/google-cijfers` how the site does in Google: searches, pages, the state of the sitemap and
-which pages are in the index. It only reads (scope `webmasters.readonly`). Google does not allow the sign-in with a code of
+which pages are in the index. The figures only need the scope `webmasters.readonly`. Google does not allow the sign-in with a code of
 Microsoft 365 for this, so it works with the key of a service account: Instellingen, Google Search Console has the command that
-makes it, takes the key file (kept encrypted) and shows the address that an owner of the property adds as a user. The figures are
+makes it and takes the key file (kept encrypted). Google has refused the address of a new service account as a user since April
+2026 ("email not found"), so the site proves itself: Koppelen asks the Site Verification API for a file name, `/google….html`
+answers with it (`VerificationFileController`), and the account becomes an owner of `https://aquatechservice.nl/`. That works only
+on the real site, and the file has to stay. When the owner did add the account to the domain property, it uses that. The figures are
 kept for six hours; the index is asked per page, in groups and only when the user clicks, within the limit of Google of 2000 a day.
 
 ## The contact form

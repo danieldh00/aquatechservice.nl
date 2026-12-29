@@ -15,14 +15,17 @@ final readonly class ConnectionController
 {
     public const string PATH = SettingsController::PATH.'/search-console';
 
-    /** The property to use, the one with the most in it first. */
-    private const array SITES = ['sc-domain:aquatechservice.nl', 'https://aquatechservice.nl/', 'https://www.aquatechservice.nl/'];
+    /** The property of the owner, with the most in it. The account only sees it when the owner added it as a user. */
+    private const string DOMAIN = 'sc-domain:aquatechservice.nl';
+
+    /** The property that the website makes itself otherwise. */
+    private const string SITE = 'https://aquatechservice.nl/';
 
     /** For Google Cloud Shell: makes what the key needs, in a project of its own. A second run goes on with that project. */
     private const string COMMANDS = <<<'SH'
         P="$(gcloud projects list --filter='name="Aquatech zoekcijfers"' --format='value(projectId)' --limit=1)" &&
         { [ -n "$P" ] || { P="aquatech-zoek-$(date +%s)" && gcloud projects create "$P" --name="Aquatech zoekcijfers"; }; } &&
-        gcloud services enable searchconsole.googleapis.com --project="$P" &&
+        gcloud services enable searchconsole.googleapis.com siteverification.googleapis.com --project="$P" &&
         S="website@$P.iam.gserviceaccount.com" &&
         { gcloud iam service-accounts describe "$S" --project="$P" >/dev/null 2>&1 ||
           { gcloud iam service-accounts create website --project="$P" && sleep 10; }; } &&
@@ -34,11 +37,15 @@ final readonly class ConnectionController
 
     public function show(): Response
     {
+        $email = $this->google->email();
+        $project = preg_match('/@([a-z0-9-]+)\.iam\.gserviceaccount\.com$/D', $email, $match) === 1 ? '?project='.$match[1] : '';
+
         return Inertia::render('SearchConsolePage', [
             'path' => self::PATH,
             'figuresPath' => FiguresController::PATH,
             'commands' => self::COMMANDS,
-            'email' => $this->google->email(),
+            'enablePath' => 'https://console.cloud.google.com/apis/library/siteverification.googleapis.com'.$project,
+            'email' => $email,
             'site' => $this->google->site(),
         ]);
     }
@@ -61,30 +68,38 @@ final readonly class ConnectionController
         } catch (SearchConsoleFailed $failed) {
             return back()->withErrors(['key' => $failed->getMessage()]);
         }
-        $this->settings->save([Settings::SEARCH_EMAIL => $email, Settings::SEARCH_KEY => $key, Settings::SEARCH_SITE => '']);
+        $isSame = $email === $this->settings->get(Settings::SEARCH_EMAIL);
+        $this->settings->save([
+            Settings::SEARCH_EMAIL => $email, Settings::SEARCH_KEY => $key, Settings::SEARCH_SITE => '',
+            Settings::SEARCH_FILE => $isSame ? $this->settings->get(Settings::SEARCH_FILE) : '',
+        ]);
 
         return back()->with('status', 'De sleutel werkt en is opgeslagen.');
     }
 
-    /** Looks for the site among the properties that the account may read. */
-    public function connect(): RedirectResponse
+    /** Takes the property of the owner when the account may read it, and otherwise proves that the site is ours. */
+    public function connect(Request $request): RedirectResponse
     {
         try {
-            $sites = $this->google->sites();
+            $site = in_array(self::DOMAIN, $this->google->sites(), true) ? self::DOMAIN : self::SITE;
+            if ($site === self::SITE) {
+                // Google reads the file on the real site, which another server does not have.
+                if (! in_array($request->getHost(), (array) config('site.hosts'), true)) {
+                    return back()->withErrors(['site' => 'Koppelen kan alleen in het beheer van de echte site, aquatechservice.nl.']);
+                }
+                $this->google->own(self::SITE);
+            }
         } catch (SearchConsoleFailed $failed) {
             return back()->withErrors(['site' => $failed->getMessage()]);
         }
-        $site = array_values(array_intersect(self::SITES, $sites))[0] ?? '';
         $this->settings->save([Settings::SEARCH_SITE => $site]);
 
-        return $site === ''
-            ? back()->withErrors(['site' => 'Het account van de website ziet aquatechservice.nl nog niet in Search Console. Net toegevoegd? Probeer het over een minuut opnieuw.'])
-            : back()->with('status', 'Google Search Console is gekoppeld.');
+        return back()->with('status', 'Google Search Console is gekoppeld.');
     }
 
     public function destroy(): RedirectResponse
     {
-        $this->settings->save([Settings::SEARCH_EMAIL => '', Settings::SEARCH_KEY => '', Settings::SEARCH_SITE => '']);
+        $this->settings->save([Settings::SEARCH_EMAIL => '', Settings::SEARCH_KEY => '', Settings::SEARCH_SITE => '', Settings::SEARCH_FILE => '']);
 
         return back()->with('status', 'De koppeling met Search Console is verwijderd.');
     }

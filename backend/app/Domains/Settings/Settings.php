@@ -47,8 +47,11 @@ final class Settings
 
     public const string SEARCH_KEY = 'search_console_key';
 
-    /** The property it reads; '' until the owner gave the account access. */
+    /** The property it reads; '' until that works. */
     public const string SEARCH_SITE = 'search_console_site';
+
+    /** Name of the file on the site that proves to Google that the account belongs to it. Not a secret. */
+    public const string SEARCH_FILE = 'search_console_file';
 
     private const array DEFAULTS = [
         self::SUBJECT => 'Nieuwe aanvraag via aquatechservice.nl',

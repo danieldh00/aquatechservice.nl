@@ -3,6 +3,7 @@
 use App\Domains\Cms\Http\ImageController;
 use App\Domains\Contact\AddressController;
 use App\Domains\Contact\ContactController;
+use App\Domains\SearchConsole\VerificationFileController;
 use App\Domains\Site\DatabasePages;
 use App\Domains\Site\PageCache;
 use App\Domains\Site\PageController;
@@ -30,6 +31,10 @@ Route::get('/project/{slug}', PageController::class);
 Route::get('/hvtberegening/{slug}', PageController::class);
 
 Route::get('/sitemap.xml', SitemapController::class);
+
+// Proof for Google that Search Console may show this site.
+Route::get('/{file}', VerificationFileController::class)->where('file', 'google[\w-]+\.html')
+    ->withoutMiddleware([PageCache::class, HandleInertiaRequests::class]);
 
 // The contact and the quote form.
 Route::post('/contact/vraag/indienen', ContactController::class)->withoutMiddleware([PageCache::class, HandleInertiaRequests::class]);
