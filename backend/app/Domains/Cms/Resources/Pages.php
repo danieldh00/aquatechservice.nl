@@ -2,6 +2,8 @@
 
 namespace App\Domains\Cms\Resources;
 
+use App\Domains\Builder\Http\BuilderController;
+use App\Domains\Builder\PageLayout;
 use App\Domains\Site\Models\Page;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -11,7 +13,7 @@ final class Pages extends Resource
     /** @return Builder<Page> */
     public function query(): Builder
     {
-        return Page::query();
+        return Page::query()->with('layout:id,page_id,live');
     }
 
     public function singular(): string
@@ -57,12 +59,33 @@ final class Pages extends Resource
 
     public function columns(): array
     {
-        return ['id' => 'ID', 'name' => 'Paginatitel', 'title' => 'Titel'];
+        return ['id' => 'ID', 'name' => 'Paginatitel', 'title' => 'Titel', 'editor' => 'Bewerker'];
     }
 
     public function row(Model $item): array
     {
-        return $item instanceof Page ? ['id' => $item->id, 'name' => $item->name, 'title' => $item->title] : [];
+        if (! $item instanceof Page) {
+            return [];
+        }
+
+        return [
+            'id' => $item->id,
+            'name' => $item->name,
+            'title' => $item->title,
+            'editor' => match ($item->layout?->live) {
+                null => 'Gewoon', // nothing was made in the page builder
+                true => 'Paginabouwer',
+                false => 'Gewoon (concept in bouwer)', // or turned off again
+            },
+        ];
+    }
+
+    /** The way to the page builder, and whether visitors see what was made there. */
+    public function extraProps(Model $item): array
+    {
+        return $item instanceof Page && BuilderController::canBuild($item)
+            ? ['builder' => ['path' => BuilderController::path($item->id), 'live' => PageLayout::liveBlocks($item) !== null]]
+            : [];
     }
 
     public function searchIn(): array

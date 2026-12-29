@@ -7,6 +7,9 @@ import type { PageProps } from '@inertiajs/core'
 export interface RichText {
   html: string
   nodes: number
+  /** Only in the page builder: the text as it is stored, and whether the page prints it inside a <p>. */
+  raw?: string
+  inParagraph?: boolean
 }
 
 export interface Link {

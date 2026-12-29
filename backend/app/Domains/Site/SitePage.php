@@ -19,5 +19,9 @@ final readonly class SitePage
         public array $props,
         public array $seo,
         public array $footer,
+        /** The component of the ordinary page; other than $component for a page of the page builder. */
+        public ?string $kind = null,
+        /** @var array<string, mixed>|null What search engines may know of it, in the shape of the $props of $kind; null: $props */
+        public ?array $facts = null,
     ) {}
 }

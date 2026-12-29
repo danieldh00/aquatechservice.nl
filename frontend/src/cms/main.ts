@@ -15,7 +15,7 @@ void createInertiaApp({
     const load = pages[`./pages/${name}.vue`]
     if (!load) throw new Error(`Unknown page ${name}`)
     const page = (await load()).default
-    if (name !== 'LoginPage') page.layout ??= CmsLayout
+    if (name !== 'LoginPage' && name !== 'PageBuilder') page.layout ??= CmsLayout
     return page
   },
   progress: { color: '#137a41' },

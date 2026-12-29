@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { EMAIL, PHONE, PHONE_DISPLAY } from '../site/company'
+import { useEdit } from '../site/edit-context'
 import ContactBlock from './ContactBlock.vue'
 import ContactForm from './ContactForm.vue'
+
+const {
+  subtitle = 'Contact',
+  title = 'Laat je gegevens achter voor een vrijblijvend advies gesprek',
+  image = '/img/about.jpg',
+} = defineProps<{ subtitle?: string; title?: string; image?: string }>()
+const edit = useEdit()
 </script>
 
 <template>
@@ -10,9 +18,9 @@ import ContactForm from './ContactForm.vue'
       <div class="left">
         <div class="sub_banner_title">
           <i class="fa-solid fa-chevron-right"></i>
-          <p>Contact</p>
+          <p v-bind="edit.text('subtitle', 'Kop')">{{ subtitle }}</p>
         </div>
-        <h1>Laat je gegevens achter voor een vrijblijvend advies gesprek</h1>
+        <h1 v-bind="edit.text('title', 'Kop')">{{ title }}</h1>
         <ContactForm />
         <div class="contact_blocks">
           <div class="contact_blocks_inner">
@@ -32,7 +40,7 @@ import ContactForm from './ContactForm.vue'
         </div>
       </div>
       <div class="right">
-        <img src="/img/about.jpg" alt="Contact opnemen" />
+        <img :src="image" alt="Contact opnemen" v-bind="edit.picture('image')" />
       </div>
     </div>
   </div>

@@ -39,7 +39,7 @@ final class Archive
     ];
 
     /** The tables that can show an image, in a column or inside a text. */
-    private const array WITH_IMAGES = ['pages', 'services', 'service_photos', 'projects', 'project_photos'];
+    private const array WITH_IMAGES = ['pages', 'services', 'service_photos', 'projects', 'project_photos', 'page_layouts'];
 
     private const int PER_PAGE = 50;
 
