@@ -32,6 +32,14 @@ On `/login`, with the screens and the addresses of the old CMS and the look of t
 - Under Versie en updates (`App\Domains\Updates`) the server can be asked to look for a new version or to install it; how that
   works is in `vps/README.md`. Without `SITE_UPDATE_PATH`, as in development, the screen only says that it is not set up.
 
+## Figures on the dashboard
+`App\Domains\Statistics` counts the visits itself, because Google Analytics misses everybody who refuses its cookies. The browser
+tells the server which page it shows (`frontend/src/site/count-visit.ts`, `POST /bezoek`), as pages come from caches. There are no
+cookies and no visitor numbers: `page_views` only has totals per day, page and kind of source, and it must stay that way, or
+visitors have to be asked first. A visit is a page that was opened from outside the site. Left out are known bots, and browsers with
+the session cookie of the admin. `Kpis` puts the visits next to the new requests; imported requests of the old CMS do not count, and
+a period is only compared with the one before when that was counted as a whole.
+
 ## SEO tips
 `App\Domains\Seo` measures the stored content and shows on `/seo-tips`, and above the form of a page, service or project, what
 can be better. `Check` has every check with its explanation and the page of Google it comes from; the limits of our own are in

@@ -186,3 +186,35 @@ export interface SearchPage {
   editPath: string
   index: { indexed: boolean; state: string; crawled: string | null } | null
 }
+
+export interface KpiTotals {
+  requests: number
+  visits: number
+  views: number
+  /** Requests per visit, from 0 to 1; null without visits. */
+  rate: number | null
+}
+
+/** One or more days, 'd-m'. Null is a time in which nothing was counted yet. */
+export interface KpiBar {
+  from: string
+  until: string
+  requests: number | null
+  visits: number | null
+}
+
+/** The figures on the dashboard (backend/app/Domains/Statistics/Kpis.php). */
+export interface Kpis {
+  days: number
+  from: string
+  until: string
+  /** First day with visits, 'd-m-Y'; null as long as there are none. */
+  since: string | null
+  now: KpiTotals
+  /** `has…`: whether that whole period was counted, so that it can be compared. */
+  before: KpiTotals & { hasRequests: boolean; hasVisits: boolean }
+  bars: KpiBar[]
+  /** `path` is '' for all addresses outside the sitemap; `visits` is how many started there. */
+  pages: { path: string; views: number; visits: number }[]
+  sources: { label: string; visits: number }[]
+}

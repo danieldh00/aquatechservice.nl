@@ -82,12 +82,21 @@ final readonly class PageCache
 
         $version = self::version();
         $path = trim($request->decodedPath(), '/');
-        $known = self::store()->remember("known.{$version}", self::DAY, fn (): array => $this->known());
-        if (! in_array($path, $known, true)) {
+        if (! in_array($path, $this->knownPaths(), true)) {
             return null;
         }
 
         return hash('xxh128', implode('|', [$version, $build, $isVisit ? 'visit' : 'document', $request->url()]));
+    }
+
+    /**
+     * The paths that are kept, decoded and without slashes at the ends.
+     *
+     * @return list<string>
+     */
+    public function knownPaths(): array
+    {
+        return self::store()->remember('known.'.self::version(), self::DAY, fn (): array => $this->known());
     }
 
     /** @return list<string> */
