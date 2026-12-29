@@ -8,9 +8,13 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Str;
 
-/** Someone who can sign in to the CMS. The first one is made with `php artisan cms:gebruiker`, the others in the CMS. */
+/**
+ * Someone who can sign in to the CMS. The first one is made with `php artisan cms:gebruiker`, the others in the CMS.
+ *
+ * @property list<string>|null $mfa_recovery_codes
+ */
 #[Unguarded]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'mfa_secret', 'mfa_recovery_codes'])]
 class User extends Authenticatable
 {
     use SoftDeletes;
@@ -31,9 +35,27 @@ class User extends Authenticatable
         });
     }
 
+    public function hasMfa(): bool
+    {
+        // Not decrypted, so that a wrong key of the app never looks like no MFA.
+        return $this->getRawOriginal('mfa_secret') !== null;
+    }
+
+    public function recoveryCodesLeft(): int
+    {
+        return count($this->mfa_recovery_codes ?? []);
+    }
+
+    public function removeMfa(): void
+    {
+        $this->mfa_secret = null;
+        $this->mfa_recovery_codes = null;
+        $this->mfa_last_step = null;
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['password' => 'hashed'];
+        return ['password' => 'hashed', 'mfa_secret' => 'encrypted', 'mfa_recovery_codes' => 'encrypted:array'];
     }
 }
