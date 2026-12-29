@@ -25,7 +25,8 @@ echo "$line" >>"$FAKE/ssh"
 [ ! -e "$FAKE/offline" ] || { echo 'Permission denied' >&2; exit 255; }
 case "$line $input" in
   *authorized_keys*) eval "$line" <<<"$input" ;;
-  *'command -v rsync'*) [ ! -e "$FAKE/oldversion" ] ;;
+  *--send-back-ups*) [ ! -e "$FAKE/oldversion" ] ;;
+  *'rsync --version'*) eval "$line" <<<"$input" ;;
   'cat '*app_key*) cat "$FAKE/vps/secrets/app_key" ;;
   *'test -s '*tunnel_token*) [ -s "$FAKE/token" ] ;;
   *'test -d '*) [ -e "$FAKE/repo" ] ;;
@@ -119,7 +120,11 @@ back_up "${two/nacht/update}"; mkdir "$vps/.bezig"; back_up 20990101-000000-nach
 touch "$WORK/oldversion"; if run --yes kopie-instellen; then fail "set up with an old version"; fi; says 'nog niet klaar'; rm "$WORK/oldversion"; [ ! -e "$KEY_DIR" ] || fail "set up with an old version"
 if run kopie-instellen </dev/null; then fail "set up without a yes"; fi; run --dry-run kopie-instellen || fail "dry run"; [ ! -e "$KEY_DIR" ] || fail "changed something"
 mkdir "$WORK/other-folder"; echo x >"$WORK/other-folder/file"; if COPY_DIR="$WORK/other-folder" run --yes kopie-instellen; then fail "used a folder of somebody else"; fi; says 'niet leeg'
-COPY_DIR="$map" run --yes kopie-instellen || fail "set up"; says 'KLAAR'
+# A VPS without rsync gets it, only after the yes.
+printf '#!/bin/sh\n[ ! -e "$FAKE/norsync" ] || exit 127\nexec %s "$@"\n' "$(command -v rsync)" >"$WORK/bin/rsync"
+printf '#!/bin/sh\n[ ! -e "$FAKE/noapt" ] || exit 100\ncase "$*" in *install*rsync*) rm -f "$FAKE/norsync" ;; esac\n' >"$WORK/bin/apt-get"; chmod +x "$WORK/bin/rsync" "$WORK/bin/apt-get"
+touch "$WORK/norsync" "$WORK/noapt"; if COPY_DIR="$map" run --yes kopie-instellen; then fail "set up without rsync"; fi; says 'rsync installeren op de VPS is mislukt'; [ ! -e "$map" ] || fail "set up without rsync"; rm "$WORK/noapt"
+COPY_DIR="$map" run --yes kopie-instellen || fail "set up"; says 'KLAAR'; [ ! -e "$WORK/norsync" ] || fail "rsync not installed"
 copies() { find "$map" -mindepth 1 -maxdepth 1 -name '[0-9]*' -printf '%f\n' | sort | tr '\n' ' '; }
 [ "$(copies)" = "$one $two " ] && [ "$map/$one/files/public/a b.png" -ef "$map/$two/files/public/a b.png" ] || fail "copies: $(copies)"
 [ "$(stat -c %a "$map" "$map/$two" "$map/$two/database.dump" "$KEY_DIR" "$KEY_DIR/app_key" "$KEY_DIR/sleutel" | tr '\n' ' ')" = '700 700 600 700 600 600 ' ] || fail "rights"
