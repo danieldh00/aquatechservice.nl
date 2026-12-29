@@ -86,3 +86,12 @@ export function askDelete(
     danger: true,
   })
 }
+
+/** Asks before drafts of pages go online. */
+export function askOnline(what: string): Promise<boolean> {
+  return askConfirm({
+    title: `${what} online zetten`,
+    text: 'Bezoekers en Google zien dit meteen. Het webadres ligt daarna vast.',
+    confirm: 'Online zetten',
+  })
+}

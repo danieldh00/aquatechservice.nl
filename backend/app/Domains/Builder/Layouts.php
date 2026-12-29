@@ -115,7 +115,7 @@ final class Layouts
     {
         return DB::transaction(static function () use ($page, $seen, $change): PageLayout {
             // The row of the page, because there may be no layout yet to lock.
-            Page::query()->whereKey($page->id)->lockForUpdate()->firstOrFail(['id']);
+            Page::withDrafts()->whereKey($page->id)->lockForUpdate()->firstOrFail(['id']);
             $layout = self::of($page->id);
             if ($seen !== false && $seen !== $layout?->version) {
                 throw BuilderRefused::changedElsewhere();

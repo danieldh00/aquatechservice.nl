@@ -49,6 +49,7 @@ const status = computed(() => {
   if (error !== null) return { text: error, error: true }
   if (draft.saving.value || draft.unsaved.value) return { text: 'Concept opslaan…', error: false }
   if (stored.value.hasDraft) return { text: 'Concept opgeslagen', error: false }
+  if (props.isDraft) return { text: 'Pagina is een concept', error: false }
   return { text: stored.value.live ? 'Alles staat live' : 'Gewone pagina', error: false }
 })
 
@@ -244,7 +245,8 @@ const QUESTIONS = {
 }
 
 async function act(action: Action): Promise<void> {
-  const isKnown = action === 'publish' && stored.value.live
+  // On a draft of a page none of this reaches a visitor; only throwing something away is worth a question.
+  const isKnown = action === 'publish' && (stored.value.live || props.isDraft)
   if (!isKnown && !(await askConfirm(QUESTIONS[action]))) return
   await run(() => draft.act(action))
 }
@@ -420,6 +422,7 @@ onBeforeUnmount(() => {
               v-if="tab === 'page'"
               :address="address"
               :form-path="formPath"
+              :is-draft="isDraft"
               :state="stored"
               @act="(action) => (action === 'open' ? openPreview() : act(action))"
             />

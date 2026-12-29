@@ -67,7 +67,7 @@ once and can be put back with the same address, or be deleted for good. Nothing 
   working at its own address until then; the photo of a contact request is only for the admin.
 - An archived user loses the password, so putting one back gives no access until somebody sets a new one.
 - Never go back to a version from before the archive while something is in it: that version shows all of it on the site.
-- Pages cannot be deleted. A new kind of content needs `SoftDeletes`, the column `deleted_at` and a line in `Archive::KINDS`.
+- Pages cannot be deleted, drafts of pages neither. A new kind of content needs `SoftDeletes`, the column `deleted_at` and a line in `Archive::KINDS`.
 
 ## Visits and requests
 `App\Domains\Statistics` counts the visits itself, because Google Analytics misses everybody who refuses its cookies. The browser
@@ -168,6 +168,17 @@ Contactformulier has an import for the requests of the old CMS (`contact-import.
 them and sends them one by one. Their old number (`old_id`) stops doubles, nothing is mailed, and a date that the old CMS did
 not have stays unknown. The list deletes one request or all ticked ones. A new import does not bring a deleted one back, also
 not when it is gone for good: `deleted_old_contact_requests` keeps its old number.
+
+## Location pages in bulk
+Under Pagina's, Bulk aanmaken copies one location page to many places at once (`App\Domains\Locations`, TAK-0575).
+- `PlaceSwap` puts the new name in every text that a visitor or Google reads, and in the address. Links and names of files stay. So does
+  the own place of the company: "uit Nunspeet", "Vanuit Nunspeet", "8072 GP Nunspeet". A name that is also a word (Huizen, huizen) is only
+  replaced with its capital, except in the keywords. The preview is made by the same code and marks what changed and what stayed.
+- `LocationCopies` takes the example as visitors see it, so with the blocks of the page builder when those are live. A place that has a
+  page in any spelling ('t harde, 'tharde) is skipped; a page that is there is never changed.
+- The copies are drafts (`pages.is_draft`). `Page::query()` never has a draft in it, so nothing of the site can show one; only the admin asks
+  for `Page::withDrafts()`. Under Concepten they go online, one or many at once. A page that is made by hand is online at once, as before.
+- Never go back to a version from before the drafts while there are any: that version shows all of them on the site.
 
 ## The page builder
 Next to the form of a page there is a page builder, taken over from the Aquatech webshop (Daniël 2026-12-29): blocks on the left, the

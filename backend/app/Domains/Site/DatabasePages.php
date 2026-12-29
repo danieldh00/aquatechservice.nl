@@ -49,6 +49,16 @@ final readonly class DatabasePages implements PageContent
         };
     }
 
+    /** What visitors get of this page at its own address, also when it is still a draft. */
+    public function of(Page $page): SitePage
+    {
+        $path = array_search($page->name, self::FIXED, true);
+
+        return is_string($path)
+            ? $this->builtOr($this->fixed($path, $page), $path, $page)
+            : $this->builtOr($this->location($page), ltrim($this->locationPath($page), '/'), $page);
+    }
+
     /** The row whose content an address shows; null when there is none. */
     public function item(string $path): Page|Service|Project|null
     {

@@ -4,12 +4,16 @@ namespace App\Domains\Site\Models;
 
 use App\Domains\Builder\PageLayout;
 use Illuminate\Database\Eloquent\Attributes\Unguarded;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * The texts and images of one public page. $name says which: DatabasePages::FIXED or LOCATION.
  *
+ * A draft is in no query, so whatever makes the site cannot show one by accident. Only the admin asks for withDrafts().
+ *
+ * @property bool $is_draft Visitors do not see it yet
  * @property-read PageLayout|null $layout
  */
 #[Unguarded]
@@ -19,6 +23,28 @@ class Page extends Model
 
     /** Names of pages under /hvtberegening/ that are linked in the footer and on the sitemap start with this. */
     public const string LOCATION = 'hvtberegening_';
+
+    private const string ONLINE = 'online';
+
+    protected $attributes = ['is_draft' => false];
+
+    protected static function booted(): void
+    {
+        self::addGlobalScope(self::ONLINE, static function (Builder $query): void {
+            $query->where('pages.is_draft', false);
+        });
+    }
+
+    protected function casts(): array
+    {
+        return ['is_draft' => 'boolean'];
+    }
+
+    /** @return Builder<self> */
+    public static function withDrafts(): Builder
+    {
+        return self::query()->withoutGlobalScope(self::ONLINE);
+    }
 
     /**
      * What was made of it in the page builder.
