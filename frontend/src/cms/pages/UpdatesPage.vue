@@ -7,16 +7,17 @@ import UiAlert from '../components/ui/UiAlert.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiCard from '../components/ui/UiCard.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
+import UpdateWindow from '../components/UpdateWindow.vue'
 import VersionLine from '../components/VersionLine.vue'
-import { moment, stepStates } from '../updates'
+import { moment, stepStates, windowText } from '../updates'
 
-const props = defineProps<{ path: string; state: UpdateState }>()
+const props = defineProps<{ path: string; state: UpdateState; window: string }>()
 
 const STEPS: { step: UpdateStep; label: string }[] = [
   { step: 'check', label: 'Nieuwste versie ophalen' },
   { step: 'backup', label: 'Back-up van de database maken' },
   { step: 'build', label: 'Nieuwe versie bouwen (een paar minuten)' },
-  { step: 'start', label: 'Starten en controleren (de site is even weg)' },
+  { step: 'start', label: 'Starten en controleren (de site blijft werken)' },
 ]
 /** The server picks a request up within seconds, unless the nightly back-up or another update is busy. */
 const SLOW_AFTER = 30_000
@@ -52,7 +53,7 @@ async function refresh(): Promise<void> {
     state.value = await look.get(`${props.path}/status`)
     offline.value = false
   } catch {
-    // The containers of the site start again during an update, so for a moment nobody answers.
+    // At the end of an update the containers of the previous version stop; the next question goes to the new ones.
     offline.value = true
   }
   slow.value =
@@ -71,7 +72,7 @@ async function request(action: 'check' | 'update'): Promise<void> {
     action === 'update' &&
     !(await askConfirm({
       title: 'Nu bijwerken',
-      text: 'Het bouwen duurt een paar minuten; de site blijft dan gewoon werken. Bij het starten is hij even weg. Werkt de nieuwe versie niet, dan komt de vorige vanzelf terug.',
+      text: 'Dit duurt een paar minuten; de site blijft gewoon werken. Bezoekers gaan pas over als de nieuwe versie goed is. Werkt die niet, dan blijft de vorige draaien.',
       confirm: 'Bijwerken',
     }))
   )
@@ -137,9 +138,11 @@ onBeforeUnmount(() => {
     </template>
     <p class="muted">
       Laatst gecontroleerd op {{ moment(version.checkedAt) }}. De server kijkt elk kwartier en
-      installeert een nieuwe versie vanzelf.
+      installeert een nieuwe versie vanzelf, {{ windowText(window) }}.
     </p>
   </UiCard>
+
+  <UpdateWindow v-if="state.available" :key="window" :path="path" :window="window" />
 
   <UiCard v-if="run || state.requested" title="Laatste actie">
     <p v-if="state.requested && !running" role="status">
@@ -159,7 +162,9 @@ onBeforeUnmount(() => {
           {{ label }}
         </li>
       </ol>
-      <p v-if="offline" role="status">De site start opnieuw. Dit scherm gaat vanzelf verder.</p>
+      <p v-if="offline" role="status">
+        Even geen antwoord van de server. Dit scherm gaat vanzelf verder.
+      </p>
       <UiAlert v-if="run.state === 'done'" tone="success"
         >Klaar op {{ moment(run.changedAt)
         }}{{ run.message === '' ? '.' : `: ${run.message}.` }}</UiAlert

@@ -27,6 +27,9 @@ Cloudflare DNS -> own tunnel -> apps01: tunnel (cloudflared) -> web (nginx) -> a
 - **Updates.** `0008-nieuwe-site-bijwerken.sh` runs on apps01 every 15 minutes: it builds each new commit of the followed branch
   (`BRANCH` in `/opt/aquatechservice-site/.env`, default `main`) and starts it as described below. By hand, on the host: `aquatechservice-site controleren` (only looks) and `aquatechservice-site bijwerken` (at once).
   `aquatechservice-site` is the copy of 0007 that it puts in `/usr/local/sbin`; running a newer 0007 replaces it.
+- **Live only updates by itself at night** (Daniël 2026-12-29): between 02:00 and 05:00 Dutch time. The timer keeps looking every 15
+  minutes, so the admin does show what waits. The time is on the screen "Versie en updates" (setting `update_window`); the test
+  site has no window until somebody saves one. `bijwerken` and "Nu bijwerken" work at any time.
 - **The site stays up during an update.** New `app` and `ssr` containers start next to the running ones, a web container that the
   tunnel cannot find asks for the pages and fills the page cache, and only when they are good the new `web` container starts. Then
   the old ones stop, after their running requests (at most 60 seconds). A version that does not work never gets a visitor.

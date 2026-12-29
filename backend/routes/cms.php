@@ -49,6 +49,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get(UpdateController::PATH, [UpdateController::class, 'show']);
     Route::get(UpdateController::PATH.'/status', [UpdateController::class, 'state']);
     Route::post(UpdateController::PATH, [UpdateController::class, 'store'])->middleware('throttle:20,10');
+    Route::post(UpdateController::PATH.'/venster', [UpdateController::class, 'saveWindow']);
     Route::get(SeoController::PATH, SeoController::class);
     Route::post(SeoSuggestionController::PATH.'/{key}', SeoSuggestionController::class)->where('key', '(pages|services|projects):[0-9]{1,9}');
     Route::get(ConnectionController::PATH, [ConnectionController::class, 'show']);
