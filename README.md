@@ -32,6 +32,27 @@ On `/login`, with the screens and the addresses of the old CMS and the look of t
 - Under Versie en updates (`App\Domains\Updates`) the server can be asked to look for a new version or to install it; how that
   works is in `vps/README.md`. Without `SITE_UPDATE_PATH`, as in development, the screen only says that it is not set up.
 
+## Signing in with MFA
+Everybody needs MFA (Daniël 2026-12-29): an authenticator app and eight recovery codes, as in the Aquatech Hub (`App\Domains\Cms\Mfa`).
+- A user without it signs in with the password and then only gets to Mijn profiel, to set it up (`RequireMfa`). So nobody is
+  locked out by an update, and a new user or a user from before MFA needs nothing else.
+- Phone gone: a recovery code, each of them works once. Those gone too: a colleague takes MFA off under Gebruikers, or
+  `cms:gebruiker <email>` on the server gives a new password and takes MFA off.
+- A code works once, and after five wrong ones that account waits five minutes. Changing the phone or the codes takes the password and a code.
+- The secret is encrypted with the key of the app. With another key no code is right any more; use the command then.
+- A version from before MFA asks only for the password.
+
+## Signing in with Microsoft
+A user links an account of our own Microsoft 365 under Mijn profiel, with the password and a code, and signs in with it from then on
+(`App\Domains\Cms\MicrosoftLogin`, OpenID Connect). The password with a code keeps working, for when Microsoft is down.
+- The link is the fixed ID of the account in our tenant (Daniël 2026-12-29: no other tenants). Never link by e-mail address: that can
+  change hands, and it may differ from the address here.
+- It uses the app registration of the mail. `GraphSetup` adds the addresses of this site and the claim `amr`, so a connection from before
+  this needs "Opnieuw koppelen" once under Instellingen, Microsoft 365. Until then there is no button. The test site and live share
+  the app, so the addresses of the other one stay.
+- The token says whether somebody did MFA at Microsoft. If not, the site asks for its own code.
+- An archived user loses the link.
+
 ## The archive
 What is deleted in the admin goes to `/archief` first (`App\Domains\Cms\Archive`, soft deletes of Laravel): it is off the site at
 once and can be put back with the same address, or be deleted for good. Nothing leaves the archive by itself.
@@ -46,8 +67,9 @@ once and can be put back with the same address, or be deleted for good. Nothing 
 `App\Domains\Statistics` counts the visits itself, because Google Analytics misses everybody who refuses its cookies. The browser
 tells the server which page it shows (`frontend/src/site/count-visit.ts`, `POST /bezoek`), as pages come from caches. There are no
 cookies and no visitor numbers: `page_views` only has totals per day, page and kind of source, and it must stay that way, or
-visitors have to be asked first. A visit is a page that was opened from outside the site. Left out are known bots, and browsers with
-the session cookie of the admin. `Kpis` puts the visits next to the new requests; imported requests of the old CMS do not count, and
+visitors have to be asked first. A visit is a page that was opened from outside the site. Left out are known bots, browsers with
+the session cookie of the admin, and the company's own addresses (Instellingen, Statistieken; an IPv6 address stands for its /64). The
+address of a visitor is only compared, never kept; nginx takes it from `Cf-Connecting-Ip`. `Kpis` puts the visits next to the new requests; imported requests of the old CMS do not count, and
 a period is only compared with the one before when that was counted as a whole. All of it is on `/bezoekcijfers`. The dashboard only has
 what matters now: three totals of the last four weeks, the newest requests and failed mails. Give other figures their own screen.
 
