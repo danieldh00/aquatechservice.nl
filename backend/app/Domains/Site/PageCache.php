@@ -53,7 +53,15 @@ final readonly class PageCache
         self::store()->clear();
     }
 
-    private static function store(): Repository
+    /** Changes with the content: put it in the key of everything that is made from the content. */
+    public static function version(): string
+    {
+        $version = Cache::get('pages.version', '');
+
+        return is_string($version) ? $version : '';
+    }
+
+    public static function store(): Repository
     {
         return Cache::store('pages');
     }
@@ -72,8 +80,7 @@ final readonly class PageCache
             return null;
         }
 
-        $version = Cache::get('pages.version', '');
-        $version = is_string($version) ? $version : '';
+        $version = self::version();
         $path = trim($request->decodedPath(), '/');
         $known = self::store()->remember("known.{$version}", self::DAY, fn (): array => $this->known());
         if (! in_array($path, $known, true)) {

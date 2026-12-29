@@ -13,6 +13,7 @@ use App\Domains\Cms\Http\SitemapController;
 use App\Domains\Cms\Http\UpdateController;
 use App\Domains\Cms\Resources\ContactRequests;
 use App\Domains\Cms\Resources\Resource;
+use App\Domains\Seo\SeoController;
 use Illuminate\Support\Facades\Route;
 
 // The CMS, at the addresses of the old one. What was a plain link there but changed something is a DELETE or POST here.
@@ -38,6 +39,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get(UpdateController::PATH, [UpdateController::class, 'show']);
     Route::get(UpdateController::PATH.'/status', [UpdateController::class, 'state']);
     Route::post(UpdateController::PATH, [UpdateController::class, 'store'])->middleware('throttle:20,10');
+    Route::get(SeoController::PATH, SeoController::class);
     Route::post('/sitemap/generate', SitemapController::class);
 
     foreach (Resource::all() as $resource) {
