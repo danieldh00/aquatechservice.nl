@@ -98,6 +98,17 @@ final class ContentTest extends TestCase
         $this->get('/storage/images/bestaat-niet.jpg')->assertNotFound();
     }
 
+    /** Its name is its address, which search engines know. */
+    public function test_the_name_of_a_location_page_stays(): void
+    {
+        $page = Page::query()->where('name', 'hvtberegening_elburg')->firstOrFail();
+        $this->get("/page/edit/{$page->id}")->assertInertia(fn (AssertableInertia $form) => $form->where('fields.0.locked', true));
+
+        $this->post("/page/update/{$page->id}", ['name' => 'hvtberegening_anders', 'title' => 'Andere titel'])->assertSessionHasNoErrors();
+
+        $this->assertSame(['hvtberegening_elburg', 'Andere titel'], [$page->refresh()->name, $page->title]);
+    }
+
     public function test_only_images_can_be_uploaded(): void
     {
         $page = Page::query()->firstOrFail();

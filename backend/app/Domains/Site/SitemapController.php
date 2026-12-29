@@ -6,8 +6,8 @@ use Illuminate\Http\Response;
 
 final class SitemapController
 {
-    /** The addresses in the sitemap are always those of the real site, also on a test address. */
-    private const string ORIGIN = 'https://aquatechservice.nl';
+    /** The real site. The addresses in the sitemap are always there, also on a test address. */
+    public const string ORIGIN = 'https://aquatechservice.nl';
 
     public function __invoke(PageContent $content): Response
     {
