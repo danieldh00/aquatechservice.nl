@@ -2,7 +2,7 @@
 
 Source: https://aquatechservice.nl/, captured 2026-12-28 through a normal Chrome session (the site's bot check blocks many server-side requests). It replaces the earlier Wayback Machine copy.
 Crawled from the homepage and `sitemap.xml`, following every internal link, image and CSS `url()`: 203 URLs. Pages that nothing links to are not found this way; the four that the
-CMS showed (three under `hvtberegening/` and the thank-you page under `bedankt/`) and ten images were added on 2026-12-29.
+CMS showed (three under `hvtberegening/` and the thank-you page under `bedankt/`) and nine images were added on 2026-12-29.
 
 ## Layout
 - `/some/page` is stored as `some/page/index.html`; images, PDFs and `css/style.css` keep their path. `?v=6` on the stylesheet is dropped (same content).
