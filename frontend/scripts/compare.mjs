@@ -45,6 +45,16 @@ const SAMPLE = [
 /** Not built yet (login) or a redirect. */
 const SKIP = new Set(['/login', '/quotation', '/levering/producten'])
 
+/**
+ * Shows another page than the old site, on purpose: the old site took the first name with the text in it, so that Doorn
+ * showed Apeldoorn. Daniël chose on 2026-12-29 to show the page of that name; PagesTest checks it.
+ */
+const CHANGED = new Set([
+  '/hvtberegening/doorn',
+  '/hvtberegening/huizen',
+  '/hvtberegening/waterbron-laten-maken-nunspeet',
+])
+
 const TYPES = {
   '.html': 'text/html; charset=UTF-8',
   '.css': 'text/css',
@@ -67,7 +77,7 @@ async function capturedPaths() {
     }
   }
   await walk(PAGES)
-  return paths.filter((path) => !SKIP.has(path)).sort()
+  return paths.filter((path) => !SKIP.has(path) && !CHANGED.has(path)).sort()
 }
 
 const oldFile = (path) => {

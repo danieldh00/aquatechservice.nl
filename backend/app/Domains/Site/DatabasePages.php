@@ -185,11 +185,14 @@ final readonly class DatabasePages implements PageContent
      * The old site searched for a page with the last part of the address somewhere in its name, and took the first.
      * Search engines know addresses that only work because of that (/hvtberegening/maarsbergen), so this does the same:
      * capitals and accents do not matter, and % and _ stand for any text and any character.
+     *
+     * Unlike the old site, a location page with exactly this name goes first: /hvtberegening/doorn showed Apeldoorn.
      */
     private function byPartOfName(string $slug): ?Page
     {
         return Page::query()
             ->whereRaw("lower(unaccent(name)) LIKE lower(unaccent(?)) ESCAPE ''", ['%'.rtrim($slug).'%'])
+            ->orderByRaw('lower(unaccent(name)) = lower(unaccent(?)) DESC', [Page::LOCATION.rtrim($slug)])
             ->orderBy('id')
             ->first();
     }
