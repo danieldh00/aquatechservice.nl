@@ -16,6 +16,8 @@ import { chromium } from 'playwright'
 const APP = process.env.APP_URL ?? 'http://127.0.0.1:8000'
 const OLD = 'https://aquatechservice.nl'
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
+/** The old pages. Their images, PDFs and stylesheet are in the root: the new site uses those too. */
+const PAGES = join(ROOT, 'old-site')
 const OUTPUT = fileURLToPath(new URL('../compare-output', import.meta.url))
 const WORKERS = 4
 const ATTEMPTS = 3
@@ -54,34 +56,23 @@ const TYPES = {
 
 /** All captured pages, as paths. */
 async function capturedPaths() {
-  const other = new Set([
-    'backend',
-    'frontend',
-    'ops',
-    'vps',
-    'css',
-    'img',
-    'pdf',
-    'storage',
-    '.git',
-  ])
   const paths = []
   async function walk(directory) {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
-      if (entry.isDirectory() && !(directory === ROOT && other.has(entry.name))) {
+      if (entry.isDirectory()) {
         await walk(join(directory, entry.name))
       } else if (entry.name === 'index.html') {
-        paths.push(`/${relative(ROOT, directory)}`)
+        paths.push(`/${relative(PAGES, directory)}`)
       }
     }
   }
-  await walk(ROOT)
+  await walk(PAGES)
   return paths.filter((path) => !SKIP.has(path)).sort()
 }
 
 const oldFile = (path) => {
   const name = decodeURIComponent(path)
-  return join(ROOT, extname(name) === '' ? `${name}/index.html` : name)
+  return extname(name) === '' ? join(PAGES, name, 'index.html') : join(ROOT, name)
 }
 const address = (origin, path) => origin + encodeURI(path)
 
