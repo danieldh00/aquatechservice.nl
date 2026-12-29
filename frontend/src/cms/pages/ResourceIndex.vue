@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import type { Option, Pages, Row } from '../model'
 import { askDelete } from '../components/ui/ask-confirm'
@@ -17,6 +17,7 @@ const props = defineProps<{
   path: string
   createPath: string | null
   actions: { label: string; path: string; opens?: boolean }[]
+  bulkDestroy: { path: string; one: string; many: string } | null
   search: string | null
   filter: { name: string; value: string; options: Option[] } | null
   columns: { key: string; label: string }[]
@@ -26,6 +27,19 @@ const props = defineProps<{
 
 const text = ref(props.search ?? '')
 const chosen = ref(props.filter?.value ?? '')
+
+/** Only rows that are on the screen can be ticked: another page or search starts empty. */
+const selected = ref<number[]>([])
+watch(
+  () => props.rows,
+  () => {
+    selected.value = []
+  },
+)
+const selection = computed(
+  () =>
+    `${String(selected.value.length)} ${(selected.value.length === 1 ? props.bulkDestroy?.one : props.bulkDestroy?.many) ?? ''}`,
+)
 
 /** Loads the list again for the search text, the filter and a page. */
 function show(page = 1): void {
@@ -43,6 +57,11 @@ function run(action: { path: string; opens?: boolean }): void {
 
 async function remove(path: string): Promise<void> {
   if (await askDelete(props.singular)) router.delete(path, { preserveScroll: true })
+}
+
+async function removeSelected(): Promise<void> {
+  if (props.bulkDestroy && (await askDelete(selection.value)))
+    router.post(props.bulkDestroy.path, { ids: selected.value }, { preserveScroll: true })
 }
 </script>
 
@@ -78,11 +97,35 @@ async function remove(path: string): Promise<void> {
     />
   </form>
 
-  <DataTable :label="title" :columns="columns" :rows="rows" @remove="remove" />
+  <div v-if="bulkDestroy" class="selection" :class="{ active: selected.length > 0 }">
+    <UiButton variant="danger" :disabled="selected.length === 0" @click="removeSelected">{{
+      selected.length === 0 ? 'Selectie verwijderen' : `${selection} verwijderen`
+    }}</UiButton>
+  </div>
+  <DataTable
+    v-model:selected="selected"
+    :label="title"
+    :columns="columns"
+    :rows="rows"
+    :selectable="bulkDestroy !== null"
+    @remove="remove"
+  />
   <TablePager :pages="pages" @go="show" />
 </template>
 
 <style scoped>
+.selection {
+  justify-self: start;
+  align-self: start;
+}
+
+/* Stays in sight while ticking down a long page. */
+.selection.active {
+  position: sticky;
+  top: calc(var(--topbar-height) + 8px);
+  z-index: 1;
+}
+
 .filters {
   display: flex;
   gap: 8px;

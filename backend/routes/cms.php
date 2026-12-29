@@ -58,6 +58,7 @@ Route::middleware('auth')->group(function (): void {
             ['GET', $item($resource->editPath(0)), 'edit'],
             ['POST', $item($resource->updatePath(0)), 'update'],
             ['DELETE', $item($resource->destroyPath(0)), 'destroy'],
+            ['POST', $resource->bulkDestroy()['path'] ?? null, 'destroyMany'],
         ];
         foreach ($routes as [$method, $path, $action]) {
             if ($path !== null) {

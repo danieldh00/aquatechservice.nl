@@ -59,7 +59,8 @@ measure, `CookieNotice.vue` asks. A test address shows the notice but never meas
 
 Contactformulier has an import for the requests of the old CMS (`contact-import.ts`): the browser reads the file with all of
 them and sends them one by one. Their old number (`old_id`) stops doubles, nothing is mailed, and a date that the old CMS did
-not have stays unknown.
+not have stays unknown. The list deletes one request or all ticked ones, photos included; the old number of a deleted one is
+kept in `deleted_old_contact_requests`, so that a new import does not bring it back.
 
 ## Page cache
 `PageCache` keeps every finished public page of the sitemap, as a document and as an Inertia visit. A saved or deleted model of
