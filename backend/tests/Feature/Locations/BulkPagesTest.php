@@ -8,9 +8,11 @@ use App\Domains\Locations\LocationCopies;
 use App\Domains\Seo\ContentPages;
 use App\Domains\Site\Models\Page;
 use App\Domains\Site\PageCache;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use Symfony\Component\HttpFoundation\Response;
@@ -176,6 +178,95 @@ final class BulkPagesTest extends TestCase
         $this->get('/hvtberegening/putten')->assertInertia(static fn (AssertableInertia $page) => $page->where('hero.title', 'Met de hand'));
     }
 
+    public function test_a_deleted_draft_goes_to_the_archive_and_comes_back_as_a_draft(): void
+    {
+        $layout = PageLayout::query()->create(['page_id' => $this->example->id, 'published' => [['type' => 'usps']], 'live' => true, 'version' => 1]);
+        $first = $this->draft('Putten');
+        $other = $this->draft('Ermelo');
+        $layout->delete();
+        PageCache::store()->put('mark', 'kept', 60);
+        $this->discard([$first->id, $other->id])->assertSessionHas('status', '2 concepten staan nu in het archief.');
+        $this->assertSame('kept', PageCache::store()->get('mark'));
+        $this->assertSoftDeleted($first);
+
+        // It is nowhere any more, also not for who knows its address in the admin.
+        $this->get('/page/concepten')->assertInertia(static fn (AssertableInertia $page) => $page->has('rows', 0));
+        foreach (["/page/edit/{$first->id}", "/page/bouwer/{$first->id}", "/page/concepten/{$first->id}/voorbeeld"] as $path) {
+            $this->get($path)->assertNotFound();
+        }
+        $this->post('/page/concepten/online', ['ids' => [$first->id]])->assertSessionHas('status', 'Er is niets online gezet.');
+        $this->get('/hvtberegening/putten')->assertRedirect('/');
+        $this->get('/archief?zoek=putten')->assertInertia(static fn (AssertableInertia $page) => $page->has('rows', 1)
+            ->where('rows.0.id', "concept:{$first->id}")->where('rows.0.cells.kind', 'Concept')->where('rows.0.cells.details', '/hvtberegening/putten'));
+
+        // The place can be made again, and then the old one has to wait.
+        $again = $this->draft('Putten');
+        $this->assertNotSame($first->id, $again->id);
+        $both = ['items' => ["concept:{$first->id}", "concept:{$other->id}"]];
+        $this->post('/archief/terugzetten', $both)->assertSessionHasErrors([
+            'session' => "1 item teruggezet. Niet teruggezet: {$first->title}: op het adres /hvtberegening/putten staat nu een andere pagina of een ander concept.",
+        ]);
+        $this->assertNotSoftDeleted($other);
+        $this->assertTrue($other->refresh()->is_draft);
+        $this->assertSame([['type' => 'usps']], PageLayout::query()->where('page_id', $other->id)->sole()->published);
+        $this->discard([$again->id])->assertSessionHas('status', '1 concept staat nu in het archief.');
+
+        // Of two with the same address only one comes back.
+        $this->post('/archief/terugzetten', ['items' => ["concept:{$first->id}", "concept:{$again->id}"]])->assertSessionHasErrors('session');
+        $this->assertSame(1, Page::withDrafts()->where('name', 'hvtberegening_putten')->count());
+    }
+
+    public function test_a_page_that_is_online_can_never_be_deleted(): void
+    {
+        $before = $this->all();
+        $ids = array_slice(array_keys($before), 0, 100);
+        $this->discard($ids)->assertSessionHas('status', 'Er is niets verwijderd.');
+        $this->post('/archief/verwijderen', ['items' => array_map(static fn (int $id): string => "concept:{$id}", $ids)])
+            ->assertSessionHas('status', '0 items definitief verwijderd.');
+        $this->delete("/page/destroy/{$this->example->id}/destroy")->assertNotFound();
+        $this->assertSame($before, $this->all());
+
+        $draft = $this->draft('Putten');
+        $this->post('/page/concepten/online', ['ids' => [$draft->id]]);
+        $this->discard([$draft->id])->assertSessionHas('status', 'Er is niets verwijderd.');
+        $this->get('/hvtberegening/putten')->assertOk();
+        // Not even by a mistake in the code.
+        $this->expectException(QueryException::class);
+        $draft->refresh()->delete();
+    }
+
+    public function test_deleting_for_good_takes_only_the_images_of_its_own(): void
+    {
+        $disk = Storage::fake('public');
+        foreach (['eigen', 'blok', 'gedeeld'] as $name) {
+            $disk->put("images/{$name}.png", 'x');
+        }
+        $this->example->update(['image3' => 'images/gedeeld.png']);
+        $draft = $this->draft('Putten');
+        $draft->update(['image1' => 'images/eigen.png']);
+        PageLayout::query()->create(['page_id' => $draft->id, 'draft' => [['type' => 'gallery', 'items' => [['image' => 'images/blok.png']]]], 'version' => 1]);
+        $this->discard([$draft->id]);
+        $this->assertCount(3, $disk->files('images'));
+        $this->post('/archief/verwijderen', ['items' => ["concept:{$draft->id}"]])->assertSessionHas('status', '1 item definitief verwijderd.');
+        $this->assertModelMissing($draft);
+        $this->assertDatabaseMissing('page_layouts', ['page_id' => $draft->id]);
+        $this->assertSame(['images/gedeeld.png'], $disk->files('images'));
+    }
+
+    public function test_deleting_refuses_wrong_input_and_has_a_limit(): void
+    {
+        foreach ([[], 'x', ['x'], [[1]], [0], [-1], ['1 or 1=1'], range(1, 101)] as $ids) {
+            $this->discard($ids)->assertSessionHasErrors();
+        }
+        for ($i = 0; $i < 52; $i++) {
+            $this->discard([1])->assertSessionHas('status', 'Er is niets verwijderd.');
+        }
+        $this->discard([1])->assertTooManyRequests();
+        auth()->logout();
+        $this->flushSession();
+        $this->discard([1])->assertRedirect('/login');
+    }
+
     public function test_too_much_or_wrong_input_is_refused(): void
     {
         // More tries than somebody gets in a minute.
@@ -272,6 +363,12 @@ final class BulkPagesTest extends TestCase
     private function make(string $places): TestResponse
     {
         return $this->post('/page/bulk/aanmaken', $this->input($places));
+    }
+
+    /** @return TestResponse<Response> */
+    private function discard(mixed $ids): TestResponse
+    {
+        return $this->post('/page/concepten/verwijderen', ['ids' => $ids]);
     }
 
     /** @return TestResponse<Response> */
