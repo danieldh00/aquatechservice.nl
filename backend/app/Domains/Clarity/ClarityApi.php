@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * The Data Export API of Microsoft Clarity. It takes ten questions a day and answers with one total over the last one to
- * three days. Microsoft describes only a part of the answer; the other names come from people who use it, so an answer
- * without them is refused instead of read as zero.
+ * three days. Microsoft describes only a part of the answer; the other names come from people who use it. So parts that
+ * are not there are skipped, and the screen says which.
  */
 final readonly class ClarityApi
 {
@@ -33,35 +33,42 @@ final readonly class ClarityApi
     }
 
     /**
-     * How many sessions there were in the last three days: shows that a token works.
+     * How many sessions there were in the last three days: shows that a token works. A new project has none yet.
      *
      * @throws ClarityFailed
      */
     public function check(string $token): int
     {
-        return (int) ($this->rows($this->ask($token, ['numOfDays' => 3]))[ClarityDay::SITE]['sessions'] ?? 0);
+        return (int) ($this->read($this->ask($token, ['numOfDays' => 3]))['rows'][ClarityDay::SITE]['sessions'] ?? 0);
     }
 
     /**
-     * The last 24 hours, of the whole site and per page.
+     * The last 24 hours, of the whole site and per page. `missing` has the parts that Clarity did not give, which are zero
+     * in the rows.
      *
-     * @return array<string, array<string, int|float>>
+     * @return array{rows: array<string, array<string, int|float>>, missing: list<string>}
      *
      * @throws ClarityFailed
      */
     public function lastDay(): array
     {
         $token = $this->settings->get(Settings::CLARITY_TOKEN);
-        $site = $this->rows($this->ask($token, ['numOfDays' => 1]));
-        $pages = $this->rows($this->ask($token, ['numOfDays' => 1, 'dimension1' => 'URL']));
-        unset($pages[ClarityDay::SITE]);
+        $site = $this->read($this->ask($token, ['numOfDays' => 1]));
+        $pages = $this->read($this->ask($token, ['numOfDays' => 1, 'dimension1' => 'URL']));
+        unset($pages['rows'][ClarityDay::SITE]);
+        // Without visits it is no surprise that there is nothing else.
+        $isQuiet = ($site['rows'][ClarityDay::SITE]['sessions'] ?? 0) === 0
+            && array_filter($site['missing'], static fn (string $part): bool => str_starts_with($part, 'Traffic')) === [];
 
-        return $site + [ClarityDay::SITE => self::nothing()] + $pages;
+        return [
+            'rows' => $site['rows'] + [ClarityDay::SITE => self::nothing()] + $pages['rows'],
+            'missing' => $isQuiet ? [] : array_values(array_unique([...$site['missing'], ...$pages['missing']])),
+        ];
     }
 
     /**
      * @param  array<string, int|string>  $question
-     * @return list<array<mixed>>
+     * @return list<mixed>
      *
      * @throws ClarityFailed
      */
@@ -84,67 +91,69 @@ final readonly class ClarityApi
         }
         $metrics = $response->json();
         if (! is_array($metrics) || ! array_is_list($metrics)) {
-            throw self::unknown();
+            throw self::unknown($metrics);
         }
 
-        return array_values(array_filter($metrics, is_array(...)));
+        return $metrics;
     }
 
     /**
-     * Per path; without an address in the answer it is about the whole site.
+     * Per path; without an address in the answer it is about the whole site. Parts that are new or not there are skipped.
      *
-     * @param  list<array<mixed>>  $metrics
-     * @return array<string, array<string, int|float>>
+     * @param  list<mixed>  $metrics
+     * @return array{rows: array<string, array<string, int|float>>, missing: list<string>}
      *
      * @throws ClarityFailed
      */
-    private function rows(array $metrics): array
+    private function read(array $metrics): array
     {
-        // Without visits Clarity has nothing to tell.
-        if ($metrics === []) {
-            return [];
-        }
         $byName = [];
         foreach ($metrics as $metric) {
-            $name = $metric['metricName'] ?? null;
-            $information = $metric['information'] ?? null;
+            $name = is_array($metric) ? ($metric['metricName'] ?? null) : null;
             if (is_string($name)) {
+                $information = $metric['information'] ?? null;
                 $byName[$name] = array_values(array_filter(is_array($information) ? $information : [], is_array(...)));
             }
         }
-        if (! isset($byName['Traffic'])) {
-            throw self::unknown();
+        // Without visits Clarity has nothing to tell; with other things in it, this is another answer than we know.
+        if ($metrics !== [] && $byName === []) {
+            throw self::unknown($metrics);
         }
 
         // Several addresses are one page: with a question mark after it, for example.
         $rows = [];
         $sessions = [];
-        foreach ($byName['Traffic'] as $row) {
-            // Clarity counts the robots it recognised in the total.
-            $number = max(0, (int) (self::number($row, 'totalSessionCount') - self::number($row, 'totalBotSessionCount', 0)));
-            $url = self::url($row);
-            $sessions[$url] = $number;
-            $path = $this->path($url);
-            $rows[$path] ??= self::nothing();
-            $rows[$path]['sessions'] += $number;
-        }
-        $add = function (string $metric, string $column, callable $value) use ($byName, $sessions, &$rows): void {
+        $missing = [];
+        $read = function (string $metric, string $column, array $fields, callable $value) use ($byName, &$rows, &$missing): void {
+            if (! isset($byName[$metric])) {
+                $missing[] = $metric;
+            }
             foreach ($byName[$metric] ?? [] as $row) {
-                $url = self::url($row);
-                $path = $this->path($url);
+                foreach ($fields as $field) {
+                    if (is_string($field) && ! array_key_exists($field, $row)) {
+                        $missing[] = "{$metric}.{$field}";
+                    }
+                }
+                $path = $this->path(self::url($row));
                 $rows[$path] ??= self::nothing();
                 /** @var float|int $more */
-                $more = $value($row, $sessions[$url] ?? 0);
+                $more = $value($row);
                 $rows[$path][$column] += $more;
             }
         };
-        $add('ScrollDepth', 'scroll', static fn (array $row, int $number): float => self::number($row, 'averageScrollDepth') * $number);
-        $add('EngagementTime', 'seconds', static fn (array $row): int => (int) self::number($row, 'activeTime'));
+        $read('Traffic', 'sessions', ['totalSessionCount'], static function (array $row) use (&$sessions): int {
+            // Clarity counts the robots it recognised in the total.
+            return $sessions[self::url($row)] = max(0, (int) (self::number($row, 'totalSessionCount') - self::number($row, 'totalBotSessionCount')));
+        });
+        $read('ScrollDepth', 'scroll', ['averageScrollDepth'], static function (array $row) use (&$sessions): float {
+            return self::number($row, 'averageScrollDepth') * ($sessions[self::url($row)] ?? 0);
+        });
+        $read('EngagementTime', 'seconds', ['activeTime'], static fn (array $row): int => (int) self::number($row, 'activeTime'));
         foreach (self::TROUBLE as $column => $metric) {
-            $add($metric, $column, static fn (array $row): int => (int) round(self::number($row, 'sessionsCount') * self::number($row, 'sessionsWithMetricPercentage') / 100));
+            $read($metric, $column, ['sessionsCount', 'sessionsWithMetricPercentage'], static fn (array $row): int => (int) round(self::number($row, 'sessionsCount') * self::number($row, 'sessionsWithMetricPercentage') / 100));
         }
 
-        return $rows;
+        return ['rows' => $rows, 'missing' => $metrics === [] ? [] : array_values(array_unique($missing))];
     }
 
     /** @return array<string, int|float> */
@@ -171,24 +180,40 @@ final readonly class ClarityApi
     }
 
     /**
-     * Counts are text in the answer and percentages are numbers.
+     * Counts are text in the answer and percentages are numbers; empty when there was nothing.
      *
      * @param  array<mixed>  $row
-     *
-     * @throws ClarityFailed
      */
-    private static function number(array $row, string $name, ?float $missing = null): float
+    private static function number(array $row, string $name): float
     {
-        $value = $row[$name] ?? $missing;
-        if (! is_numeric($value)) {
-            throw self::unknown();
-        }
+        $value = $row[$name] ?? null;
 
-        return max(0.0, (float) $value);
+        return is_numeric($value) ? max(0.0, (float) $value) : 0.0;
     }
 
-    private static function unknown(): ClarityFailed
+    /** With the names of the fields, so that we can see what changed, and never what is in them. */
+    private static function unknown(mixed $answer): ClarityFailed
     {
-        return new ClarityFailed('Clarity gaf een antwoord dat de website niet kent. Waarschijnlijk heeft Microsoft iets veranderd.');
+        return new ClarityFailed('Clarity gaf een antwoord dat de website niet kent (status 200, vorm: '.self::shape($answer).').');
+    }
+
+    private static function shape(mixed $answer, int $depth = 0): string
+    {
+        if (! is_array($answer)) {
+            return get_debug_type($answer);
+        }
+        if ($answer === [] || $depth > 3) {
+            return '[]';
+        }
+        if (array_is_list($answer)) {
+            return '['.self::shape($answer[0], $depth + 1).']';
+        }
+        $parts = [];
+        foreach (array_slice($answer, 0, 12, true) as $name => $value) {
+            // A name with other characters could be data, such as an address.
+            $parts[] = (preg_match('/^[A-Za-z_]{1,40}$/D', (string) $name) === 1 ? $name : '?').': '.self::shape($value, $depth + 1);
+        }
+
+        return '{'.implode(', ', $parts).'}';
     }
 }

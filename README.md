@@ -57,7 +57,7 @@ advertisement. That is seen by the marks that Google and Microsoft put in the ad
 ## Microsoft Clarity
 `App\Domains\Clarity` shows on `/clarity-cijfers` where visitors get stuck. Clarity only hands out the last three days, ten times
 a day, so `clarity:bijwerken` keeps the figures of a day in `clarity_days` every night. The token is under Instellingen, Microsoft
-Clarity. Microsoft documents only a part of the answer: a field that is missing is an error, not a zero. Recordings and heatmaps
+Clarity. Microsoft documents only a part of the answer: what is missing counts as zero and is named on the screen. Recordings and heatmaps
 are only at Clarity itself. Clarity sees the visitors who agreed, so its numbers are lower than those on the dashboard.
 
 ## SEO tips

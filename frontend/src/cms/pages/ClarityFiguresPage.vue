@@ -15,7 +15,7 @@ import UiPageHeader from '../components/ui/UiPageHeader.vue'
 const props = defineProps<{
   connectPath: string
   connected: boolean
-  /** Why the last night failed. */
+  /** What was wrong last night. */
   error: string | null
   /** The project at Clarity, with the recordings and heatmaps. */
   clarityUrl: string
