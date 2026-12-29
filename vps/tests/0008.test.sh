@@ -49,7 +49,8 @@ unset INVOCATION_ID
 chmod +x "$WORK/bin/"*
 cp "$SCRIPTS/lib.sh" "$SCRIPTS/0008-nieuwe-site-bijwerken.sh" "$WORK/origin/vps/scripts/"
 repo() { git -C "$WORK/origin" -c user.name=test -c user.email=test@example.com "$@"; }
-repo init -q -b main; repo add -A; repo commit -qm one
+# Until the part about develop, main is another name for the same branch.
+repo init -q -b develop; repo add -A; repo commit -qm one; repo symbolic-ref refs/heads/main refs/heads/develop
 git clone -q --depth 1 "file://$WORK/origin" "$WORK/site/repo"
 
 fail() { echo "FAIL: $*" >&2; cat "$WORK/out" >&2; exit 1; }
@@ -181,6 +182,20 @@ run --check || fail "check"; says 'update beschikbaar: 2.4.1 (merge); nu draait 
 [ "$(json status '.current.number + " " + .available.number')" = '2.4.0 2.4.1' ] || fail "numbers in the status file"
 run --status || fail "status"; says 'versie: 2.4.0 (commit '
 echo "ok gives every merge its own number"
+
+# The test site follows develop and the real site main.
+address() { sed -i "s#^APP_URL=.*#APP_URL=https://$1#" "$WORK/site/.env"; }
+released="$(repo rev-parse develop)"; repo symbolic-ref -d refs/heads/main; repo branch main "$released"; repo checkout -q develop
+run || fail "before a release"; repo commit -q --allow-empty -m new; repo commit -q --allow-empty -m newer; test="$(repo rev-parse HEAD)"
+address aquatechservice.nl; run --check || fail "check of the real site"; says 'geen update: 2.4.1'
+address test.example.com; run || fail "develop"; [ "$(version)" = "$test" ] || fail "the test site does not follow develop"; says 'versie 2.4.2-test.2 draait'
+repo checkout -q main; repo merge -q --no-ff develop -m 'Merge pull request #9 from x/release' -m 'Release: new'; release="$(repo rev-parse main)"
+run --check || fail "check after the release"; says 'geen update: 2.4.2 is'
+repo checkout -q develop; repo commit -q --allow-empty -m later; run --check || fail "after the release"; says 'update beschikbaar: 2.4.3-test.1 (later); nu draait 2.4.2'
+address aquatechservice.nl; run || fail "release"; [ "$(version)" = "$release" ] || fail "the real site does not follow main"; says 'versie 2.4.2 draait'
+address test.example.com; rm -f "$WORK/built"; run || fail "develop without the running version"; says 'niets ouders'; [ "$(version)" = "$release" ] && [ ! -e "$WORK/built" ] || fail "went back"
+repo merge -q --no-ff main -m sync; run || fail "develop with the running version"; [ "$(version)" = "$(repo rev-parse develop)" ] || fail "develop with the running version"
+echo "ok the test site follows develop, the real site only gets what was released"
 
 if grep -E '^(image|builder|system|volume|network|container) prune|^(rm|stop|kill) ' "$WORK/docker" | grep -vE '^(stop|rm|rm --force) (app|ssr|web|tunnel)-[0-9]+$'; then fail "touched something that is not of the site"; fi
 if grep -E '^compose ' "$WORK/docker" | grep -v -- "--env-file $WORK/site/.env"; then fail "compose without the settings of the site"; fi

@@ -16,7 +16,7 @@
 #               gebruiker    make a user for the admin, or give one a new password; shows the password once
 #             It puts a copy of itself on the host, so afterwards `aquatechservice-site controleren` is enough. That copy never
 #             changes by itself: new code only reaches apps01, not the host.
-# Settings:   environment, all optional: APPS01_SSH (daniel@apps01, with sudo without a password), SITE_HOST, SITE_BRANCH,
+# Settings:   environment, all optional: APPS01_SSH (daniel@apps01, with sudo without a password), SITE_HOST,
 #             TUNNEL_TOKEN_FILE (instead of the question).
 # Live:       `--live` does the same on the VPS of Aquatechshop, for aquatechservice.nl itself: next to the shop and the Hub there, with a
 #             tunnel of its own. It asks for the SSH address once (or LIVE_SSH) and keeps it in /etc/aquatechservice-live on this host.
@@ -28,7 +28,6 @@
 set -euo pipefail
 
 REPO_URL="https://github.com/danieldh00/aquatechservice.nl.git"
-BRANCH="${SITE_BRANCH:-main}"
 TEST_TARGET="${APPS01_SSH:-daniel@apps01}"
 LIVE_FILE="${LIVE_FILE:-/etc/aquatechservice-live}"
 SITE_DIR="/opt/aquatechservice-site"
@@ -59,7 +58,7 @@ done
 [ "$(id -u)" = 0 ] || die "draai als root op de Proxmox-host"
 for tool in ssh curl base64; do command -v "$tool" >/dev/null 2>&1 || die "'$tool' ontbreekt"; done
 if [ "$LIVE" = 1 ]; then
-  SITE_HOST=aquatechservice.nl SERVER=VPS NEIGHBOURS='de shop en de Hub'
+  SITE_HOST=aquatechservice.nl BRANCH=main SERVER=VPS NEIGHBOURS='de shop en de Hub'
   COMMAND="${SITE_COMMAND:-/usr/local/sbin/aquatechservice-live}"
   SSH_TARGET="${LIVE_SSH:-$(cat "$LIVE_FILE" 2>/dev/null || true)}"
   if [ -z "$SSH_TARGET" ]; then
@@ -68,11 +67,10 @@ if [ "$LIVE" = 1 ]; then
   fi
 else
   [ "$ACTION" != copy ] || die "'overzetten' kan alleen met --live"
-  SITE_HOST="${SITE_HOST:-aquatechservice.den-hollander.com}" SERVER=apps01 NEIGHBOURS='de Hub' SSH_TARGET="$TEST_TARGET"
+  SITE_HOST="${SITE_HOST:-aquatechservice.den-hollander.com}" BRANCH=develop SERVER=apps01 NEIGHBOURS='de Hub' SSH_TARGET="$TEST_TARGET"
   COMMAND="${SITE_COMMAND:-/usr/local/sbin/aquatechservice-site}"
 fi
 [[ "$SITE_HOST" =~ ^[a-z0-9][a-z0-9.-]+$ ]] || die "SITE_HOST ongeldig"
-[[ "$BRANCH" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || die "SITE_BRANCH ongeldig"
 for target in "$SSH_TARGET" "$TEST_TARGET"; do
   [[ "$target" =~ ^[a-z_][a-z0-9_-]*@[A-Za-z0-9.-]+$ ]] || die "het SSH-adres moet de vorm gebruiker@host hebben"
 done
@@ -160,7 +158,7 @@ git -C "$1/repo" fetch --quiet origin "$3"
 git -C "$1/repo" checkout --quiet FETCH_HEAD -- vps/scripts
 REMOTE
   log "nieuwste versie bouwen en starten op $SERVER (de eerste keer een minuut of tien)"
-  remote env "APP_URL=https://$SITE_HOST" "BRANCH=$BRANCH" bash "$UPDATE" </dev/null \
+  remote env "APP_URL=https://$SITE_HOST" bash "$UPDATE" </dev/null \
     || die "installeren op $SERVER is mislukt; zie de regels hierboven. Opnieuw proberen: hetzelfde commando"
 }
 

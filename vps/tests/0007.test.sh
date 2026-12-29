@@ -54,7 +54,8 @@ echo "ok refuses without a yes, site, token or connection"
 printf '# VPS task 0007: the old one\n' >"$OLD_SCRIPT"; printf 'hostname: something-else\n' >"$OLD_SNIPPET"
 run --yes || fail "install"
 says 'KLAAR: https://aquatechservice.den-hollander.com'
-grep -q '^sudo -n env APP_URL=https://aquatechservice.den-hollander.com BRANCH=main bash ' "$WORK/ssh" || fail "0008 not started"
+grep -q '^sudo -n env APP_URL=https://aquatechservice.den-hollander.com bash ' "$WORK/ssh" || fail "0008 not started"
+grep -q 'aquatechservice.nl.git develop' "$WORK/ssh" || fail "the test site follows develop"
 grep -qE '^eyJ[A-Za-z0-9+/=]+$' "$WORK/token" || fail "token"
 if grep -qF "$(cat "$WORK/token")" "$WORK/ssh" "$WORK/out"; then fail "the token shows up in arguments or output"; fi
 [ ! -e "$OLD_SCRIPT" ] && [ -e "$OLD_SNIPPET" ] || fail "clean-up"
@@ -87,7 +88,8 @@ export LIVE_SSH=root@vps.example.com
 if run --live --yes overzetten; then fail "copied to nothing"; fi; says 'nog niet op de VPS'
 run --live --dry-run || fail "dry run"; says 'naast de shop en de Hub'; [ ! -e "$LIVE_FILE" ] || fail "the dry run saved the address"
 run --live --yes || fail "live"; says 'gaat nog naar de oude hosting'
-grep -q '^root@vps.example.com env APP_URL=https://aquatechservice.nl BRANCH=main bash ' "$WORK/ssh-live" || fail "0008 not started on the VPS"
+grep -q '^root@vps.example.com env APP_URL=https://aquatechservice.nl bash ' "$WORK/ssh-live" || fail "0008 not started on the VPS"
+grep -q 'aquatechservice.nl.git main' "$WORK/ssh-live" || fail "live follows main"
 if grep -q apps01 "$WORK/ssh-live"; then fail "touched apps01"; fi
 unset LIVE_SSH; SCRIPT="$SITE_COMMAND"; [ "$(stat -c %a "$LIVE_FILE")" = 600 ] || fail "address file"
 mkdir -p "$WORK/site/back-ups/20261229-120000-hand" "$WORK/site/secrets"; echo dump >"$WORK/site/back-ups/20261229-120000-hand/database.dump"; echo key >"$WORK/site/secrets/app_key"
