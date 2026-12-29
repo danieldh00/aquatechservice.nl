@@ -137,24 +137,25 @@ final class UrgentLog
     private function change(callable $change): void
     {
         File::ensureDirectoryExists(dirname($this->file()));
-        $file = fopen($this->file(), 'c+');
-        if ($file === false) {
+        $lock = fopen("{$this->file()}.lock", 'c');
+        if ($lock === false) {
             return;
         }
         try {
-            // Not waiting: with many errors at the same time a request may not queue here.
-            if (! flock($file, LOCK_EX | LOCK_NB)) {
-                return;
+            // At most a twentieth of a second: with many errors at the same time a request may not queue here.
+            for ($try = 1; ! flock($lock, LOCK_EX | LOCK_NB); $try++) {
+                if ($try > 5) {
+                    return;
+                }
+                usleep(10_000);
             }
-            $entries = $change(self::decode((string) stream_get_contents($file)));
+            $entries = $change(self::decode((string) @file_get_contents($this->file())));
             if ($entries !== null) {
-                $json = json_encode($entries, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
-                rewind($file);
-                ftruncate($file, 0);
-                fwrite($file, $json);
+                // In one step, so nobody reads half a file.
+                File::replace($this->file(), json_encode($entries, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE), 0600);
             }
         } finally {
-            fclose($file);
+            fclose($lock);
         }
     }
 
