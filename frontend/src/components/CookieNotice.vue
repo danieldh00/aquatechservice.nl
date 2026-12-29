@@ -23,6 +23,7 @@ onMounted(start)
     <div v-if="more" class="cookies_info">
       <p v-for="service in services" :key="service.meta">
         Met {{ service.name }} {{ service.purpose }}.
+        <template v-if="service.note">{{ service.note }}.</template>
       </p>
       <p>
         Dat doen wij alleen als u het goed vindt.

@@ -9,6 +9,7 @@ import 'animate.css/animate.min.css'
 import 'slick-carousel/slick/slick.css'
 import 'slick-carousel/slick/slick-theme.css'
 import 'lightbox2/dist/css/lightbox.css'
+import './fonts/fonts.css'
 import './app.css'
 
 void createInertiaApp({

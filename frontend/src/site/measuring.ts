@@ -7,6 +7,8 @@ export interface Service {
   name: string
   /** What it does, for the notice: "Met <name> <purpose>." */
   purpose: string
+  /** What else happens with the data, as a sentence of its own. */
+  note?: string
   /** How the names of its cookies start, to remove them when the visitor changes their mind. */
   cookies: string[]
   load: (id: string) => void
@@ -24,6 +26,8 @@ export const SERVICES: Service[] = [
     meta: 'measure-clarity',
     name: 'Microsoft Clarity',
     purpose: 'nemen wij op hoe u de website gebruikt: muisbewegingen, klikken en scrollen',
+    // The terms of Clarity (article 4) ask that the consent covers this.
+    note: 'Microsoft gebruikt die gegevens ook zelf, onder meer voor advertenties',
     cookies: ['_clck', '_clsk'],
     load: clarity,
   },
@@ -37,7 +41,8 @@ export interface Choice {
   at: number
 }
 
-const KEY = 'cookies'
+/** Another key when the notice asks for more than before, so that everybody is asked again. */
+const KEY = 'cookies-2'
 /** After half a year the question comes again. */
 const VALID = 180 * 24 * 60 * 60 * 1000
 

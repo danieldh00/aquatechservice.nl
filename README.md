@@ -103,6 +103,8 @@ work on the hosts in `backend/config/site.php`, and only after the visitor agree
 measure, `CookieNotice.vue` asks. A test address shows the notice but never measures. Clarity records visits; the contact form has
 `data-clarity-mask`, so that it does not record what a visitor fills in.
 
+The fonts come from our own server (`frontend/src/fonts/`), so Google does not hear of a visit before the visitor agreed.
+
 Contactformulier has an import for the requests of the old CMS (`contact-import.ts`): the browser reads the file with all of
 them and sends them one by one. Their old number (`old_id`) stops doubles, nothing is mailed, and a date that the old CMS did
 not have stays unknown. The list deletes one request or all ticked ones. A new import does not bring a deleted one back, also
