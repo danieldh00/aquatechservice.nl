@@ -132,7 +132,7 @@ final class SeoTest extends TestCase
 
     public function test_an_address_that_shows_another_page_and_a_page_without_links(): void
     {
-        $this->assertSame(['other-page'], $this->checks(Page::query()->where('name', 'hvtberegening_doorn')->firstOrFail()));
+        $this->assertSame(['other-page'], $this->checks($this->hiddenPage()));
 
         $alone = Page::query()->where('name', 'hvtberegening-maarsbergen')->firstOrFail();
         $this->assertSame(['no-links'], $this->checks($alone));
@@ -156,6 +156,7 @@ final class SeoTest extends TestCase
         $this->get('/seo-tips')->assertRedirect('/login');
         $this->actingAs(User::query()->create(['name' => 'Beheer', 'email' => 'beheer@example.com', 'password' => 'geheim-wachtwoord']));
 
+        $this->hiddenPage();
         $this->get('/seo-tips')->assertOk()->assertInertia(static fn (AssertableInertia $page) => $page
             ->component('SeoPage', false)
             ->where('groups.0.check', 'other-page')
@@ -178,6 +179,12 @@ final class SeoTest extends TestCase
             $this->assertDoesNotMatchRegularExpression('~(wijzig|verander|hernoem|pas)\w* (de|het) (url|adres|paginanaam|naam)~i', $check->advice());
             $this->assertStringStartsWith('https://developers.google.com/', $check->source() ?? 'https://developers.google.com/');
         }
+    }
+
+    /** Capitals do not matter in an address, so the older page with this name is shown. */
+    private function hiddenPage(): Page
+    {
+        return Page::query()->create(['name' => 'hvtberegening_DOORN', 'title' => 'Beregening']);
     }
 
     /** @return string Its path, as in an image column */

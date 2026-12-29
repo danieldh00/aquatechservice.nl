@@ -118,11 +118,20 @@ class PagesTest extends TestCase
         $this->get('/hvtberegening/elburg%20')->assertOk();
     }
 
+    /** The old site showed Apeldoorn, Voorthuizen and another page about Nunspeet here. */
+    #[TestWith(['doorn', 'Beregening Doorn'])]
+    #[TestWith(['Huizen', 'Beregening Huizen'])]
+    #[TestWith(['waterbron-laten-maken-nunspeet', 'Waterbron Nunspeet en omgeving'])]
+    public function test_a_page_with_exactly_this_name_goes_first(string $name, string $title): void
+    {
+        $this->get("/hvtberegening/{$name}")->assertInertia(static fn (AssertableInertia $page) => $page->where('hero.title', $title));
+    }
+
     /** Several names can have the text; the old site showed the oldest page. */
     public function test_the_first_page_with_the_text_in_its_name_is_shown(): void
     {
-        $this->get('/hvtberegening/waterbron-laten-maken-nunspeet')->assertInertia(
-            fn (AssertableInertia $page) => $page->where('hero.title', 'Waterbron laten aanleggen in Nunspeet en omgeving'),
+        $this->get('/hvtberegening/oorn')->assertInertia(
+            fn (AssertableInertia $page) => $page->where('hero.title', 'Beregening Apeldoorn'),
         );
         $this->get('/hvtberegening/_')->assertInertia(
             fn (AssertableInertia $page) => $page->where('hero.title', 'Specialist in beregeningstechniek!'),

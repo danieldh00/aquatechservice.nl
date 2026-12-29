@@ -17,7 +17,8 @@ The admin and the contact and quote forms are there too, see below.
 
 The addresses are those of the old site and must stay that way. The less obvious rules, with tests in `PagesTest`:
 - `/hvtberegening/<text>` shows the first page that has the text in its name, so `/hvtberegening/maarsbergen` works although
-  that page has another kind of name. Without a match it goes to the homepage.
+  that page has another kind of name. A page with exactly that name goes first, unlike on the old site, where
+  `/hvtberegening/doorn` showed Apeldoorn. Without a match it goes to the homepage.
 - Capitals and accents do not matter after `/hvtberegening/`, `/diensten/` and `/project/`.
 - An address with a slash at the end goes to the one without (301).
 
