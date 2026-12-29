@@ -29,14 +29,12 @@ final class Settings
 
     public const string ANALYTICS_ID = 'google_analytics_id';
 
-    public const string LEADINFO_ID = 'leadinfo_id';
-
     private const array DEFAULTS = [
         self::SUBJECT => 'Nieuwe aanvraag via aquatechservice.nl',
         self::SEND_COPY => '1',
         self::COPY_SUBJECT => 'Uw aanvraag bij Aquatech Service',
         self::COPY_TEXT => 'Bedankt voor uw aanvraag. Wij nemen zo snel mogelijk contact met u op. Hieronder ziet u wat u heeft ingevuld.',
-        // The account of the old site. Leadinfo has none: Daniël wants it off until someone fills it in.
+        // The account of the old site.
         self::ANALYTICS_ID => 'G-2NH9WDVCWF',
     ];
 

@@ -57,7 +57,6 @@ final readonly class SettingsController
         array_push($rules[Settings::TENANT_ID], 'regex:/^[a-z0-9.-]+$/i');
         array_push($rules[Settings::CLIENT_ID], 'uuid');
         array_push($rules[Settings::ANALYTICS_ID], 'regex:/^G-[A-Z0-9]+$/');
-        array_push($rules[Settings::LEADINFO_ID], 'regex:/^LI-[A-Z0-9]+$/');
         $request->validate($rules, attributes: $labels);
 
         $values = [];
@@ -107,7 +106,6 @@ final readonly class SettingsController
             Field::text(Settings::CLIENT_ID, 'Client-ID', section: $graph, hint: 'De app-registratie in Entra ID, met de machtiging Mail.Send.'),
             Field::password(Settings::CLIENT_SECRET, 'Clientgeheim', section: $graph),
             Field::text(Settings::ANALYTICS_ID, 'Google Analytics', section: $measuring, hint: 'Begint met G-. Leeg is uit. Meet alleen op aquatechservice.nl, niet op een testadres.'),
-            Field::text(Settings::LEADINFO_ID, 'Leadinfo', section: $measuring, hint: 'Begint met LI-. Leeg is uit.'),
         ];
     }
 }

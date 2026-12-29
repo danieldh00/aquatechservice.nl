@@ -13,22 +13,13 @@
     <link rel="icon" type="image/png" href="/img/favicon.png">
     @inject('settings', 'App\Domains\Settings\Settings')
     {{-- Only the real site measures its visitors, not a test address. --}}
-    @php($measures = in_array(request()->getHost(), config('site.hosts'), true))
-    @if ($measures && $analytics = $settings->get('google_analytics_id'))
+    @if (in_array(request()->getHost(), config('site.hosts'), true) && $analytics = $settings->get('google_analytics_id'))
         <script async src="https://www.googletagmanager.com/gtag/js?id={{ $analytics }}"></script>
         <script>
             window.dataLayer = window.dataLayer || [];
             function gtag(){dataLayer.push(arguments);}
             gtag('js', new Date());
             gtag('config', @js($analytics));
-        </script>
-    @endif
-    @if ($measures && $leadinfo = $settings->get('leadinfo_id'))
-        <script>
-            (function(l,e,a,d,i,n,f,o){if(!l[i]){l.GlobalLeadinfoNamespace=l.GlobalLeadinfoNamespace||[];
-                l.GlobalLeadinfoNamespace.push(i);l[i]=function(){(l[i].q=l[i].q||[]).push(arguments)};l[i].t=l[i].t||n;
-                l[i].q=l[i].q||[];o=e.createElement(a);f=e.getElementsByTagName(a)[0];o.async=1;o.src=d;f.parentNode.insertBefore(o,f);}
-            }(window,document,'script','https://cdn.leadinfo.net/ping.js','leadinfo',@js($leadinfo)));
         </script>
     @endif
     @inertiaHead

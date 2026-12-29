@@ -156,7 +156,7 @@ class PagesTest extends TestCase
         $this->get('https://test.example.com/')->assertDontSee('googletagmanager');
         $this->get('https://aquatechservice.nl/')->assertSee('gtag/js?id=G-2NH9WDVCWF', false)->assertDontSee('leadinfo');
 
-        app(Settings::class)->save([Settings::ANALYTICS_ID => 'G-ANDERS', Settings::LEADINFO_ID => 'LI-TEST']);
-        $this->get('https://aquatechservice.nl/')->assertSee('gtag/js?id=G-ANDERS', false)->assertSee('LI-TEST');
+        app(Settings::class)->save([Settings::ANALYTICS_ID => 'G-ANDERS']);
+        $this->get('https://aquatechservice.nl/')->assertSee('gtag/js?id=G-ANDERS', false);
     }
 }

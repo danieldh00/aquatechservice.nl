@@ -34,7 +34,7 @@ A sent form is kept in `contact_requests` first and mailed after the answer to t
 on the private disk, only the admin shows it, and it goes away with the request.
 
 Recipients, sender, texts and the connection are in the admin under Instellingen, with a test mail. `ops/graph-mail.ps1` makes the
-app registration, which may only send from that one mailbox. Google Analytics and Leadinfo are set on the same screen and only work
+app registration, which may only send from that one mailbox. Google Analytics is set on the same screen and only works
 on the hosts in `backend/config/site.php`.
 
 ## Page cache
