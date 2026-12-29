@@ -6,7 +6,6 @@ use App\Domains\Mail\GraphMailer;
 use App\Domains\Mail\Mail;
 use App\Domains\Mail\MailFailed;
 use App\Domains\Settings\Settings;
-use App\Domains\Site\SitemapController;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
@@ -52,23 +51,15 @@ final readonly class ContactMails
         $this->mailer->send(new Mail(
             to: $to,
             subject: $this->settings->get(Settings::SUBJECT).': '.$request->fullName(),
-            html: $this->html($request, null, self::origin()."/contact/edit/{$request->id}", match (true) {
+            html: $this->html($request, null, match (true) {
                 $photo === null => null,
                 $fits => 'Zie de bijlage',
-                default => 'Te groot voor de mail, zie het beheer',
+                default => 'Ontvangen, maar te groot om mee te sturen',
             }),
             replyTo: $request->email,
             attachment: $fits ? $photo : null,
             attachmentName: 'foto.'.pathinfo((string) $request->photo, PATHINFO_EXTENSION),
         ));
-    }
-
-    /** The site the request came in on when that is the real one, otherwise APP_URL: both show the same admin. */
-    private static function origin(): string
-    {
-        return in_array(request()->getHost(), (array) config('site.hosts'), true)
-            ? SitemapController::ORIGIN
-            : rtrim(config()->string('app.url'), '/');
     }
 
     private function sendCopy(ContactRequest $request): void
@@ -80,7 +71,7 @@ final readonly class ContactMails
             $this->mailer->send(new Mail(
                 to: [$request->email],
                 subject: $this->settings->get(Settings::COPY_SUBJECT),
-                html: $this->html($request, $this->settings->get(Settings::COPY_TEXT), null, $request->photo === null ? null : 'Ontvangen'),
+                html: $this->html($request, $this->settings->get(Settings::COPY_TEXT), $request->photo === null ? null : 'Ontvangen'),
                 replyTo: $this->settings->recipients()[0] ?? null,
             ));
         } catch (MailFailed $failed) {
@@ -89,11 +80,11 @@ final readonly class ContactMails
         }
     }
 
-    private function html(ContactRequest $request, ?string $intro, ?string $link, ?string $photo): string
+    /** No link to the admin and no mention of it: a reply from the company quotes this mail to the visitor. */
+    private function html(ContactRequest $request, ?string $intro, ?string $photo): string
     {
         return view('mail.contact', [
             'intro' => $intro,
-            'link' => $link,
             'rows' => array_filter([
                 'Naam' => $request->fullName(),
                 'E-mailadres' => $request->email,
