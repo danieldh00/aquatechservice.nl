@@ -1,34 +1,36 @@
 # Server scripts
 
 - `0001` to `0006`: the old sites on a VPS, described from "VPS: Laravel + WordPress in Docker" on.
-- `0007` and `0008`: the new site (`backend/`, `frontend/`, `ops/`) on the Proxmox host.
+- `0007` and `0008`: the new site (`backend/`, `frontend/`, `ops/`) on apps01, started from the Proxmox host.
 
-# The new site on Proxmox
+# The new site on apps01
 
-`0007-proxmox-site-vm.sh` sets up everything with one command, as root on the Proxmox host. It needs no checkout: download it
+`0007-nieuwe-site-apps01.sh` sets up everything with one command, as root on the Proxmox host. It needs no checkout: download it
 at a full commit SHA (never a branch) and run it. `--dry-run` shows the plan, `status` the state.
 
 ```
-Cloudflare DNS -> own tunnel -> VM aquatechservice01 -> tunnel (cloudflared) -> web (nginx) -> app (PHP-FPM) -> db (PostgreSQL)
-                                                                                                             -> ssr (Node)
+Cloudflare DNS -> own tunnel -> apps01: tunnel (cloudflared) -> web (nginx) -> app (PHP-FPM) -> db (PostgreSQL)
+                                                                                            -> ssr (Node)
 ```
 
-- **A VM of its own, not apps01.** apps01 runs the Hub; building images and a full disk there would hit the Hub. The VM gets
-  2 GB of memory, 30 GB of disk and a firewall that keeps it away from the home network (only works with the cluster firewall on).
-- **PostgreSQL has its own container** in that VM, on a network without a way out.
-- **Before the first run**, in the Cloudflare dashboard, Networking > Tunnels: a new tunnel (not the one of apps01) with the public
-  hostname of the site -> `http://web:8080`. The script asks for its token, hidden; it goes to the VM over stdin and is only
-  stored there. A token of a tunnel with other addresses is refused.
-- **Updates.** `0008-nieuwe-site-bijwerken.sh` runs in the VM every 15 minutes: it builds each new commit of the followed branch
+- **Separate containers on apps01, next to the Hub** (Daniël 2026-12-29, instead of a VM of its own). A compose project of its
+  own, `aquatechservice-site`, with its own networks, volumes and secrets in `/opt/aquatechservice-site`. No ports on the host.
+- **The Hub goes first.** Images are built in a separate builder with at most 1 GB of memory and 1 CPU. A build waits when less
+  than 1.5 GB of memory is available, or when it would leave less than 20% of the disk free (the limit of the Hub for its own
+  updates). The containers have memory limits and give way first. Nothing global is pruned: only images and cache of this site.
+- **PostgreSQL has its own container**, on a network without a way out.
+- **Tunnel.** `aquatechservice` in the Cloudflare dashboard, Networking > Tunnels, with the public hostname of the site ->
+  `http://web:8080`. The script asks for its token, hidden; it goes to apps01 over stdin and is only stored there. A token of a
+  tunnel with other addresses, such as the one of the Hub, is refused.
+- **Updates.** `0008-nieuwe-site-bijwerken.sh` runs on apps01 every 15 minutes: it builds each new commit of the followed branch
   (`BRANCH` in `/opt/aquatechservice-site/.env`, default `main`), checks the pages and goes back to the previous version when
   they fail. By hand, on the host: `aquatechservice-site controleren` (only looks) and `aquatechservice-site bijwerken` (at once).
   `aquatechservice-site` is the copy of 0007 that it puts in `/usr/local/sbin`; running a newer 0007 replaces it.
 - **Later in the admin.** 0008 writes the running and the available version to `/opt/aquatechservice-site/update/status/status.json`.
-  Mount that folder read-only in `app`. For the buttons, let the admin write a request file that a systemd path unit in the VM
+  Mount that folder read-only in `app`. For the buttons, let the admin write a request file that a systemd path unit on apps01
   picks up, as `0006-updaten-vanuit-de-app.sh` of the Hub does; the app never gets the Docker socket.
 - **Search engines.** nginx sends `X-Robots-Tag: noindex, nofollow` for every address except `aquatechservice.nl`.
 - **Not there yet:** database migrations and back-ups, because there are no tables. Add both to 0008 with the first migration.
-- There is no login on the VM: `qm guest exec <id> -- <command>` on the host.
 
 # VPS: Laravel + WordPress in Docker
 

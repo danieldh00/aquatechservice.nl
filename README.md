@@ -5,7 +5,7 @@
 | `backend/` | The new site: Laravel 13, PHP 8.5 |
 | `frontend/` | The pages and components of the new site: Vue 3, rendered on the server with Inertia SSR |
 | `ops/` | The new site in Docker: PHP-FPM, SSR, nginx and PostgreSQL, each in its own container |
-| `vps/` | Server scripts: the new site on Proxmox and the old sites on a VPS, see `vps/README.md` |
+| `vps/` | Server scripts: the new site on apps01 and the old sites on a VPS, see `vps/README.md` |
 | everything else | The captured copy of the old site, see `MISSING.md` |
 
 ## Status of the new site
@@ -40,4 +40,4 @@ The site is then on http://127.0.0.1:8000. For work on the Vue side, `npm run de
 ## Containers
 `ops/compose.yaml` publishes no ports: a tunnel in the network `edge` reaches `web` on port 8080. It needs `APP_URL` and
 `SECRETS_DIR`, a folder with the files `app_key` and `db_password`, readable for the containers. `ops/compose.tunnel.yaml`
-adds that tunnel. `vps/scripts/0007-proxmox-site-vm.sh` sets it all up on the Proxmox host, see `vps/README.md`.
+adds that tunnel. `vps/scripts/0007-nieuwe-site-apps01.sh` sets it all up on apps01, see `vps/README.md`.
