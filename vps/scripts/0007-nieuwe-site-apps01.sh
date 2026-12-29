@@ -3,13 +3,17 @@
 # Runs as root ON THE PROXMOX HOST and needs no other file of this repository. Over ssh it clones this repository on apps01 and
 # starts 0008 there, which builds and starts the site and installs a timer for new versions. Nothing of the Hub is touched: the
 # site is a compose project of its own (`aquatechservice-site`) with its own networks, volumes, secrets and tunnel.
-# Usage:      bash 0007-nieuwe-site-apps01.sh [--dry-run] [--yes] [--token] [status|controleren|bijwerken]
+# Usage:      bash 0007-nieuwe-site-apps01.sh [--dry-run] [--yes] [--token]
+#                 [status|controleren|bijwerken|back-up|terugzetten <back-up>|gebruiker <e-mail>]
 #               --dry-run    show the plan and the free space of apps01; changes nothing
 #               --yes        no question before installing
 #               --token      ask for the tunnel token again (a new tunnel)
 #               status       show the version, the containers and the public address; changes nothing
 #               controleren  look whether there is a new version; installs nothing
 #               bijwerken    install the newest version now, instead of waiting for the timer
+#               back-up      back up the database and the images now; every night it goes by itself
+#               terugzetten  put a back-up back; the name is in the list that a wrong name gives
+#               gebruiker    make a user for the admin, or give one a new password; shows the password once
 #             It puts a copy of itself on the host, so afterwards `aquatechservice-site controleren` is enough. That copy never
 #             changes by itself: new code only reaches apps01, not the host.
 # Settings:   environment, all optional: APPS01_SSH (daniel@apps01, with sudo without a password), SITE_HOST, SITE_BRANCH,
@@ -30,17 +34,21 @@ UPDATE="$SITE_DIR/repo/vps/scripts/0008-nieuwe-site-bijwerken.sh"
 log() { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
 die() { log "FOUT: $*" >&2; exit 1; }
 
-DRY_RUN=0 YES="${YES:-0}" ACTION=install NEW_TOKEN=0 TOKEN=''
-for argument in "$@"; do
-  case "$argument" in
+DRY_RUN=0 YES="${YES:-0}" ACTION=install NEW_TOKEN=0 TOKEN='' VALUE=''
+while [ $# -gt 0 ]; do
+  case "$1" in
     --dry-run) DRY_RUN=1 ;;
     --yes) YES=1 ;;
     --token) NEW_TOKEN=1 ;;
     status | --status) ACTION=status ;;
     controleren) ACTION=check ;;
     bijwerken) ACTION=update ;;
-    *) die "onbekende optie: $argument (gebruik status, controleren, bijwerken, --dry-run, --yes of --token)" ;;
+    back-up) ACTION=backup ;;
+    terugzetten) ACTION=restore; VALUE="${2:-}"; [ -n "$VALUE" ] || die "gebruik: terugzetten <naam van de back-up>"; shift ;;
+    gebruiker) ACTION=user; VALUE="${2:-}"; [ -n "$VALUE" ] || die "gebruik: gebruiker <e-mailadres>"; shift ;;
+    *) die "onbekende optie: $1 (gebruik status, controleren, bijwerken, back-up, terugzetten, gebruiker, --dry-run, --yes of --token)" ;;
   esac
+  shift
 done
 [ "$(id -u)" = 0 ] || die "draai als root op de Proxmox-host"
 for tool in ssh curl base64; do command -v "$tool" >/dev/null 2>&1 || die "'$tool' ontbreekt"; done
@@ -70,7 +78,7 @@ REMOTE
 confirm() {
   local answer=''
   [ "$YES" != 1 ] || return 0
-  printf "Typ 'ja' om te installeren: " >&2
+  printf "Typ 'ja' om %s: " "$1" >&2
   { read -r answer </dev/tty; } 2>/dev/null || die "geen terminal om te bevestigen; gebruik --yes"
   [ "$answer" = ja ] || { echo "Afgebroken; er is niets veranderd."; exit 0; }
 }
@@ -100,7 +108,7 @@ install_command() {
   if [ ! -f "$0" ] || [ "$0" -ef "$COMMAND" ]; then return 0; fi
   if [ -e "$COMMAND" ] && ! grep -q '^# VPS task 0007:' "$COMMAND"; then log "LET OP: $COMMAND bestaat al en is niet van dit script; niet vervangen"; return 0; fi
   install -m 0755 "$0" "$COMMAND"
-  log "voortaan op deze host: $(basename "$COMMAND") status, controleren of bijwerken"
+  log "voortaan op deze host: $(basename "$COMMAND") status, controleren, bijwerken, back-up, terugzetten of gebruiker"
 }
 
 # Files of the first version of this task, which made a VM of its own (that VM is gone, 2026-12-29).
@@ -140,6 +148,10 @@ check_public() {
 case "$ACTION" in
   status) remote bash "$UPDATE" --status </dev/null; check_public; exit 0 ;;
   check) remote bash "$UPDATE" --check </dev/null; exit 0 ;;
+  backup | user | restore)
+    options=(); if [ "$DRY_RUN" = 1 ]; then options=(--dry-run); fi
+    if [ "$ACTION" = restore ] && [ "$DRY_RUN" = 0 ]; then confirm "de database van de site te vervangen door $VALUE"; fi
+    remote bash "$UPDATE" ${options[@]+"${options[@]}"} "--$ACTION" ${VALUE:+"$VALUE"} </dev/null; exit 0 ;;
   update) remote test -d "$SITE_DIR/repo/.git" </dev/null || die "de site staat nog niet op apps01; draai dit script eerst zonder 'bijwerken'" ;;
 esac
 
@@ -156,7 +168,7 @@ PLAN
 fi
 [ "$DRY_RUN" = 0 ] || { log "[dry-run] er is niets veranderd"; exit 0; }
 if [ "$ACTION" = install ]; then
-  confirm
+  confirm 'te installeren'
   if [ "$NEW_TOKEN" = 1 ] || ! remote test -s "$SITE_DIR/secrets/tunnel_token" </dev/null; then read_token; fi
   send_token
   remove_leftovers

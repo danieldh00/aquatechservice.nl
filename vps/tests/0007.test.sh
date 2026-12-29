@@ -56,6 +56,12 @@ run controleren || fail "controleren"; says 'geen update'
 run bijwerken || fail "bijwerken"; says 'versie abc draait'
 run status || fail "status"
 touch "$WORK/failinstall"; if run bijwerken; then fail "hid a failure"; fi; says 'mislukt'; rm "$WORK/failinstall"
+run gebruiker beheer@example.com || fail "gebruiker"; grep -q -- '--user beheer@example.com $' "$WORK/ssh" || fail "user not passed on"
+run back-up || fail "back-up"; grep -q -- '--backup $' "$WORK/ssh" || fail "back-up not passed on"
+if run gebruiker; then fail "user without an address"; fi
+if run terugzetten 20270101-024000-nacht </dev/null; then fail "restored without a yes"; fi
+if grep -q -- '--restore' "$WORK/ssh"; then fail "restored without a yes"; fi
+run --yes terugzetten 20270101-024000-nacht || fail "terugzetten"; grep -q -- '--restore 20270101-024000-nacht $' "$WORK/ssh" || fail "restore not passed on"
 echo "ok short command checks, updates and reports a failure"
 
 echo 'not ours' >"$WORK/other"; SCRIPT="$SOURCE"

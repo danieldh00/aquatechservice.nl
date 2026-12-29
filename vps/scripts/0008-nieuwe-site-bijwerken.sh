@@ -3,17 +3,24 @@
 # Makes the secrets, builds the images from the followed branch, starts the containers
 # and checks the pages. When the new version does not work, the previous one comes back. A timer repeats this every 15 minutes.
 # Usage:      sudo ./0008-nieuwe-site-bijwerken.sh [--dry-run] [--force] [--check] [--status]
+#                                                    [--backup] [--restore <back-up>] [--user <e-mail>]
 #               --force   build again, also when there is no new commit or when this commit failed before
 #               --check   only look whether there is a new version; installs nothing
 #               --status  show the version, the containers and the tunnel; changes nothing
+#               --backup  back up the database and the uploaded images now (--backup-nightly: the same, for the timer)
+#               --restore put a back-up back (a name from <SITE_DIR>/back-ups), after a back-up of what is there now
+#               --user    make a user for the admin, or a new password; the password is shown once and stored nowhere
 # Neighbours: the Hub runs on the same server. The site is a compose project of its own; images are built in a builder with a
 #             limit on memory and CPU, and only with enough memory and disk to spare. Nothing global is pruned.
 # Settings:   SITE_DIR (/opt/aquatechservice-site). In <SITE_DIR>/.env: APP_URL and BRANCH (default main).
 #             <SITE_DIR>/secrets/tunnel_token: token of the Cloudflare tunnel; without it the site runs but is not public.
 # Status:     <SITE_DIR>/update/status/status.json holds the running and the available version after every check and update.
 #             The admin can show it later from a read-only mount; it never needs rights on Docker or on this machine.
+# Back-ups:   <SITE_DIR>/back-ups/<time>-<kind>/ with database.dump (pg_dump, custom format) and, except before an update, images/.
+#             An image that did not change is a hard link to the previous back-up. Kept: 14 nightly, 10 before an update, 5 others.
+#             They are on the same disk as the site, so they do not replace the back-up of the whole VM.
 # Idempotent: yes; secrets and the database are never replaced.
-# Undo:       systemctl disable --now aquatechservice-site.timer; docker compose -p aquatechservice-site down;
+# Undo:       systemctl disable --now aquatechservice-site.timer aquatechservice-site-backup.timer; docker compose -p aquatechservice-site down;
 #             docker buildx rm aquatechservice
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -25,6 +32,7 @@ SYSTEMD_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
 REPO_DIR="$(cd "$VPS_DIR/.." && pwd)"
 ENV_FILE="$SITE_DIR/.env"
 SECRETS="$SITE_DIR/secrets"
+BACKUPS="$SITE_DIR/back-ups"
 SERVICES=(db app ssr web)
 BUILDER=aquatechservice
 BUILDKIT_IMAGE="moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c"
@@ -79,7 +87,7 @@ make_settings() {
 }
 
 make_timer() {
-  if [ "$DRY_RUN" = 1 ]; then log "[dry-run] timer aquatechservice-site.timer aanzetten (elk kwartier)"; return 0; fi
+  if [ "$DRY_RUN" = 1 ]; then log "[dry-run] timers aanzetten: bijwerken elk kwartier, back-up elke nacht"; return 0; fi
   cat >"$SYSTEMD_DIR/aquatechservice-site.service" <<UNIT
 [Unit]
 Description=New aquatechservice.nl site: install the newest version
@@ -99,8 +107,26 @@ RandomizedDelaySec=60
 [Install]
 WantedBy=timers.target
 UNIT
+  cat >"$SYSTEMD_DIR/aquatechservice-site-backup.service" <<UNIT
+[Unit]
+Description=New aquatechservice.nl site: back up the database and the images
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=$VPS_DIR/scripts/0008-nieuwe-site-bijwerken.sh --backup-nightly
+TimeoutStartSec=3600
+UNIT
+  cat >"$SYSTEMD_DIR/aquatechservice-site-backup.timer" <<UNIT
+[Unit]
+Description=New aquatechservice.nl site: back-up every night
+[Timer]
+OnCalendar=*-*-* 02:40
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
   systemctl daemon-reload
-  systemctl enable --now aquatechservice-site.timer >/dev/null 2>&1
+  systemctl enable --now aquatechservice-site.timer aquatechservice-site-backup.timer >/dev/null 2>&1
 }
 
 use_version() { # <commit>
@@ -122,6 +148,78 @@ site_works() {
 }
 
 start_site() { compose up --detach --wait --wait-timeout 180 "${SERVICES[@]}" && site_works; }
+
+# A container for one command on the volume of the app, so it also works when the app itself does not start.
+in_app() { compose run --rm --no-deps -T --entrypoint sh app -c "$1" 2>/dev/null; }
+
+# Copies the uploaded images out of the volume. An image that is the same as in the previous back-up becomes a hard link.
+back_up_images() { # <folder>
+  local previous file
+  previous="$(find "$BACKUPS" -mindepth 2 -maxdepth 2 -type d -name images -not -path '*/.*' | sort | tail -n 1)"
+  mkdir "$1/images" || return 1
+  # shellcheck disable=SC2016 # expands in the container
+  in_app 'd=storage/app/public/images; [ -d "$d" ] || { d=/tmp/none; mkdir "$d"; }; exec tar -C "$d" -cf - .' </dev/null \
+    | tar -C "$1/images" --no-same-owner --no-same-permissions -xf - || return 1
+  find "$1/images" ! -type f ! -type d -delete
+  [ -n "$previous" ] || return 0
+  while IFS= read -r -d '' file; do
+    if [ -f "$previous/$file" ] && cmp -s "$previous/$file" "$1/images/$file"; then ln -f "$previous/$file" "$1/images/$file"; fi
+  done < <(cd "$1/images" && find . -type f -print0)
+}
+
+# A back-up only gets its name when it is complete. Before an update only the database: an update does not touch the images.
+back_up() { # <nacht|update|herstel|hand>
+  local name partial keep old
+  name="$(date -u +%Y%m%d-%H%M%S)-$1"; partial="$BACKUPS/.bezig"
+  install -d -m 0700 "$BACKUPS"; rm -rf "$partial"; mkdir "$partial"
+  compose up --detach --wait --wait-timeout 60 db >/dev/null 2>&1 || return 1
+  compose exec -T db pg_dump -U app -Fc aquatechservice >"$partial/database.dump" || return 1
+  compose exec -T db pg_restore --list <"$partial/database.dump" >/dev/null || return 1
+  if [ "$1" != update ]; then back_up_images "$partial" || return 1; fi
+  mv "$partial" "$BACKUPS/$name" || return 1
+  case "$1" in nacht) keep=14 ;; update) keep=10 ;; *) keep=5 ;; esac
+  while read -r old; do rm -rf "${BACKUPS:?}/$old"; done < <(list_back_ups "$1" | head -n "-$keep")
+  log "back-up gemaakt: $name ($(du -sh "$BACKUPS/$name" | cut -f1))"
+}
+list_back_ups() { # [kind]: oldest first
+  find "$BACKUPS" -mindepth 1 -maxdepth 1 -type d -name "[0-9]*-${1:-*}" -printf '%f\n' 2>/dev/null | sort
+}
+
+take_lock() { # <seconds to wait>
+  exec 9>"$SITE_DIR/.lock"
+  flock -w "$1" 9 || die "er loopt al een update of back-up"
+}
+
+# The database goes back in one transaction: it is replaced completely or not at all. The app migrates an older one when it starts.
+# Images are put back over what is there; newer ones stay.
+restore() { # <back-up>
+  local from="$BACKUPS/$1" back=0
+  if [[ ! "$1" =~ ^[0-9]{8}-[0-9]{6}-[a-z]+$ ]] || [ ! -s "$from/database.dump" ]; then
+    die "geen back-up met de naam '$1'. Aanwezig: $(list_back_ups | tr '\n' ' ')"
+  fi
+  if [ "$DRY_RUN" = 1 ]; then log "[dry-run] back-up $1 terugzetten, na een back-up van wat er nu staat"; return 0; fi
+  take_lock 600
+  back_up herstel || die "back-up van de huidige stand mislukt; er is niets teruggezet"
+  if [ -d "$from/images" ]; then
+    # shellcheck disable=SC2016 # expands in the container
+    tar -C "$from/images" -cf - . | in_app 'mkdir -p storage/app/public/images && exec tar -C storage/app/public/images -xof -' \
+      || die "afbeeldingen terugzetten mislukt; de database is niet veranderd"
+  fi
+  compose stop web app
+  # shellcheck disable=SC2016 # runs in the container
+  compose exec -T db sh -c 'set -o pipefail; { echo "SET client_min_messages = warning; BEGIN; DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION pg_database_owner;"
+    pg_restore -f - && echo "COMMIT;"; } | psql -qX -v ON_ERROR_STOP=1 -U app -d aquatechservice >/dev/null' <"$from/database.dump" || back=1
+  start_site || die "de site start niet goed na het terugzetten; kijk met --status"
+  [ "$back" = 0 ] || die "terugzetten van de database mislukt; de site draait weer met wat er stond"
+  log "back-up $1 staat terug en de site werkt"
+}
+
+# The password goes to the terminal of whoever asks, not to a log.
+make_user() { # <e-mail>
+  [[ "$1" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ && "$1" != -* ]] || die "geen geldig e-mailadres: $1"
+  if [ "$DRY_RUN" = 1 ]; then log "[dry-run] gebruiker $1 maken"; return 0; fi
+  compose exec -T app php artisan cms:gebruiker "$1" || die "gebruiker maken mislukt"
+}
 
 # A token of another tunnel would take part of the visitors of the sites behind it, so look at what the tunnel serves.
 start_tunnel() {
@@ -190,23 +288,42 @@ show_status() {
   [ -f "$ENV_FILE" ] || die "de site is hier nog niet ingericht"
   log "versie: $(cat "$SITE_DIR/versie" 2>/dev/null || echo geen) (branch $(env_get BRANCH "$ENV_FILE"))"
   if [ -s "$SITE_DIR/mislukt" ]; then log "LET OP: versie $(cat "$SITE_DIR/mislukt") werkte niet en wordt overgeslagen"; fi
+  log "laatste back-up: $(list_back_ups nacht | tail -n 1 | grep . || echo 'nog geen van de nacht') ($(list_back_ups | wc -l) bewaard in $BACKUPS)"
   compose ps --all --format 'table {{.Service}}\t{{.Status}}'
   if site_works; then log "de site antwoordt"; else die "de site antwoordt niet goed"; fi
 }
 
 main() {
-  local force=0 action=update argument branch current new built=0
-  for argument in "$@"; do
-    case "$argument" in --dry-run) DRY_RUN=1 ;; --force) force=1 ;; --check) action=check ;; --status) action=status ;; *) die "onbekende optie: $argument" ;; esac
+  local force=0 action=update value='' branch current new built=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --dry-run) DRY_RUN=1 ;;
+      --force) force=1 ;;
+      --check | --status | --backup | --backup-nightly) action="${1#--}" ;;
+      --restore | --user) action="${1#--}"; value="${2:-}"; [ -n "$value" ] || die "$1 heeft een waarde nodig"; shift ;;
+      *) die "onbekende optie: $1" ;;
+    esac
+    shift
   done
   require_root; require_cmd git flock docker
   if [ "$action" = status ]; then show_status; return; fi
   if [ "$action" = check ]; then check_version; return; fi
+  if [ "$action" != update ]; then
+    [ -s "$SITE_DIR/versie" ] || die "de site is hier nog niet ingericht"
+    case "$action" in
+      restore) restore "$value" ;;
+      user) make_user "$value" ;;
+      backup | backup-nightly)
+        if [ "$DRY_RUN" = 1 ]; then log "[dry-run] back-up maken in $BACKUPS"; return; fi
+        take_lock 3000
+        back_up "$([ "$action" = backup ] && echo hand || echo nacht)" || die "back-up mislukt" ;;
+    esac
+    return
+  fi
 
   if [ "$DRY_RUN" = 0 ]; then
     install -d -m 0755 "$SITE_DIR"
-    exec 9>"$SITE_DIR/.lock"
-    flock -w "${LOCK_WAIT:-3000}" 9 || die "er loopt al een update"
+    take_lock "${LOCK_WAIT:-3000}"
   fi
   make_settings; make_timer
 
@@ -229,6 +346,7 @@ main() {
   fi
 
   require_room
+  if [ -n "$current" ]; then back_up update || die "back-up vóór de update mislukt; er is niets bijgewerkt"; fi
   log "versie ${new:0:12} bouwen"
   use_version "$new"
   if build_images && built=1 && start_site; then
