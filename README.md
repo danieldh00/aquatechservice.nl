@@ -67,7 +67,8 @@ once and can be put back with the same address, or be deleted for good. Nothing 
   working at its own address until then; the photo of a contact request is only for the admin.
 - An archived user loses the password, so putting one back gives no access until somebody sets a new one.
 - Never go back to a version from before the archive while something is in it: that version shows all of it on the site.
-- Pages cannot be deleted, drafts of pages neither. A new kind of content needs `SoftDeletes`, the column `deleted_at` and a line in `Archive::KINDS`.
+- A page that is online cannot be deleted, a draft of one can (under Concepten). The database refuses it for a page that is online too.
+- A new kind of content needs `SoftDeletes`, the column `deleted_at` and a line in `Archive::KINDS`.
 
 ## Visits and requests
 `App\Domains\Statistics` counts the visits itself, because Google Analytics misses everybody who refuses its cookies. The browser
@@ -179,8 +180,9 @@ Under Pagina's, Bulk aanmaken copies one location page to many places at once (`
 - `LocationCopies` takes the example as visitors see it, so with the blocks of the page builder when those are live. A place that has a
   page in any spelling ('t harde, 'tharde) is skipped; a page that is there is never changed.
 - The copies are drafts (`pages.is_draft`). `Page::query()` never has a draft in it, so nothing of the site can show one; only the admin asks
-  for `Page::withDrafts()`. Under Concepten they go online, one or many at once. A page that is made by hand is online at once, as before.
-- Never go back to a version from before the drafts while there are any: that version shows all of them on the site.
+  for `Page::withDrafts()`. Under Concepten they go online or to the archive, one or many at once; from the
+  archive they come back as a draft. A page that is made by hand is online at once, as before.
+- Never go back to a version from before the drafts while there are any, in the archive too: that version shows all of them on the site.
 
 ## The page builder
 Next to the form of a page there is a page builder, taken over from the Aquatech webshop (Daniël 2026-12-29): blocks on the left, the

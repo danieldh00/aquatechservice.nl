@@ -182,6 +182,25 @@ final class LocationCopies
         });
     }
 
+    /**
+     * Puts drafts in the archive. A page that is online stays, whatever is asked.
+     *
+     * @param  array<mixed>  $ids
+     * @return int How many
+     */
+    public static function discard(array $ids): int
+    {
+        // Nothing changes for visitors, so the page cache can stay.
+        return self::alone(static fn (): int => Page::withDrafts()->where('is_draft', true)->whereKey($ids)->toBase()
+            ->update(['deleted_at' => now()]));
+    }
+
+    /** Whether there is a page or a draft with this name. Inside a transaction no other one can come until its end. */
+    public static function isTaken(string $name): bool
+    {
+        return self::alone(static fn (): bool => isset(self::taken()[PlaceSwap::key($name)]));
+    }
+
     public static function address(string $name): string
     {
         return '/hvtberegening/'.substr($name, strlen(Page::LOCATION));

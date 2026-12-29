@@ -13,12 +13,14 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** The pages that visitors do not see yet: look at them and put them online, one or many at once. */
+/** The pages that visitors do not see yet: look at them, put them online or delete them, one or many at once. */
 final class DraftsController
 {
     public const string PATH = '/page/concepten';
 
     public const string PUBLISH = self::PATH.'/online';
+
+    public const string DISCARD = self::PATH.'/verwijderen';
 
     public static function previewPath(int $id): string
     {
@@ -33,6 +35,7 @@ final class DraftsController
         return Pager::lastPage($request, $pages) ?? Inertia::render('DraftPages', [
             'path' => self::PATH,
             'publishPath' => self::PUBLISH,
+            'discardPath' => self::DISCARD,
             'indexPath' => $resource->indexPath(),
             // What was made just now is ticked already.
             'made' => $request->session()->get('made', []),
@@ -58,11 +61,7 @@ final class DraftsController
 
     public function publish(Request $request): RedirectResponse
     {
-        $request->validate([
-            'ids' => ['required', 'array', 'max:'.LocationCopies::MAX_PLACES],
-            'ids.*' => ['integer', 'between:1,999999999'],
-        ]);
-        ['online' => $online, 'refused' => $refused] = LocationCopies::publish($request->array('ids'));
+        ['online' => $online, 'refused' => $refused] = LocationCopies::publish($this->ids($request));
         $answer = back()->with('status', match ($online) {
             0 => 'Er is niets online gezet.',
             1 => '1 pagina staat online.',
@@ -72,5 +71,27 @@ final class DraftsController
         return $refused === [] ? $answer : $answer->withErrors([
             'ids' => 'Niet online gezet, want op dit adres staat al een pagina: '.implode(', ', $refused).'.',
         ]);
+    }
+
+    public function discard(Request $request): RedirectResponse
+    {
+        $count = LocationCopies::discard($this->ids($request));
+
+        return back()->with('status', match ($count) {
+            0 => 'Er is niets verwijderd.',
+            1 => '1 concept staat nu in het archief.',
+            default => "{$count} concepten staan nu in het archief.",
+        });
+    }
+
+    /** @return array<mixed> */
+    private function ids(Request $request): array
+    {
+        $request->validate([
+            'ids' => ['required', 'array', 'max:'.LocationCopies::MAX_PLACES],
+            'ids.*' => ['integer', 'between:1,999999999'],
+        ]);
+
+        return $request->array('ids');
     }
 }

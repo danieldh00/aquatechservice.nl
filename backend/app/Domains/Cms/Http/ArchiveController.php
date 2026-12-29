@@ -106,7 +106,7 @@ final readonly class ArchiveController
             'items.*' => ['string', 'max:30'],
         ]);
 
-        return $this->archive->find($request->array('items'));
+        return $this->archive->find($request->array('items'), lock: true);
     }
 
     private function words(int $count): string

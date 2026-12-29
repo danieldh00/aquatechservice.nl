@@ -2,9 +2,12 @@
 
 namespace App\Domains\Cms;
 
+use App\Domains\Builder\PageLayout;
 use App\Domains\Cms\Resources\Projects;
 use App\Domains\Cms\Resources\Services;
 use App\Domains\Contact\ContactRequest;
+use App\Domains\Locations\LocationCopies;
+use App\Domains\Site\Models\Page;
 use App\Domains\Site\Models\Project;
 use App\Domains\Site\Models\ProjectPhoto;
 use App\Domains\Site\Models\Review;
@@ -22,7 +25,7 @@ use Illuminate\Support\Str;
  * Everything that was deleted in the CMS and can still come back. The photos of an archived service or project are not in
  * it by themselves: they go and come back with it.
  *
- * @phpstan-type Item Service|Project|ServicePhoto|ProjectPhoto|Step|Review|ContactRequest|User
+ * @phpstan-type Item Service|Project|ServicePhoto|ProjectPhoto|Step|Review|ContactRequest|User|Page
  */
 final class Archive
 {
@@ -30,6 +33,7 @@ final class Archive
     private const array KINDS = [
         'dienst' => ['label' => 'Dienst', 'model' => Service::class, 'search' => ['title', 'slug']],
         'project' => ['label' => 'Project', 'model' => Project::class, 'search' => ['title', 'slug']],
+        'concept' => ['label' => 'Concept', 'model' => Page::class, 'search' => ['title', 'name']],
         'afbeelding' => ['label' => 'Afbeelding', 'model' => ServicePhoto::class, 'search' => []],
         'projectfoto' => ['label' => 'Projectfoto', 'model' => ProjectPhoto::class, 'search' => ['text']],
         'stap' => ['label' => 'Stap', 'model' => Step::class, 'search' => ['title', 'description']],
@@ -91,9 +95,10 @@ final class Archive
 
     /**
      * @param  array<mixed>  $keys  such as "dienst:12"
+     * @param  bool  $lock  Inside a transaction: nobody else puts one back or deletes it in the meantime
      * @return array<string, Item> by key, in the order of the kinds
      */
-    public function find(array $keys): array
+    public function find(array $keys, bool $lock = false): array
     {
         $found = [];
         foreach (self::KINDS as $name => $kind) {
@@ -107,7 +112,8 @@ final class Archive
                 continue;
             }
             /** @var Collection<int, Item> $items */
-            $items = $kind['model']::onlyTrashed()->whereKey($ids)->get();
+            $items = $kind['model']::onlyTrashed()->withoutGlobalScope(Page::ONLINE)->whereKey($ids)
+                ->when($lock, static fn ($query) => $query->lockForUpdate())->get();
             foreach ($items as $item) {
                 $found["{$name}:{$item->id}"] = $item;
             }
@@ -117,12 +123,13 @@ final class Archive
     }
 
     /** @param  Item  $item */
-    public function name(Service|Project|ServicePhoto|ProjectPhoto|Step|Review|ContactRequest|User $item): string
+    public function name(Service|Project|ServicePhoto|ProjectPhoto|Step|Review|ContactRequest|User|Page $item): string
     {
         return match (true) {
             $item instanceof ServicePhoto, $item instanceof ProjectPhoto => 'Foto bij '.($this->parent($item)->title ?? 'onbekend'),
             $item instanceof ContactRequest => $item->fullName(),
             $item instanceof Review, $item instanceof User => $item->name,
+            $item instanceof Page => $item->title ?? $item->name,
             default => $item->title,
         };
     }
@@ -132,11 +139,12 @@ final class Archive
      *
      * @param  Item  $item
      */
-    public function details(Service|Project|ServicePhoto|ProjectPhoto|Step|Review|ContactRequest|User $item): string
+    public function details(Service|Project|ServicePhoto|ProjectPhoto|Step|Review|ContactRequest|User|Page $item): string
     {
         return match (true) {
             $item instanceof Service => "/diensten/{$item->slug}",
             $item instanceof Project => "/project/{$item->slug}",
+            $item instanceof Page => LocationCopies::address($item->name),
             $item instanceof ContactRequest => $item->email.' · '.Str::limit(Str::squish($item->message), 120),
             $item instanceof Review => Str::limit(Str::squish($item->text), 120),
             $item instanceof Step => "Stap {$item->number}",
@@ -147,7 +155,7 @@ final class Archive
     }
 
     /** @param  Item  $item */
-    public function image(Service|Project|ServicePhoto|ProjectPhoto|Step|Review|ContactRequest|User $item): ?string
+    public function image(Service|Project|ServicePhoto|ProjectPhoto|Step|Review|ContactRequest|User|Page $item): ?string
     {
         return match (true) {
             $item instanceof ContactRequest => $item->photo === null ? null : "/contact/photo/{$item->id}",
@@ -162,13 +170,14 @@ final class Archive
      * @param  Item  $item
      * @return string|null Why that is not possible now; null when it is back.
      */
-    public function restore(Service|Project|ServicePhoto|ProjectPhoto|Step|Review|ContactRequest|User $item): ?string
+    public function restore(Service|Project|ServicePhoto|ProjectPhoto|Step|Review|ContactRequest|User|Page $item): ?string
     {
         $parent = $item instanceof ServicePhoto || $item instanceof ProjectPhoto ? $this->parent($item) : null;
         $obstacle = match (true) {
             $parent?->trashed() === true => "zet eerst {$parent->title} terug.",
             $item instanceof Service && (new Services)->slugTaken($item->slug, $item) => "het adres /diensten/{$item->slug} is nu van een andere dienst.",
             $item instanceof Project && (new Projects)->slugTaken($item->slug, $item) => "het adres /project/{$item->slug} is nu van een ander project.",
+            $item instanceof Page && LocationCopies::isTaken($item->name) => 'op het adres '.LocationCopies::address($item->name).' staat nu een andere pagina of een ander concept.',
             $item instanceof User && User::query()->where('email', $item->email)->exists() => 'er is al een andere gebruiker met dit e-mailadres.',
             default => null,
         };
@@ -184,7 +193,7 @@ final class Archive
      *
      * @param  Item  $item
      */
-    public function destroy(Service|Project|ServicePhoto|ProjectPhoto|Step|Review|ContactRequest|User $item): void
+    public function destroy(Service|Project|ServicePhoto|ProjectPhoto|Step|Review|ContactRequest|User|Page $item): void
     {
         $images = [];
         if ($item instanceof Service || $item instanceof Project) {
@@ -192,12 +201,21 @@ final class Archive
                 $images[] = $photo->image;
             }
         }
+        if ($item instanceof Page) {
+            $layout = PageLayout::query()->where('page_id', $item->id)->first();
+            $blocks = [$layout?->draft, $layout?->published, $layout?->previous];
+            array_walk_recursive($blocks, static function (mixed $value) use (&$images): void {
+                if (is_string($value) && str_starts_with($value, 'images/')) {
+                    $images[] = $value;
+                }
+            });
+        }
         foreach ($item->getAttributes() as $column => $value) {
             if (is_string($value) && preg_match('/^image\d?$/', $column) === 1) {
                 $images[] = $value;
             }
         }
-        // The database deletes the rows of the photos along with it.
+        // The database deletes the rows of the photos, or of the page builder, along with it.
         $item->forceDelete();
         DB::afterCommit(function () use ($images): void {
             foreach (array_unique($images) as $image) {
