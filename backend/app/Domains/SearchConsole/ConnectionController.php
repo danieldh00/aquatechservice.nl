@@ -18,14 +18,15 @@ final readonly class ConnectionController
     /** The property to use, the one with the most in it first. */
     private const array SITES = ['sc-domain:aquatechservice.nl', 'https://aquatechservice.nl/', 'https://www.aquatechservice.nl/'];
 
-    /** For Google Cloud Shell: makes everything the key needs, in a project of its own. */
+    /** For Google Cloud Shell: makes what the key needs, in a project of its own. A second run goes on with that project. */
     private const string COMMANDS = <<<'SH'
-        P="aquatech-zoek-$(date +%s)" &&
-        gcloud projects create "$P" --name="Aquatech zoekcijfers" &&
+        P="$(gcloud projects list --filter='name="Aquatech zoekcijfers"' --format='value(projectId)' --limit=1)" &&
+        { [ -n "$P" ] || { P="aquatech-zoek-$(date +%s)" && gcloud projects create "$P" --name="Aquatech zoekcijfers"; }; } &&
         gcloud services enable searchconsole.googleapis.com --project="$P" &&
-        gcloud iam service-accounts create website --project="$P" &&
-        sleep 10 &&
-        gcloud iam service-accounts keys create sleutel.json --project="$P" --iam-account="website@$P.iam.gserviceaccount.com" &&
+        S="website@$P.iam.gserviceaccount.com" &&
+        { gcloud iam service-accounts describe "$S" --project="$P" >/dev/null 2>&1 ||
+          { gcloud iam service-accounts create website --project="$P" && sleep 10; }; } &&
+        gcloud iam service-accounts keys create sleutel.json --project="$P" --iam-account="$S" &&
         cloudshell download sleutel.json
         SH;
 
