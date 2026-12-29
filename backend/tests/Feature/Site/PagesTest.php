@@ -49,7 +49,7 @@ class PagesTest extends TestCase
     /** Every address in the sitemap of the old site keeps working: search engines know them. */
     public function test_every_address_of_the_old_sitemap_answers(): void
     {
-        $xml = file_get_contents(base_path('../sitemap.xml'));
+        $xml = file_get_contents(base_path('../old-site/sitemap.xml'));
         $this->assertIsString($xml);
         $new = $this->get('/sitemap.xml')->assertOk()->assertHeader('Content-Type', 'text/xml; charset=UTF-8')->getContent();
         $this->assertIsString($new);

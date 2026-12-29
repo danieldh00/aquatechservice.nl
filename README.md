@@ -6,7 +6,8 @@
 | `frontend/` | The pages and components of the new site: Vue 3, rendered on the server with Inertia SSR |
 | `ops/` | The new site in Docker: PHP-FPM, SSR, nginx and PostgreSQL, each in its own container |
 | `vps/` | Server scripts: the new site on apps01 and the old sites on a VPS, see `vps/README.md` |
-| everything else | The captured copy of the old site, see `MISSING.md` |
+| `old-site/` | The captured pages of the old site, which `npm run compare` puts next to the new ones, see `MISSING.md` |
+| `css/`, `img/`, `pdf/`, `storage/`, `favicon.ico` | Files of the old site that the new site uses too |
 
 ## Status of the new site
 All public pages are there, equal to the old ones, and come from PostgreSQL (`DatabasePages`). The migrations make the tables
@@ -39,6 +40,10 @@ Recipients, sender, texts and the connection are in the admin under Instellingen
 sign-in at Microsoft with a code (`GraphSetup`, as in the Aquatech Hub): it makes the app registration, the permission Mail.Send and
 a secret for 24 months. That permission is for every mailbox; an app for only the mailbox of the sender gets it in Exchange Online
 instead, with the commands on the screen. Google Analytics is set on the same screen and only works on the hosts in `backend/config/site.php`.
+
+Contactformulier has an import for the requests of the old CMS (`contact-import.ts`): the browser reads the file with all of
+them and sends them one by one. Their old number (`old_id`) stops doubles, nothing is mailed, and a date that the old CMS did
+not have stays unknown.
 
 ## Page cache
 `PageCache` keeps every finished public page of the sitemap, as a document and as an Inertia visit. A saved or deleted model of

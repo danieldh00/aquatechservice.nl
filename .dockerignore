@@ -1,6 +1,7 @@
 .git
 .github
 vps
+old-site
 **/node_modules
 **/.env
 backend/vendor

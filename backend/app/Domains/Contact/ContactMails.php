@@ -30,8 +30,8 @@ final readonly class ContactMails
         if ($error !== null) {
             Log::warning('The mail about a contact request was not sent.', ['request' => $request->id, 'error' => $error]);
         }
-        // The copy goes out once: not again when the mail to the company is sent again.
-        if ($request->mailed_at === null && $error === null) {
+        // The copy goes out once: not again when the mail to the company is sent again, and not for a request of the old site.
+        if ($request->mailed_at === null && $request->old_id === null && $error === null) {
             $this->sendCopy($request);
         }
         $request->update(['mail_error' => $error, 'mailed_at' => $error === null ? now() : $request->mailed_at]);

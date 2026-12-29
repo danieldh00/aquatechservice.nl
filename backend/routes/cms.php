@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Cms\Http\AccountController;
+use App\Domains\Cms\Http\ContactImportController;
 use App\Domains\Cms\Http\ContactRequestController;
 use App\Domains\Cms\Http\DashboardController;
 use App\Domains\Cms\Http\GraphSetupController;
@@ -10,6 +11,7 @@ use App\Domains\Cms\Http\ResourceController;
 use App\Domains\Cms\Http\SettingsController;
 use App\Domains\Cms\Http\SitemapController;
 use App\Domains\Cms\Http\UpdateController;
+use App\Domains\Cms\Resources\ContactRequests;
 use App\Domains\Cms\Resources\Resource;
 use Illuminate\Support\Facades\Route;
 
@@ -54,6 +56,8 @@ Route::middleware('auth')->group(function (): void {
         }
     }
 
+    Route::get(ContactRequests::IMPORT, [ContactImportController::class, 'show']);
+    Route::post(ContactRequests::IMPORT, [ContactImportController::class, 'store']);
     Route::get('/contact/photo/{id}', [ContactRequestController::class, 'photo'])->where('id', '[0-9]{1,9}');
     Route::post('/contact/mail/{id}', [ContactRequestController::class, 'mail'])->where('id', '[0-9]{1,9}');
     Route::post('/works/{id}/photos', [ProjectPhotoController::class, 'store'])->where('id', '[0-9]{1,9}');
