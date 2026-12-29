@@ -118,8 +118,13 @@ site): it submits the sitemap when pages came or went, the only thing the site w
 the index, twice a day and far within the limit of Google of 2000 questions a day. A new property is empty for the first days.
 
 ## The contact form
-A sent form is kept in `contact_requests` first and mailed after the answer to the visitor, through Microsoft Graph
-(`GraphMailer`). When that fails the request stays in the admin with the reason, and a button there mails it again. The photo is
+A sent form is kept in `contact_requests` first. Every half a minute the app container runs `aanvragen:mailen`, that mails what
+waits (`MailQueue`) through Microsoft Graph (`GraphMailer`); never in the web request, where a slow Microsoft would hold a worker of
+PHP. A mail that fails is tried again after 5 and 15 minutes, 1, 3, 6 and 12 hours and then every day, for two weeks, and at once
+after a change of the settings or the connection. A process that is cut off means a later attempt, so the company can get a mail
+twice but never not at all. The request stays in the admin with the reason, and a button there mails it again. The dashboard shows
+how many were not mailed and why new ones will not be, also a month before the secret of Microsoft ends; `/health` says `mail` when
+one waits for more than an hour. The photo is
 on the private disk, only the admin shows it, and it goes away when the request is deleted for good. The visitor gets a
 confirmation with only the text of the settings: anyone can fill in any address, so nothing of the form goes there.
 
@@ -166,7 +171,7 @@ runs `cache:opruimen`, that removes the expired files of the file cache; Laravel
 ## Watching the site
 `/health` (`App\Support\Health`) is for a monitor from outside: 200 with `{"status":"ok","problems":[]}`, or 503 with
 `"status":"storing"` and what does not work: `database`, `pagina-opbouw` (the ssr container), `achtergrondtaken` (the rounds of
-`entrypoint.sh`, more than an hour ago) or `back-up` (the last one is too old, by `backup.json` of the update script). The pages come from a
+`entrypoint.sh`, more than an hour ago), `mail` (a request waits for more than an hour) or `back-up` (the last one is too old, by `backup.json` of the update script). The pages come from a
 cache, so a check of the homepage alone does not notice these. Look at the status or for `"status":"ok"`. The answer is kept for ten
 seconds. `/up` only says that PHP answers; the containers use that one.
 

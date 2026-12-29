@@ -117,7 +117,7 @@ final class ContactRequests extends Resource
             'photo' => $item->photo === null ? null : "/contact/photo/{$item->id}",
             'origin' => $item->origin(),
             'status' => $item->mailStatus(),
-            'error' => $item->mail_error,
+            'error' => $item->mailProblem(),
             'resendPath' => "/contact/mail/{$item->id}",
         ]] : [];
     }

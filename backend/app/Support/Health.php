@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Domains\Contact\MailQueue;
 use Closure;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,7 @@ final readonly class Health
 
     private const int COPY = 72;
 
-    public function __construct(private HttpGateway $renderer) {}
+    public function __construct(private HttpGateway $renderer, private MailQueue $mails) {}
 
     /** @return list<string> In Dutch, for the person who gets the message of the monitor; empty when all is well. */
     public function problems(): array
@@ -28,11 +29,12 @@ final readonly class Health
         $checks = [
             'database' => static fn (): bool => DB::table('migrations')->exists(),
             'pagina-opbouw' => fn (): bool => ! config()->boolean('inertia.ssr.enabled') || $this->renderer->isHealthy(),
+            'mail' => fn (): bool => ! $this->mails->isStuck(),
             'achtergrondtaken' => $this->background(...),
             'back-up' => $this->backUp(...),
         ];
 
-        return array_keys(array_filter($checks, static function (Closure $works): bool {
+        $problems = array_keys(array_filter($checks, static function (Closure $works): bool {
             try {
                 return ! $works();
             } catch (Throwable $failed) {
@@ -41,6 +43,9 @@ final readonly class Health
                 return true;
             }
         }));
+
+        // Without a database nobody knows whether mails are waiting.
+        return in_array('database', $problems, true) ? array_values(array_diff($problems, ['mail'])) : $problems;
     }
 
     /** Without the file, as in development, there are no rounds. */
