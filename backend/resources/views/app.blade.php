@@ -16,6 +16,9 @@
     @if ($analytics = $settings->get('google_analytics_id'))
         <meta name="measure-google-analytics" content="{{ $analytics }}">
     @endif
+    @if ($clarity = $settings->get('microsoft_clarity_id'))
+        <meta name="measure-clarity" content="{{ $clarity }}">
+    @endif
     @if (in_array(request()->getHost(), config('site.hosts'), true))
         <meta name="measure-live" content="1">
     @endif

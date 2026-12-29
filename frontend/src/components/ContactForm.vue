@@ -37,6 +37,7 @@ async function onSubmit(event: Event): Promise<void> {
     action="/contact/vraag/indienen"
     class="contact_form"
     enctype="multipart/form-data"
+    data-clarity-mask="true"
     @submit.prevent="onSubmit"
   >
     <!-- For spam programs only: people do not see it. -->

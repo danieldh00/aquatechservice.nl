@@ -20,6 +20,13 @@ export const SERVICES: Service[] = [
     cookies: ['_ga'],
     load: analytics,
   },
+  {
+    meta: 'measure-clarity',
+    name: 'Microsoft Clarity',
+    purpose: 'nemen wij op hoe u de website gebruikt: muisbewegingen, klikken en scrollen',
+    cookies: ['_clck', '_clsk'],
+    load: clarity,
+  },
 ]
 
 /** What the visitor chose, and for which services: a service that comes later is asked again. */
@@ -145,4 +152,19 @@ function analytics(id: string): void {
   gtag('js', new Date())
   gtag('config', id)
   addScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`)
+}
+
+/** Records visits. What is in the contact form stays out of it: that has `data-clarity-mask`. */
+function clarity(id: string): void {
+  type Queue = ((...values: unknown[]) => void) & { q?: unknown[] }
+  const page = window as typeof window & { clarity?: Queue }
+  const queue: Queue = function () {
+    // As in the script of Microsoft, which reads the `arguments` object.
+    // eslint-disable-next-line prefer-rest-params
+    ;(queue.q ??= []).push(arguments)
+  }
+  page.clarity ??= queue
+  // The visitor agreed to statistics, not to advertisements.
+  page.clarity('consentv2', { ad_Storage: 'denied', analytics_Storage: 'granted' })
+  addScript(`https://www.clarity.ms/tag/${encodeURIComponent(id)}`)
 }
