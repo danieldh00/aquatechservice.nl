@@ -139,6 +139,7 @@ export const SETTINGS_MENU: SettingsGroup[] = [
       { label: 'Microsoft 365 (mail)', path: '/instellingen/microsoft' },
       { label: 'Google Search Console', path: '/instellingen/search-console' },
       { label: 'Microsoft Clarity', path: '/instellingen/clarity' },
+      { label: 'Cloudflare Turnstile', path: '/instellingen/turnstile' },
       { label: 'AI-voorstellen', path: '/instellingen/ai' },
     ],
   },

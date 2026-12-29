@@ -127,6 +127,17 @@ confirmation with only the text of the settings: anyone can fill in any address,
 one visitor (`VisitorNetwork`). nginx only lets large requests through at the addresses with uploads: a new screen with images
 needs its address in `ops/docker/web/nginx.conf`, and `UploadAddressesTest` says so when it is missing.
 
+Cloudflare Turnstile keeps programs out (`App\Domains\Contact\Turnstile`, `frontend/src/site/turnstile.ts`). It is off until its keys are
+filled in under Instellingen, Cloudflare Turnstile. With wrong keys nobody could send the form, so that screen first tries them the way a
+visitor does and only saves keys that work, per site. What to know:
+- The script loads when somebody starts to fill in the form, not before, and shows nothing unless Cloudflare is in doubt. It is protection
+  and sets no cookies as long as pre-clearance is off at Cloudflare, so it does not wait for the cookie notice.
+- The server asks Cloudflare about every token, and also about a missing one. A clear no, another host or another form is refused, with
+  a message that says to call. No answer from Cloudflare, or a secret that it no longer knows, lets the form through: no request is lost.
+  That is logged and shown on the screen, and Cloudflare is not asked again for a minute, so that the visitors do not wait for it.
+- Forms that are refused count for the limit of that visitor, not for the one of the whole site.
+- The test keys of Cloudflare do not get through the check, because their answer has another host and no action.
+
 Instead of the address field of the old site there are a postcode and house number (`AddressFields.vue`); `/contact/adres` gives the
 street and town from the BAG, through PDOK without a key (`AddressLookup`, kept for a day). It is only a help: the server looks the
 address up again when the form is sent and otherwise keeps what the visitor typed, so an unknown address or a PDOK that is down
