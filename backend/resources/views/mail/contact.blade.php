@@ -13,9 +13,6 @@
                 </tr>
             @endforeach
         </table>
-        @if ($link !== null)
-            <p style="margin: 20px 0 0"><a href="{{ $link }}">Openen in het beheer</a></p>
-        @endif
     </div>
 </body>
 </html>

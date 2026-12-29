@@ -38,9 +38,8 @@ final class ContactTest extends TestCase
     {
         $this->connect();
         $this->graph(202);
-        config(['app.url' => 'https://site.example']);
 
-        $this->postJson('http://other.example/'.ltrim(self::ADDRESS, '/'), [...self::FORM, 'photo' => $this->photo()])->assertOk()
+        $this->postJson(self::ADDRESS, [...self::FORM, 'photo' => $this->photo()])->assertOk()
             ->assertExactJson(['redirect' => '/'.DatabasePages::THANKS]);
 
         $request = ContactRequest::query()->sole();
@@ -57,24 +56,11 @@ final class ContactTest extends TestCase
         $body = data_get($mails, '0.body.content');
         $this->assertIsString($body);
         $this->assertStringContainsString('&lt;b&gt;tweede&lt;/b&gt;', $body);
-        $this->assertStringContainsString("https://site.example/contact/edit/{$request->id}", $body);
+        // A reply from the company quotes this mail, so the visitor would see a link to the admin.
+        $this->assertStringNotContainsString('/contact/edit/', $body);
+        $this->assertStringNotContainsString('beheer', $body);
         $this->assertSame(['bezoeker@example.com'], data_get($mails, '1.toRecipients.*.emailAddress.address'));
         $this->assertStringNotContainsString('/contact/edit/', (string) json_encode(data_get($mails, '1.body.content'), JSON_UNESCAPED_SLASHES));
-    }
-
-    public function test_the_mail_links_to_the_admin_of_the_real_site(): void
-    {
-        $this->connect();
-        $this->graph(202);
-        config(['app.url' => 'https://test.example']);
-
-        $this->postJson('https://www.aquatechservice.nl/'.ltrim(self::ADDRESS, '/'), self::FORM)->assertOk();
-
-        $id = ContactRequest::query()->sole()->id;
-        Http::assertSent(static fn (Request $sent): bool => str_contains(
-            (string) json_encode($sent->data(), JSON_UNESCAPED_SLASHES),
-            "https://aquatechservice.nl/contact/edit/{$id}",
-        ));
     }
 
     public function test_a_request_is_not_lost_when_the_mail_fails(): void
