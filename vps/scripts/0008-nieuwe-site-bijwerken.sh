@@ -45,6 +45,8 @@ SERVICES=(db app ssr web)
 BUILDER=aquatechservice
 BUILDKIT_IMAGE="moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c"
 BUILD_MEMORY_MB=1024
+# Besides the host of APP_URL, the tunnel may only serve these.
+REAL_HOSTS=(aquatechservice.nl www.aquatechservice.nl)
 
 compose() {
   local files=(-f "$REPO_DIR/ops/compose.yaml")
@@ -264,7 +266,7 @@ make_user() { # <e-mail>
 
 # A token of another tunnel would take part of the visitors of the sites behind it, so look at what the tunnel serves.
 start_tunnel() {
-  local host names='' _
+  local host names='' strange _
   if [ ! -s "$SECRETS/tunnel_token" ]; then log "LET OP: nog geen tunnel-token, de site is niet van buiten bereikbaar"; return 0; fi
   host="$(env_get APP_URL "$ENV_FILE")"; host="${host#*://}"
   # A new token is a new file behind the same mount: only a new container reads it.
@@ -278,15 +280,16 @@ start_tunnel() {
     [ -z "$names" ] || break
     sleep 2
   done
-  if [ -n "$names" ] && [ "$names" != "$host" ]; then
+  strange="$(grep -vxF -e "$host" -e "${REAL_HOSTS[0]}" -e "${REAL_HOSTS[1]}" <<<"$names" || true)"
+  if [ -n "$strange" ]; then
     compose rm --stop --force tunnel >/dev/null 2>&1 || true
     rm -f "$SECRETS/tunnel_token"
-    die "dit token hoort bij een tunnel met een ander adres ($(tr '\n' ' ' <<<"$names")); tunnel gestopt en token verwijderd. Maak een eigen tunnel met alleen $host"
+    die "dit token hoort bij een tunnel met een ander adres ($(tr '\n' ' ' <<<"$strange")); tunnel gestopt en token verwijderd. Maak een eigen tunnel met alleen $host, ${REAL_HOSTS[0]} en ${REAL_HOSTS[1]}"
   fi
   if [ -z "$names" ]; then
     log "LET OP: de tunnel heeft nog geen adres of geen verbinding. Zet in Cloudflare bij de tunnel $host -> http://web:8080"; return 0
   fi
-  log "tunnel actief voor $host"
+  log "tunnel actief voor $(paste -sd ' ' <<<"$names")"
 }
 
 # Keeps the images of the current and the previous version.

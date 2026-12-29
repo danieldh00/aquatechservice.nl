@@ -6,6 +6,7 @@ use App\Domains\Mail\GraphMailer;
 use App\Domains\Mail\Mail;
 use App\Domains\Mail\MailFailed;
 use App\Domains\Settings\Settings;
+use App\Domains\Site\SitemapController;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
@@ -51,7 +52,7 @@ final readonly class ContactMails
         $this->mailer->send(new Mail(
             to: $to,
             subject: $this->settings->get(Settings::SUBJECT).': '.$request->fullName(),
-            html: $this->html($request, null, rtrim(config()->string('app.url'), '/')."/contact/edit/{$request->id}", match (true) {
+            html: $this->html($request, null, self::origin()."/contact/edit/{$request->id}", match (true) {
                 $photo === null => null,
                 $fits => 'Zie de bijlage',
                 default => 'Te groot voor de mail, zie het beheer',
@@ -60,6 +61,14 @@ final readonly class ContactMails
             attachment: $fits ? $photo : null,
             attachmentName: 'foto.'.pathinfo((string) $request->photo, PATHINFO_EXTENSION),
         ));
+    }
+
+    /** The site the request came in on when that is the real one, otherwise APP_URL: both show the same admin. */
+    private static function origin(): string
+    {
+        return in_array(request()->getHost(), (array) config('site.hosts'), true)
+            ? SitemapController::ORIGIN
+            : rtrim(config()->string('app.url'), '/');
     }
 
     private function sendCopy(ContactRequest $request): void

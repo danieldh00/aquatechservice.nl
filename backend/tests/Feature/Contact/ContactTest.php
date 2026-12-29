@@ -62,6 +62,21 @@ final class ContactTest extends TestCase
         $this->assertStringNotContainsString('/contact/edit/', (string) json_encode(data_get($mails, '1.body.content'), JSON_UNESCAPED_SLASHES));
     }
 
+    public function test_the_mail_links_to_the_admin_of_the_real_site(): void
+    {
+        $this->connect();
+        $this->graph(202);
+        config(['app.url' => 'https://test.example']);
+
+        $this->postJson('https://www.aquatechservice.nl/'.ltrim(self::ADDRESS, '/'), self::FORM)->assertOk();
+
+        $id = ContactRequest::query()->sole()->id;
+        Http::assertSent(static fn (Request $sent): bool => str_contains(
+            (string) json_encode($sent->data(), JSON_UNESCAPED_SLASHES),
+            "https://aquatechservice.nl/contact/edit/{$id}",
+        ));
+    }
+
     public function test_a_request_is_not_lost_when_the_mail_fails(): void
     {
         $this->connect();
