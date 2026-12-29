@@ -59,7 +59,7 @@ final class GraphSetupTest extends TestCase
         $settings = app(Settings::class);
         $this->assertSame([self::TENANT, self::CLIENT, 'nieuw-geheim', 'info@example.com'], array_map($settings->get(...), [Settings::TENANT_ID, Settings::CLIENT_ID, Settings::CLIENT_SECRET, Settings::SENDER]));
         $this->assertStringNotContainsString('nieuw-geheim', Setting::query()->findOrFail(Settings::CLIENT_SECRET)->value);
-        $this->get(self::PATH)->assertInertia(static fn (AssertableInertia $page) => $page
+        $this->get(self::PATH)->assertInertia(static fn (AssertableInertia $page) => $page->component('MicrosoftPage', false)
             ->where('canTest', true)->where('connection.commands', null)->where('connection.until', '29-12-2028')->where('connection.endsSoon', false));
         $this->travelTo('2028-12-10');
         $this->get(self::PATH)->assertInertia(static fn (AssertableInertia $page) => $page->where('connection.endsSoon', true));
