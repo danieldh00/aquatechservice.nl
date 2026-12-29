@@ -16,6 +16,7 @@ check() { # <pass|stop> <base branch> <head branch> <head commit> <body>
 
 main="$(commit start)"
 git checkout -qb develop; first="$(commit backend/a)"; second="$(commit backend/b)"
+git update-ref refs/remotes/origin/develop "$second"
 release="$(git commit-tree "$first^{tree}" -p "$first" -p "$main" -m release)"
 check pass develop feature "$second" ''
 check stop main feature "$second" "<!-- release-tested: $second -->"
@@ -26,5 +27,12 @@ check stop main release/x "$release" "<!-- release-tested: 012345678901234567890
 check pass main release/x "$release" "<!-- release-tested: $first -->"
 check pass main release/x "$release" "<!-- release-tested: $second -->"
 echo "ok a release needs a check of everything in it"
+git checkout -q --detach "$first"; extra="$(commit backend/extra)"
+check stop main release/x "$extra" "<!-- release-tested: $first -->"
+check stop main release/x "$extra" "<!-- release-tested: $extra -->"
+check stop main release/x "$(git commit-tree "$extra^{tree}" -p "$first" -p "$main" -m release)" "<!-- release-tested: $first -->"
+check stop main release/x "$(git commit-tree "$first^{tree}" -p "$first" -p "$extra" -m release)" "<!-- release-tested: $first -->"
+check stop main release/x "$(git commit-tree "$extra^{tree}" -p "$extra" -p "$main" -m release)" "<!-- release-tested: $extra -->"
+echo "ok nothing else comes along with a release"
 git checkout -q main; check pass main workflow "$(commit .github/workflows/x.yml)" ''
 echo "ok the workflows go straight to main"

@@ -121,6 +121,7 @@ final class PublicSiteTest extends TestCase
         foreach (['eerste', 'tweede'] as $i => $typed) {
             $this->visitor($i)->postJson('/'.self::FORM, $this->form($typed))->assertOk();
         }
+        $this->artisan('aanvragen:mailen');
 
         $mails = Http::recorded(static fn (Request $sent): bool => str_ends_with($sent->url(), '/sendMail')
             && data_get($sent->data(), 'message.toRecipients.0.emailAddress.address') !== 'bedrijf@example.com')

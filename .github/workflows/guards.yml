@@ -6,6 +6,8 @@ name: Guards
 on:
   merge_group:
   pull_request:
+    # `edited`: the mark of the check on the test site is in the text.
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main, develop]
 
@@ -25,6 +27,11 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          # The check of a release looks at the commits between develop and main.
+          fetch-depth: ${{ github.base_ref == 'main' && '0' || '1' }}
+      - name: Naar main gaat alleen een release die op de testsite is nagekeken
+        if: github.event_name == 'pull_request'
+        run: bash .github/scripts/release-checked.sh
       - name: Scripts zijn geldige bash
         run: |
           shopt -s nullglob

@@ -17,6 +17,8 @@ const props = defineProps<{
   latest: Row[]
   /** Requests of which the mail did not go out. */
   failedMails: number
+  /** Why new requests are not mailed, or soon will not be. */
+  mailWarning: { text: string; path: string } | null
 }>()
 const page = usePage<CmsProps>()
 
@@ -43,6 +45,9 @@ const tiles = computed(() => {
         : `Van ${String(failedMails)} aanvragen is de mail niet verstuurd.`
     }}
     <Link :href="requestsPath">Bekijk de aanvragen</Link></UiAlert
+  >
+  <UiAlert v-if="mailWarning" tone="warning"
+    >{{ mailWarning.text }} <Link :href="mailWarning.path">Naar de instellingen</Link></UiAlert
   >
   <KpiTiles :tiles="tiles" />
   <UiCard title="Laatste aanvragen">

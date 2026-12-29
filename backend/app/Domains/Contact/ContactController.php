@@ -11,9 +11,9 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
-
-use function Illuminate\Support\defer;
+use Throwable;
 
 /** Receives the contact and the quote form, at the address of the old site. Those pages come from the cache, so no session. */
 final class ContactController
@@ -28,7 +28,7 @@ final class ContactController
 
     private const string NOT_CHECKED = 'Uw bericht is niet verstuurd: de controle tegen spam is niet gelukt. Probeer het nog eens of bel ons.';
 
-    public function __invoke(Request $request, ContactMails $mails, AddressLookup $lookup, Turnstile $turnstile): JsonResponse|RedirectResponse|Response
+    public function __invoke(Request $request, AddressLookup $lookup, Turnstile $turnstile): JsonResponse|RedirectResponse|Response
     {
         $thanks = '/'.DatabasePages::THANKS;
         // Nobody sees this field, so only a program fills it in. It gets the same answer as a person.
@@ -79,19 +79,29 @@ final class ContactController
         }
 
         $source = Source::fromRequest($request);
-        $sent = ContactRequest::query()->create([
+        $path = $photo instanceof UploadedFile ? $photo->store('contact', 'local') : null;
+        $fields = [
             'first_name' => $request->string('first_name')->toString(),
             'last_name' => $request->string('last_name')->toString(),
             'email' => $request->string('email')->toString(),
             'phone' => $request->input('phone'),
             'address' => $this->address($request, $lookup),
             'message' => $request->string('message')->toString(),
-            'photo' => $photo instanceof UploadedFile ? $photo->store('contact', 'local') : null,
+            'photo' => $path,
             'source' => $source?->value,
             'campaign' => $source === Source::Ad ? $this->campaign($request) : null,
-        ]);
-        // After the answer: the visitor does not wait for Microsoft, and the request is safe when mailing fails.
-        defer(static fn (): bool => $mails->send($sent));
+            // MailCommand mails it: the visitor does not wait for Microsoft, and the request is safe when mailing fails.
+            'mail_due_at' => now(),
+        ];
+        try {
+            ContactRequest::query()->create($fields);
+        } catch (Throwable $failed) {
+            // Nobody would find it any more.
+            if (is_string($path)) {
+                Storage::disk('local')->delete($path);
+            }
+            throw $failed;
+        }
 
         return $this->answer($request, $thanks);
     }
