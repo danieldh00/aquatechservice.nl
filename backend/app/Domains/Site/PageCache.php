@@ -89,12 +89,12 @@ final readonly class PageCache
             return null;
         }
 
-        return hash('xxh128', implode('|', [$version, $build, $isVisit ? 'visit' : 'document', $request->getSchemeAndHttpHost(), $path]));
+        return hash('xxh128', implode('|', [$version, $build, $isVisit ? 'visit' : 'document', $request->getScheme(), $request->getHost(), $path]));
     }
 
     /**
      * Whether this answer may be kept for everybody: a page repeats the address as it was asked, so only one that is written
-     * as the links on the site do. Not after a HEAD, that has no content.
+     * as the links on the site do, and without another port. Not after a HEAD, that has no content.
      */
     private function isWrittenPlainly(Request $request): bool
     {
@@ -102,7 +102,9 @@ final readonly class PageCache
         // What a browser does with a link: only encode what cannot be in an address.
         $plain = preg_replace_callback('#[^A-Za-z0-9\-._~!$&\'()*+,;=:@/]#', static fn (array $found): string => rawurlencode($found[0]), $path);
 
-        return $request->isMethod('GET') && $request->getRequestUri() === "/{$plain}";
+        $hasStrangePort = $request->getHttpHost() !== $request->getHost() && $request->getSchemeAndHttpHost() !== config('app.url');
+
+        return $request->isMethod('GET') && ! $hasStrangePort && $request->getRequestUri() === "/{$plain}";
     }
 
     /**
