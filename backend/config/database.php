@@ -19,6 +19,10 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // The log must not get what a visitor filled in.
+            'mask_bindings_in_exception_messages' => true,
+            // Seconds to connect; the default is 30.
+            'options' => [PDO::ATTR_TIMEOUT => 5],
         ],
     ],
 

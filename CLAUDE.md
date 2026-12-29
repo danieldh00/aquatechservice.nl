@@ -9,6 +9,8 @@ The new site (Laravel, Vue with Inertia SSR, PostgreSQL) is in `backend/`, `fron
 - Build pages from the components in `frontend/src/components/`; extend one before adding another.
 - PostgreSQL only.
 - Server work goes in a script in `vps/scripts/` (numbered, safe to run twice, `--dry-run`), never as a loose command in chat.
+- Whatever touches signing in, forms, uploads, mail, the cache or the server is also tested for abuse and overload before the merge, with
+  an automated test that fails without the solution. Read `docs/abuse-checks.md` first. Never describe an open weakness in the repo.
 - No secrets, customer names or personal data in the repo.
 
 ## External search: Firecrawl
@@ -22,7 +24,8 @@ The new site (Laravel, Vue with Inertia SSR, PostgreSQL) is in `backend/`, `fron
 - Branch from `origin/develop` and open the pull request to `develop` (Daniël 2026-12-29). That runs on the test site. Merge only
   through auto-merge with the Claude code review and the Claude security review green. Workflow files go in their own pull
   request, which Daniël merges.
-- `main` is live. Only a release goes there, of what Daniël approved: `node scripts/release-gate.mjs`, never another pull request. Details: `docs/pull-requests.md`.
+- `main` is live. Only a release goes there, of what Daniël approved: `node scripts/release-gate.mjs`, never another pull request. It
+  refuses what was not checked on the test site. Details: `docs/pull-requests.md`.
 
 ## Meldingen (requests) of PRJ-0010
 Connector: Den-hollander MCP; read its skill `melding-bouwen` first. Works as in Aquatech, except the rollout: the test site

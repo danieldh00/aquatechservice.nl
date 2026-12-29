@@ -10,7 +10,8 @@ Same setup as `danieldh00/Aquatech`, with a smaller release step (no release not
 
 ## Flow
 1. Branch from `origin/develop`, pull request to `develop`. Work in a draft; mark it ready for review when it is done.
-   A draft gets no review, so both Claude checks are red until then.
+   A draft gets no review, so both Claude checks are red until then. What touches signing in, forms, uploads, mail, the cache or the
+   server also gets a test for abuse and overload: `docs/abuse-checks.md`.
 2. Required checks: `Claude code review`, `Claude security review`, `guards` (server scripts, workflow syntax), `secrets`
    (gitleaks) and `ci` (tests and build of the app, `app-ci.yml`). A check that was cancelled because two runs started at
    once (for example a new base and ready for review at the same moment) keeps the pull request blocked: re-run it.
@@ -24,7 +25,7 @@ Same setup as `danieldh00/Aquatech`, with a smaller release step (no release not
    merge, is in `CLAUDE.md` under "Meldingen".
 
 ## Release
-1. After the merge into `develop`, wait until the test site runs it, test it, and ask Daniël to look: a melding goes to `testing`, other
+1. After the merge into `develop`, wait until the test site runs it, test it with the list in `docs/abuse-checks.md`, and ask Daniël to look: a melding goes to `testing`, other
    work is asked in the chat with a link to the page.
 2. He approves a melding with the button in the dashboard, other work in his own words in the chat. An approval by Claude
    (`approve-request`) does not count for a release.
@@ -32,6 +33,10 @@ Same setup as `danieldh00/Aquatech`, with a smaller release step (no release not
    `node scripts/release-gate.mjs --requests <file> [--approved <numbers of pull requests he approved in the chat>]`. It only looks.
    It takes the oldest merges on `develop` up to the first one that is not approved. So something that waits holds back what
    came after it: approve it, or revert it on `develop`, and then he approves both numbers.
+   It also refuses a release that was not checked: `--tested <commit>` is the commit of `develop` that ran on the test site when
+   somebody went through that list, `--audited <commit>` the same for the short audit that a large release needs, and at that moment the test
+   site has to run everything in the release and pass `scripts/check-test-site.mjs`. `https://<test address>/release` tells its commit.
+   Only pass a commit for which that work was really done: the release names it.
 4. The same with `--open` makes the pull request to `main`, on a branch `release/...` that stays as it is, with auto-merge. All
    checks and both reviews run there again. A finding is fixed through `develop`; then close the release and run the script again.
 5. After the merge live has it the next night (02:00 to 05:00), or at once with "Nu bijwerken" on https://aquatechservice.nl/updates.

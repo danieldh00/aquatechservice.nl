@@ -8,6 +8,7 @@ use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as Page;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -33,14 +34,15 @@ final readonly class PageCache
         /** @var Response $response */
         $response = $next($request);
         if ($key !== null && $this->isWrittenPlainly($request) && $this->isComplete($request, $response)) {
-            self::store()->put($key, [
+            // A page that cannot be kept, for example because the cache is being cleared right now, is still a good answer.
+            rescue(static fn (): bool => self::store()->put($key, [
                 'content' => $response->getContent(),
                 'headers' => array_filter([
                     'Content-Type' => $response->headers->get('Content-Type'),
                     'Vary' => $response->headers->get('Vary'),
                     'X-Inertia' => $response->headers->get('X-Inertia'),
                 ]),
-            ], self::DAY);
+            ], self::DAY), report: false);
         }
 
         return $this->finish($request, $response, $key === null ? 'bypass' : 'miss');
@@ -48,9 +50,13 @@ final readonly class PageCache
 
     public static function clear(): void
     {
-        // A page that is being made right now with the old content still gets the old version in its key.
-        Cache::forever('pages.version', Str::random(12));
-        self::store()->clear();
+        // Not before the content is really saved, or a visitor in between puts the old page back.
+        DB::afterCommit(static function (): void {
+            // A page that is being made right now with the old content still gets the old version in its key.
+            Cache::forever('pages.version', Str::random(12));
+            // Only for the disk space: nobody gets a page of an earlier version. Fails when a visitor adds a page at the same moment.
+            rescue(static fn (): bool => self::store()->clear(), report: false);
+        });
     }
 
     /**
@@ -89,12 +95,12 @@ final readonly class PageCache
             return null;
         }
 
-        return hash('xxh128', implode('|', [$version, $build, $isVisit ? 'visit' : 'document', $request->getSchemeAndHttpHost(), $path]));
+        return hash('xxh128', implode('|', [$version, $build, $isVisit ? 'visit' : 'document', $request->getScheme(), $request->getHost(), $path]));
     }
 
     /**
      * Whether this answer may be kept for everybody: a page repeats the address as it was asked, so only one that is written
-     * as the links on the site do. Not after a HEAD, that has no content.
+     * as the links on the site do, and without another port. Not after a HEAD, that has no content.
      */
     private function isWrittenPlainly(Request $request): bool
     {
@@ -102,7 +108,9 @@ final readonly class PageCache
         // What a browser does with a link: only encode what cannot be in an address.
         $plain = preg_replace_callback('#[^A-Za-z0-9\-._~!$&\'()*+,;=:@/]#', static fn (array $found): string => rawurlencode($found[0]), $path);
 
-        return $request->isMethod('GET') && $request->getRequestUri() === "/{$plain}";
+        $hasStrangePort = $request->getHttpHost() !== $request->getHost() && $request->getSchemeAndHttpHost() !== config('app.url');
+
+        return $request->isMethod('GET') && ! $hasStrangePort && $request->getRequestUri() === "/{$plain}";
     }
 
     /**
@@ -112,7 +120,16 @@ final readonly class PageCache
      */
     public function knownPaths(): array
     {
-        return self::store()->remember('known.'.self::version(), self::DAY, fn (): array => $this->known());
+        $key = 'known.'.self::version();
+        $kept = self::store()->get($key);
+        if (is_array($kept)) {
+            /** @var list<string> $kept */
+            return $kept;
+        }
+        $known = $this->known();
+        rescue(static fn (): bool => self::store()->put($key, $known, self::DAY), report: false);
+
+        return $known;
     }
 
     /** The path as in the sitemap, with a slash in front, or '' for any other address: those are endless. */

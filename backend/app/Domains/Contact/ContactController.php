@@ -8,6 +8,7 @@ use App\Support\VisitorNetwork;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
@@ -25,7 +26,9 @@ final class ContactController
 
     private const int MAX_PHOTOS = 60;
 
-    public function __invoke(Request $request, ContactMails $mails, AddressLookup $lookup): JsonResponse|RedirectResponse
+    private const string NOT_CHECKED = 'Uw bericht is niet verstuurd: de controle tegen spam is niet gelukt. Probeer het nog eens of bel ons.';
+
+    public function __invoke(Request $request, ContactMails $mails, AddressLookup $lookup, Turnstile $turnstile): JsonResponse|RedirectResponse|Response
     {
         $thanks = '/'.DatabasePages::THANKS;
         // Nobody sees this field, so only a program fills it in. It gets the same answer as a person.
@@ -57,8 +60,18 @@ final class ContactController
         if ($validator->fails()) {
             return $this->refuse($request, $validator->errors()->toArray(), 422);
         }
-        if (! $this->allows('contact:'.VisitorNetwork::of($request), self::MAX_PER_VISITOR, 600) || ! $this->allows('contact', self::MAX_TOTAL, 3600)) {
-            return $this->refuse($request, ['form' => ['Het formulier is te vaak verstuurd. Probeer het later opnieuw of bel ons.']], 429);
+        if (! $this->allows('contact:'.VisitorNetwork::of($request), self::MAX_PER_VISITOR, 600)) {
+            return $this->tooMany($request);
+        }
+        // Before the limit of the whole site, so that programs cannot use that up for the visitors.
+        if (! $turnstile->passes($request)) {
+            // Turnstile needs JavaScript. Who has none must hear that the form did not arrive.
+            return $request->expectsJson()
+                ? $this->refuse($request, ['form' => [self::NOT_CHECKED]], 422)
+                : response(self::NOT_CHECKED.' Dit formulier heeft JavaScript nodig.', 422, ['Content-Type' => 'text/plain; charset=UTF-8']);
+        }
+        if (! $this->allows('contact', self::MAX_TOTAL, 3600)) {
+            return $this->tooMany($request);
         }
         $photo = $request->file('photo');
         if ($photo !== null && ! $this->allows('contact-photo', self::MAX_PHOTOS, 3600)) {
@@ -113,6 +126,11 @@ final class ContactController
     private function answer(Request $request, string $path): JsonResponse|RedirectResponse
     {
         return $request->expectsJson() ? response()->json(['redirect' => $path]) : redirect($path);
+    }
+
+    private function tooMany(Request $request): JsonResponse|RedirectResponse
+    {
+        return $this->refuse($request, ['form' => ['Het formulier is te vaak verstuurd. Probeer het later opnieuw of bel ons.']], 429);
     }
 
     /** @param  array<mixed>  $errors */
