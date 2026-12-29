@@ -31,6 +31,9 @@ final class Settings
     /** The identity of the app in Entra ID, when it may only mail from the mailbox of the sender; '' when from every one. */
     public const string LIMITED_APP = 'graph_limited_app';
 
+    /** Addresses of this site where Microsoft may send somebody back to after signing in, one per line. */
+    public const string LOGIN_CALLBACKS = 'microsoft_login_callbacks';
+
     public const string SENDER = 'graph_sender';
 
     public const string ANALYTICS_ID = 'google_analytics_id';
