@@ -258,6 +258,73 @@ final class ContactTest extends TestCase
         $this->post('/instellingen/testmail', ['to' => 'ik@example.com'])->assertSessionHasNoErrors()->assertSessionHas('status');
     }
 
+    public function test_the_address_of_a_postcode_is_found_and_kept(): void
+    {
+        $this->pdok();
+        $find = fn (string $postcode, string $number, string $suffix = '') => $this->getJson('/contact/adres?'.http_build_query(['postcode' => $postcode, 'house_number' => $number, 'suffix' => $suffix]))->assertOk();
+
+        $find('1234 ab', '1')->assertExactJson(['address' => 'Dorpsstraat 1, 1234 AB Voorbeeld', 'message' => null])->assertCookieMissing('laravel_session');
+        foreach ([['12a', ''], ['12', 'A'], ['12', '-a']] as [$number, $suffix]) {
+            $find('1234AB', $number, $suffix)->assertJsonPath('address', 'Dorpsstraat 12A, 1234 AB Voorbeeld');
+        }
+        // One question for number 1 and one for number 12.
+        Http::assertSentCount(2);
+
+        $find('1234AB', '12')->assertJsonPath('address', null)->assertJsonPath('message', 'Bij dit huisnummer hoort een toevoeging, bijvoorbeeld A.');
+        $find('1234AB', '12', 'Z')->assertJsonPath('address', null);
+        $find('9999ZZ', '1')->assertJsonPath('address', null);
+        Http::assertSentCount(3);
+        foreach ([['9000', '12'], ['1234AB', ''], ['1234AB', '123456'], ['1234SS', '1']] as [$postcode, $number]) {
+            $find($postcode, $number)->assertJsonPath('address', null);
+        }
+        $this->getJson('/contact/adres?postcode[]=1234AB')->assertOk()->assertJsonPath('address', null);
+        Http::assertSentCount(3);
+    }
+
+    public function test_looking_up_addresses_has_a_limit(): void
+    {
+        for ($i = 0; $i < 30; $i++) {
+            $this->getJson('/contact/adres')->assertOk();
+        }
+        $this->getJson('/contact/adres')->assertStatus(429)->assertJsonStructure(['message']);
+    }
+
+    /** The address was never required, and new buildings and Belgium are not in the BAG. */
+    public function test_the_form_can_be_sent_with_any_address(): void
+    {
+        $this->pdok();
+        $cases = [
+            [['postcode' => '1234ab', 'house_number' => '12', 'suffix' => 'a'], 'Dorpsstraat 12A, 1234 AB Voorbeeld'],
+            [['postcode' => '9999 ZZ', 'house_number' => '3', 'suffix' => ''], '9999 ZZ 3'],
+            [['postcode' => '1234AB', 'house_number' => '1', 'address' => 'Voorbeeldlaan 5, 9000 Gent'], 'Voorbeeldlaan 5, 9000 Gent'],
+            [['postcode' => '', 'house_number' => ''], null],
+        ];
+        foreach ($cases as [$fields, $address]) {
+            $this->postJson(self::ADDRESS, [...self::FORM, ...$fields])->assertOk();
+            $this->assertSame($address, ContactRequest::query()->latest('id')->firstOrFail()->address);
+        }
+    }
+
+    public function test_the_form_can_be_sent_when_the_lookup_is_down(): void
+    {
+        Http::fake(['https://api.pdok.nl/*' => Http::sequence()->push('', 500)->pushFailedConnection()]);
+        $this->getJson('/contact/adres?postcode=1234AB&house_number=1')->assertOk()->assertJsonPath('address', null);
+
+        $this->postJson(self::ADDRESS, [...self::FORM, 'postcode' => '1234AB', 'house_number' => '1'])->assertOk();
+        $this->assertSame('1234AB 1', ContactRequest::query()->sole()->address);
+    }
+
+    /** 1234 AB has number 1, and number 12 with only the additions A and B. */
+    private function pdok(): void
+    {
+        $address = static fn (string $letter): array => ['straatnaam' => 'Dorpsstraat', 'huisletter' => $letter, 'woonplaatsnaam' => 'Voorbeeld'];
+        Http::fake(['https://api.pdok.nl/*' => static fn (Request $sent) => Http::response(['response' => ['docs' => match (true) {
+            ! str_contains($sent->url(), 'fq=postcode%3A1234AB') => [],
+            str_ends_with($sent->url(), 'fq=huisnummer%3A1') => [$address('')],
+            default => [$address('A'), $address('B')],
+        }]])]);
+    }
+
     private function connect(): void
     {
         app(Settings::class)->save([

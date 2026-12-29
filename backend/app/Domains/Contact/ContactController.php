@@ -21,7 +21,7 @@ final class ContactController
     /** In an hour for the whole site: the copy goes to an address that anyone can fill in. */
     private const int MAX_TOTAL = 60;
 
-    public function __invoke(Request $request, ContactMails $mails): JsonResponse|RedirectResponse
+    public function __invoke(Request $request, ContactMails $mails, AddressLookup $lookup): JsonResponse|RedirectResponse
     {
         $thanks = '/'.DatabasePages::THANKS;
         // Nobody sees this field, so only a program fills it in. It gets the same answer as a person.
@@ -35,6 +35,9 @@ final class ContactController
             'email' => ['required', 'string', 'email:rfc,filter', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
             'address' => ['nullable', 'string', 'max:255'],
+            'postcode' => ['nullable', 'string', 'max:10'],
+            'house_number' => ['nullable', 'string', 'max:10'],
+            'suffix' => ['nullable', 'string', 'max:10'],
             'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,gif,heic,heif', 'max:10240'],
             'message' => ['required', 'string', 'max:10000'],
         ], attributes: [
@@ -42,6 +45,8 @@ final class ContactController
             'last_name' => 'achternaam',
             'phone' => 'telefoon',
             'address' => 'adres',
+            'house_number' => 'huisnummer',
+            'suffix' => 'toevoeging',
             'photo' => 'foto',
             'message' => 'uw bericht',
         ]);
@@ -60,7 +65,7 @@ final class ContactController
             'last_name' => $request->string('last_name')->toString(),
             'email' => $request->string('email')->toString(),
             'phone' => $request->input('phone'),
-            'address' => $request->input('address'),
+            'address' => $this->address($request, $lookup),
             'message' => $request->string('message')->toString(),
             'photo' => $photo instanceof UploadedFile ? $photo->store('contact', 'local') : null,
         ]);
@@ -68,6 +73,20 @@ final class ContactController
         defer(static fn (): bool => $mails->send($sent));
 
         return $this->answer($request, $thanks);
+    }
+
+    /** What the visitor typed as an address, or else the one of the postcode. Never a reason to refuse the form. */
+    private function address(Request $request, AddressLookup $lookup): ?string
+    {
+        if ($request->filled('address')) {
+            return $request->string('address')->toString();
+        }
+        $typed = array_map(static fn (string $name): string => $request->string($name)->toString(), ['postcode', 'house_number', 'suffix']);
+        if ($typed[0] !== '' && $typed[1] !== '') {
+            $found = $lookup->find(...$typed)['address'];
+        }
+
+        return $found ?? (implode(' ', array_filter($typed, static fn (string $part): bool => $part !== '')) ?: null);
     }
 
     private function answer(Request $request, string $path): JsonResponse|RedirectResponse
