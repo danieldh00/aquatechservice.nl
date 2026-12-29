@@ -1,0 +1,57 @@
+name: Image scan
+
+# Once a week: do the images that live runs have known leaks with a solution? The ones we build are built like 0008 does in the first
+# round of a week, with the newest packages. For the ones we only use (PostgreSQL, the tunnel) it only counts when a newer image solves it.
+# A red run means: raise the digest in ops/ or a dependency. GitHub mails that to whoever changed the schedule last. The log only names the
+# image, because it is public; the list comes from the same command by hand. Not a required check: a new leak somewhere else may not
+# block a pull request.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "37 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-scan
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SECRETS_DIR: /tmp
+      APP_URL: http://localhost:8080
+      GRYPE: mirror.gcr.io/anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77
+    steps:
+      # A schedule runs on main, and that is what live has.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { persist-credentials: false }
+      - name: Build the images
+        run: docker compose -f ops/compose.yaml build
+      - name: Look for known leaks
+        run: |
+          images="$(docker compose -f ops/compose.yaml -f ops/compose.tunnel.yaml config --images | sort -u)"
+          [ "$(wc -l <<< "$images")" -ge 4 ] || { echo '::error::The list of images is not complete'; exit 1; }
+          leaks() { # <image>: 0 none, 1 some
+            local result=0
+            docker run --rm -v grype:/cache -e GRYPE_DB_CACHE_DIR=/cache -v /var/run/docker.sock:/var/run/docker.sock \
+              "$GRYPE" "$1" --only-fixed --fail-on high --quiet > /dev/null 2>&1 < /dev/null || result=$?
+            case "$result" in 0) return 0 ;; 2) return 1 ;; *) echo "::error::The scan of ${1%%@*} did not work"; exit 1 ;; esac
+          }
+          bad=0
+          while read -r image; do
+            name="${image%%@*}"
+            if leaks "$image"; then echo "ok    $name"; continue; fi
+            case "$name" in
+              aquatechservice-*) echo "::error::$name has a leak with a solution"; bad=1; continue ;;
+              cloudflare/cloudflared:*) newest=cloudflare/cloudflared:latest ;;
+              *) newest="$name" ;;
+            esac
+            docker pull --quiet "$newest" > /dev/null
+            if leaks "$newest"; then echo "::error::$name has a leak that the newest image does not have"; bad=1
+            else echo "::warning::$name has a leak, and so has the newest image"; fi
+          done <<< "$images"
+          exit "$bad"
