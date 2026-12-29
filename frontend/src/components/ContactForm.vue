@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
 import { router } from '@inertiajs/vue3'
+import { visitOrigin } from '../site/count-visit'
 import { sendForm } from '../site/send-form'
 import type { FormErrors } from '../site/send-form'
 import { shrinkPhoto } from '../site/shrink-photo'
@@ -20,7 +21,7 @@ async function onSubmit(event: Event): Promise<void> {
   if (sending.value) return
   const form = event.target as HTMLFormElement
   sending.value = true
-  const result = await sendForm(form)
+  const result = await sendForm(form, visitOrigin())
   if (result.redirect !== undefined) {
     router.visit(result.redirect)
     return

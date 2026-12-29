@@ -40,6 +40,16 @@ visitors have to be asked first. A visit is a page that was opened from outside 
 the session cookie of the admin. `Kpis` puts the visits next to the new requests; imported requests of the old CMS do not count, and
 a period is only compared with the one before when that was counted as a whole.
 
+The kind of source goes along with the contact form too, from the memory of the page, so that a request can come from an
+advertisement. That is seen by the marks that Google and Microsoft put in the address (`gclid`, `gad_source`, `msclkid`) or by
+`utm_medium=cpc`; only the campaign is kept, never the number of the click.
+
+## Microsoft Clarity
+`App\Domains\Clarity` shows on `/clarity-cijfers` where visitors get stuck. Clarity only hands out the last three days, ten times
+a day, so `clarity:bijwerken` keeps the figures of a day in `clarity_days` every night. The token is under Instellingen, Microsoft
+Clarity. Microsoft documents only a part of the answer: a field that is missing is an error, not a zero. Recordings and heatmaps
+are only at Clarity itself. Clarity sees the visitors who agreed, so its numbers are lower than those on the dashboard.
+
 ## SEO tips
 `App\Domains\Seo` measures the stored content and shows on `/seo-tips`, and above the form of a page, service or project, what
 can be better. `Check` has every check with its explanation and the page of Google it comes from; the limits of our own are in

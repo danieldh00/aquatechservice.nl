@@ -19,6 +19,16 @@ export function axisTop(values: (number | null)[]): number {
   )
 }
 
+/** The path of a page as a person would call it; '' stands for every address outside the sitemap. */
+export const pageName = (path: string): string =>
+  path === '' ? 'Overige adressen' : path === '/' ? 'Homepage' : path
+
+/** 1:05 */
+export const minutes = (seconds: number | null): string =>
+  seconds === null
+    ? '–'
+    : `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`
+
 export const barName = (bar: KpiBar): string =>
   bar.from === bar.until ? bar.from : `${bar.from} t/m ${bar.until}`
 

@@ -33,9 +33,12 @@ final class KpisTest extends TestCase
         $this->post('/bezoek', ['path' => '/Diensten/'], self::BROWSER);
         $this->post('/bezoek', ['path' => '/hvtberegening/zomaar-iets', 'from' => ''], self::BROWSER);
 
+        $this->post('/bezoek', ['path' => '/contact', 'from' => 'www.google.com', 'ad' => '1'], self::BROWSER);
+
         $this->assertSame([
             ['2027-03-10', '', 'direct', 1],
             ['2027-03-10', '/', 'google', 2],
+            ['2027-03-10', '/contact', 'ad', 1],
             ['2027-03-10', '/diensten', '', 1],
         ], $this->counted());
     }
@@ -92,7 +95,7 @@ final class KpisTest extends TestCase
         $this->request('2027-03-02 12:00:00');
         // In the Netherlands this is the 10th.
         $this->request('2027-03-09 23:15:00');
-        $this->request('2027-03-08 12:00:00');
+        $this->request('2027-03-08 12:00:00', source: 'google');
         // Of the old CMS: without a date, or with one.
         $this->request(null, 7);
         $this->request('2027-03-08 12:00:00', 8);
@@ -105,7 +108,11 @@ final class KpisTest extends TestCase
             ->where('kpis.bars.6', ['from' => '10-03', 'until' => '10-03', 'requests' => 1, 'visits' => 40])
             ->where('kpis.pages.0', ['path' => '/', 'views' => 30, 'visits' => 30])
             ->where('kpis.pages.1', ['path' => '/contact', 'views' => 12, 'visits' => 0])
-            ->where('kpis.sources', [['label' => 'Google', 'visits' => 30], ['label' => 'Rechtstreeks of onbekend', 'visits' => 10]]));
+            ->where('kpis.sources', [
+                ['label' => 'Google', 'visits' => 30, 'requests' => 1],
+                ['label' => 'Rechtstreeks of onbekend', 'visits' => 10, 'requests' => 0],
+                ['label' => 'Niet bekend', 'visits' => 0, 'requests' => 1],
+            ]));
     }
 
     public function test_a_time_that_was_not_counted_is_unknown(): void
@@ -150,9 +157,9 @@ final class KpisTest extends TestCase
         PageView::query()->insert(['day' => $day, 'path' => $path, 'source' => $source, 'views' => $views]);
     }
 
-    private function request(?string $sentAt, ?int $oldId = null): void
+    private function request(?string $sentAt, ?int $oldId = null, ?string $source = null): void
     {
-        $request = new ContactRequest(['first_name' => 'Jan', 'last_name' => 'Jansen', 'email' => 'jan@example.com', 'message' => 'Test', 'old_id' => $oldId]);
+        $request = new ContactRequest(['first_name' => 'Jan', 'last_name' => 'Jansen', 'email' => 'jan@example.com', 'message' => 'Test', 'old_id' => $oldId, 'source' => $source]);
         $request->timestamps = false;
         $request->setCreatedAt($sentAt);
         $request->save();

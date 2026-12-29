@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Clarity\UpdateCommand as ClarityUpdateCommand;
 use App\Domains\Cms\Http\CmsPage;
 use App\Domains\Cms\MakeUserCommand;
 use App\Domains\SearchConsole\UpdateCommand;
@@ -32,13 +33,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo('/dashboard');
         $middleware->web(append: [HandleInertiaRequests::class]);
     })
-    ->withCommands([MakeUserCommand::class, UpdateCommand::class])
+    ->withCommands([MakeUserCommand::class, UpdateCommand::class, ClarityUpdateCommand::class])
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
         // Never in the session, as passwords.
-        $exceptions->dontFlash([Settings::AI_KEY]);
+        $exceptions->dontFlash([Settings::AI_KEY, 'token']);
         // A form that stood open longer than the session: back to it instead of an error page.
         $exceptions->respond(static fn (Response $response): Response => $response->getStatusCode() === 419
             ? back()->withErrors(['session' => 'Je sessie was verlopen. Probeer het nog eens.'])
