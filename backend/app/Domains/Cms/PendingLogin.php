@@ -4,7 +4,7 @@ namespace App\Domains\Cms;
 
 use Illuminate\Contracts\Session\Session;
 
-/** Whose password or Microsoft account was right and who still has to give a code, kept in the session. */
+/** Whose password was right and who still has to give a code, kept in the session. */
 final readonly class PendingLogin
 {
     private const string KEY = 'login_mfa';
@@ -13,13 +13,12 @@ final readonly class PendingLogin
 
     public function __construct(private Session $session) {}
 
-    public function start(User $user, bool $remember = false, bool $viaMicrosoft = false): void
+    public function start(User $user, bool $remember = false): void
     {
         $this->session->put(self::KEY, [
             'user' => $user->id,
             'password' => $this->fingerprint($user),
             'remember' => $remember,
-            'microsoft' => $viaMicrosoft,
             'until' => now()->getTimestamp() + self::SECONDS,
         ]);
     }
@@ -39,11 +38,6 @@ final readonly class PendingLogin
     public function remember(): bool
     {
         return $this->session->get(self::KEY.'.remember') === true;
-    }
-
-    public function viaMicrosoft(): bool
-    {
-        return $this->session->get(self::KEY.'.microsoft') === true;
     }
 
     public function end(): void

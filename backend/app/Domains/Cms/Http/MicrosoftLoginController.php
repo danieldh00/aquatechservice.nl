@@ -4,7 +4,6 @@ namespace App\Domains\Cms\Http;
 
 use App\Domains\Cms\AccountMails;
 use App\Domains\Cms\MicrosoftLogin;
-use App\Domains\Cms\PendingLogin;
 use App\Domains\Cms\User;
 use App\Domains\Mail\MailFailed;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -57,7 +56,7 @@ final readonly class MicrosoftLoginController
     }
 
     /** Where Microsoft sends the browser back to. */
-    public function finish(Request $request, PendingLogin $pending): RedirectResponse
+    public function finish(Request $request): RedirectResponse
     {
         $back = Auth::check() ? AccountController::PATH : '/login';
         try {
@@ -76,18 +75,13 @@ final readonly class MicrosoftLoginController
             return $this->refuse($back, 'Dit Microsoft-account is nog niet gekoppeld. Log in met je wachtwoord en koppel het onder Mijn profiel.');
         }
         $request->session()->regenerate();
-        // Without MFA at Microsoft the site asks for its own code.
-        if (! $account['mfa'] && $user->hasMfa()) {
-            $pending->start($user, viaMicrosoft: true);
-
-            return redirect('/login/code');
-        }
+        // No code of the site: Microsoft 365 asks for MFA, and the settings screen tells to check that.
         Auth::login($user);
 
         return redirect()->intended('/dashboard');
     }
 
-    /** @param  array{tenant: string, id: string, name: string, mfa: bool, link: int|null}  $account */
+    /** @param  array{tenant: string, id: string, name: string, link: int|null}  $account */
     private function saveLink(Request $request, array $account): RedirectResponse
     {
         $user = $request->user();

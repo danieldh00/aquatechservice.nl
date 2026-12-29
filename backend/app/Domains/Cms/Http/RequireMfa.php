@@ -21,7 +21,7 @@ final class RequireMfa
     private const string MARK = 'mfa_passed';
 
     /**
-     * For every sign-in. A user with MFA is only signed in after the code, after MFA at Microsoft, or by the cookie of
+     * For every sign-in. A user with MFA is only signed in after the code, at Microsoft (which asks for MFA itself), or by the cookie of
      * "Ingelogd blijven", which is given after the code and ends when MFA changes.
      */
     public static function remember(Login $login): void

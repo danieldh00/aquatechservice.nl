@@ -11,7 +11,7 @@ import UiInput from '../components/ui/UiInput.vue'
 /** Signing in takes two steps: the password, and then the code of the authenticator app. */
 defineProps<{
   step: 'password' | 'code'
-  /** At the password: whether signing in with Microsoft works. At the code: whether the user came from there. */
+  /** Whether signing in with Microsoft works. */
   microsoft: boolean
 }>()
 
@@ -54,9 +54,6 @@ function toggleRecovery(): void {
       <UiCard>
         <h1>Code invullen</h1>
         <UiAlert v-if="sessionError" tone="warning">{{ sessionError }}</UiAlert>
-        <p v-if="microsoft">
-          Je hebt bij Microsoft geen MFA gebruikt. Daarom vraagt de site zelf om een code.
-        </p>
         <UiField
           v-slot="field"
           :label="recovery ? 'Herstelcode' : 'Code uit je authenticator-app'"
