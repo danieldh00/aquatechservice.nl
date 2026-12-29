@@ -51,6 +51,9 @@ export interface WaitingConnection {
   error: string
   /** What Microsoft answered to the last test mail. */
   refused: string
+  /** Test mails in a row that Microsoft took, and how many it takes to change over. */
+  good: number
+  needed: number
   gaveUp: boolean
   /** The same by hand, in Exchange Online PowerShell. */
   commands: string | null

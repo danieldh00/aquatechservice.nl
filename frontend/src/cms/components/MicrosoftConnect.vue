@@ -135,7 +135,7 @@ onBeforeUnmount(() => {
           label="Mag mailen vanuit"
           :hint="
             start.reach === 'sender'
-              ? 'Werkt na een paar minuten tot twee uur. De site schakelt vanzelf over.'
+              ? 'De site schakelt vanzelf over, na één tot drie uur.'
               : undefined
           "
           :error="start.errors.reach"
@@ -178,8 +178,9 @@ onBeforeUnmount(() => {
         >
         <UiAlert v-else tone="info"
           >De koppeling voor alleen {{ connection.waiting.sender }} is nog niet actief. De site
-          probeert het vanzelf met een proefmail aan die mailbox; bij Microsoft kan dit tot twee uur
-          duren. Je kunt dit scherm sluiten.
+          stuurt vanzelf proefmails aan die mailbox en schakelt over na
+          {{ connection.waiting.needed }} geslaagde op rij (nu {{ connection.waiting.good }}). Dat
+          duurt meestal één tot drie uur. Je kunt dit scherm sluiten.
           {{
             connected && !connection.refused
               ? 'Tot die tijd mailt de site via de huidige koppeling.'

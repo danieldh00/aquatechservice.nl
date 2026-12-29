@@ -5,6 +5,7 @@ namespace App\Domains\Cms\Http;
 use App\Domains\Cms\User;
 use App\Domains\Contact\MailQueue;
 use App\Domains\Mail\GraphSetup;
+use App\Domains\Mail\LimitedConnection;
 use App\Domains\Mail\MailFailed;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -27,11 +28,12 @@ final readonly class GraphSetupController
         }
     }
 
-    public function finish(#[CurrentUser] User $user, MailQueue $queue): JsonResponse
+    public function finish(#[CurrentUser] User $user, MailQueue $queue, LimitedConnection $limited): JsonResponse
     {
         try {
             $done = $this->setup->finish($user->id);
-            if ($done) {
+            // Not while the new connection waits: the one of now has not changed then.
+            if ($done && $limited->waiting() === null) {
                 $queue->retryNow();
             }
 
