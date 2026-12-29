@@ -39,7 +39,7 @@ Route::middleware('guest')->group(function (): void {
 Route::get(MicrosoftLogin::CALLBACK, [MicrosoftLoginController::class, 'finish'])->middleware('throttle:30,10');
 
 // What works without MFA: setting it up.
-Route::middleware('auth')->group(function (): void {
+Route::middleware(['auth', RequireMfa::class.':setup'])->group(function (): void {
     Route::post('/logout', [LoginController::class, 'destroy']);
     Route::get(AccountController::PATH, [AccountController::class, 'edit']);
     Route::post(AccountController::PATH, [AccountController::class, 'update']);

@@ -38,6 +38,7 @@ Everybody needs MFA (Daniël 2026-12-29): an authenticator app and eight recover
   locked out by an update, and a new user or a user from before MFA needs nothing else.
 - Phone gone: a recovery code, each of them works once. Those gone too: a colleague takes MFA off under Gebruikers, or
   `cms:gebruiker <email>` on the server gives a new password and takes MFA off.
+- Turning MFA on or changing the phone ends the other sessions and remembered browsers of that user (`RequireMfa`).
 - A code works once, and after five wrong ones that account waits five minutes. Changing the phone or the codes takes the password and a code.
 - The secret is encrypted with the key of the app. With another key no code is right any more; use the command then.
 - A version from before MFA asks only for the password.
