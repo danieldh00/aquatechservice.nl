@@ -47,6 +47,13 @@ class PagesTest extends TestCase
         );
     }
 
+    #[TestWith(['/'])]
+    #[TestWith(['/login'])]
+    public function test_a_phone_cannot_zoom_out_past_the_page(string $address): void
+    {
+        $this->get($address)->assertOk()->assertSee('initial-scale=1.0, minimum-scale=1.0"', false);
+    }
+
     /** Every address in the sitemap of the old site keeps working: search engines know them. */
     public function test_every_address_of_the_old_sitemap_answers(): void
     {

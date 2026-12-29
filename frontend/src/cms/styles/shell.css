@@ -30,6 +30,13 @@ body {
   input::-webkit-date-and-time-value {
     text-align: left;
   }
+  /* An iPhone zooms in on a field with smaller letters and stays there. !important: the fields have styles of their own. */
+  input:not(.code),
+  select,
+  textarea,
+  [contenteditable] {
+    font-size: 16px !important;
+  }
 }
 body {
   font: 15px/1.45 var(--font-sans);
