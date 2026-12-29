@@ -30,6 +30,7 @@ class User extends Authenticatable
         // Taking someone out of the archive must not give access by itself: that takes a new password.
         self::deleting(static function (self $user): void {
             if (! $user->isForceDeleting()) {
+                $user->unlinkMicrosoft();
                 $user->update(['password' => Str::random(60)]);
             }
         });
@@ -51,6 +52,13 @@ class User extends Authenticatable
         $this->mfa_secret = null;
         $this->mfa_recovery_codes = null;
         $this->mfa_last_step = null;
+    }
+
+    public function unlinkMicrosoft(): void
+    {
+        $this->microsoft_tenant_id = null;
+        $this->microsoft_id = null;
+        $this->microsoft_name = null;
     }
 
     /** @return array<string, string> */
