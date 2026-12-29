@@ -40,7 +40,9 @@ final readonly class ConnectionController
         $this->settings->save([Settings::CLARITY_TOKEN => $token]);
         Cache::forget(UpdateCommand::ERROR);
 
-        return back()->with('status', "Clarity is gekoppeld en zag de laatste drie dagen {$sessions} bezoeken. De eerste cijfers staan er na middernacht.");
+        return back()->with('status', $sessions === 0
+            ? 'Clarity is gekoppeld, maar heeft nog geen bezoeken gemeld. De eerste cijfers staan er na middernacht.'
+            : "Clarity is gekoppeld en zag de laatste drie dagen {$sessions} bezoeken. De eerste cijfers staan er na middernacht.");
     }
 
     public function destroy(): RedirectResponse

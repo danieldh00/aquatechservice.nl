@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class ClarityTest extends TestCase
@@ -56,6 +57,38 @@ final class ClarityTest extends TestCase
         $this->assertSame('', app(Settings::class)->get(Settings::CLARITY_TOKEN));
     }
 
+    /** @return array<string, array{list<mixed>}> */
+    public static function quiet(): array
+    {
+        return [
+            'nothing' => [[]],
+            'no rows' => [[['metricName' => 'Traffic', 'information' => []]]],
+            // What Clarity really answered for a project without visits, on 2026-12-29.
+            'zero and null' => [[
+                ...array_map(static fn (string $name): array => ['metricName' => $name, 'information' => [
+                    ['sessionsCount' => 0, 'sessionsWithMetricPercentage' => 0, 'sessionsWithoutMetricPercentage' => 100, 'pagesViews' => 0, 'subTotal' => 0],
+                ]], ['DeadClickCount', 'ExcessiveScroll', 'RageClickCount', 'QuickbackClick', 'ScriptErrorCount', 'ErrorClickCount']),
+                ['metricName' => 'ScrollDepth', 'information' => [['averageScrollDepth' => null]]],
+                ['metricName' => 'Traffic', 'information' => [['totalSessionCount' => 0, 'totalBotSessionCount' => 0, 'distinctUserCount' => 0, 'pagesPerSessionPercentage' => null]]],
+                ['metricName' => 'EngagementTime', 'information' => [['totalTime' => null, 'activeTime' => null]]],
+                ...array_map(static fn (string $name): array => ['metricName' => $name, 'information' => []], ['Browser', 'Device', 'OS', 'Country', 'PageTitle', 'ReferrerUrl', 'PopularPages']),
+            ]],
+            'only other parts' => [[['metricName' => 'Browser', 'information' => [['name' => 'x']]]]],
+        ];
+    }
+
+    /** @param  list<mixed>  $answer */
+    #[DataProvider('quiet')]
+    public function test_a_new_project_without_figures_can_be_connected(array $answer): void
+    {
+        Http::fake(['https://www.clarity.ms/*' => Http::response($answer)]);
+        $this->login();
+        $this->post('/instellingen/clarity', ['token' => self::TOKEN])->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Clarity is gekoppeld, maar heeft nog geen bezoeken gemeld. De eerste cijfers staan er na middernacht.');
+        $this->assertSame(0, Artisan::call('clarity:bijwerken'));
+        $this->assertSame(0, ClarityDay::query()->sole()->sessions);
+    }
+
     public function test_a_day_is_kept_once_and_shown(): void
     {
         $this->clarity();
@@ -68,7 +101,9 @@ final class ClarityTest extends TestCase
 
         $this->login();
         $this->get('/clarity-cijfers')->assertOk()->assertInertia(static fn (AssertableInertia $page) => $page
-            ->component('ClarityFiguresPage', false)->where('days', 28)->where('since', '09-03-2027')->where('error', null)
+            ->component('ClarityFiguresPage', false)->where('days', 28)->where('since', '09-03-2027')
+            // The sample leaves these three out.
+            ->where('error', 'Clarity gaf niet alles. Wat ontbrak, telt hieronder als nul: RageClickCount, QuickbackClick, ScriptErrorCount.')
             ->where('site', ['path' => '*', 'sessions' => 40, 'scroll' => 0.5, 'seconds' => 60, 'deadClicks' => 10, 'rageClicks' => 0, 'quickBacks' => 0, 'errors' => 0])
             // The two addresses of the homepage are one page.
             ->where('pages.0', ['path' => '/', 'sessions' => 30, 'scroll' => 0.7, 'seconds' => 10, 'deadClicks' => 5, 'rageClicks' => 0, 'quickBacks' => 0, 'errors' => 0])
@@ -77,7 +112,7 @@ final class ClarityTest extends TestCase
 
     public function test_a_failure_is_shown_and_not_asked_again_at_once(): void
     {
-        Http::fake(['https://www.clarity.ms/*' => Http::sequence()->push('', 500)->push([['metricName' => 'Verkeer', 'information' => []]])]);
+        Http::fake(['https://www.clarity.ms/*' => Http::sequence()->push('', 500)->push([['naam' => 'geheim', 'https://x.nl/' => ['aantal' => 3]]])]);
         app(Settings::class)->save([Settings::CLARITY_TOKEN => self::TOKEN]);
         $this->assertSame(1, Artisan::call('clarity:bijwerken'));
         $this->assertSame(0, Artisan::call('clarity:bijwerken'));
@@ -85,10 +120,10 @@ final class ClarityTest extends TestCase
         $this->login();
         $this->get('/clarity-cijfers')->assertInertia(static fn (AssertableInertia $page) => $page->where('error', 'Clarity gaf een fout (500). Probeer het later opnieuw.'));
 
-        // An answer with other names is no day with zero visits.
+        // Another kind of answer is no day with zero visits. Only its shape is shown.
         $this->travel(7)->hours();
         $this->assertSame(1, Artisan::call('clarity:bijwerken'));
-        $this->assertStringContainsString('niet kent', (string) json_encode(Cache::get(UpdateCommand::ERROR)));
+        $this->assertSame('Clarity gaf een antwoord dat de website niet kent (status 200, vorm: [{naam: string, ?: {aantal: int}}]).', Cache::get(UpdateCommand::ERROR));
         $this->assertSame(0, ClarityDay::query()->count());
     }
 

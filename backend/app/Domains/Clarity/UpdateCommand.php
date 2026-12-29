@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 #[Description('Keeps the figures of Microsoft Clarity of yesterday')]
 final class UpdateCommand extends Command
 {
-    /** Why the last round failed, for the screen; gone when it works again. */
+    /** What was wrong in the last round, for the screen; gone when it works again. */
     public const string ERROR = 'clarity.error';
 
     /** Every round takes two of the ten questions that Clarity answers per day. */
@@ -32,7 +32,7 @@ final class UpdateCommand extends Command
             return self::SUCCESS;
         }
         try {
-            $rows = $clarity->lastDay();
+            ['rows' => $rows, 'missing' => $missing] = $clarity->lastDay();
         } catch (ClarityFailed $failed) {
             Cache::forever(self::ERROR, $failed->getMessage());
             $this->error($failed->getMessage());
@@ -44,7 +44,11 @@ final class UpdateCommand extends Command
                 ClarityDay::query()->insert(['day' => $day, 'path' => $path, ...$row]);
             }
         });
-        Cache::forget(self::ERROR);
+        if ($missing === []) {
+            Cache::forget(self::ERROR);
+        } else {
+            Cache::forever(self::ERROR, 'Clarity gaf niet alles. Wat ontbrak, telt hieronder als nul: '.implode(', ', $missing).'.');
+        }
         $this->info("Cijfers van Clarity bewaard over {$day}.");
 
         return self::SUCCESS;
