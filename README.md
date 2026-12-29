@@ -40,6 +40,10 @@ sign-in at Microsoft with a code (`GraphSetup`, as in the Aquatech Hub): it make
 a secret for 24 months. That permission is for every mailbox; an app for only the mailbox of the sender gets it in Exchange Online
 instead, with the commands on the screen. Google Analytics is set on the same screen and only works on the hosts in `backend/config/site.php`.
 
+Contactformulier has an import for the requests of the old CMS (`contact-import.ts`): the browser reads the file with all of
+them and sends them one by one. Their old number (`old_id`) stops doubles, nothing is mailed, and a date that the old CMS did
+not have stays unknown.
+
 ## Page cache
 `PageCache` keeps every finished public page of the sitemap, as a document and as an Inertia visit. A saved or deleted model of
 `App\Domains\Site\Models` clears all of them, and so does a start of the container. A change straight in the database does not:

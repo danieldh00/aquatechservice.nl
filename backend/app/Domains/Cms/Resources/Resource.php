@@ -56,9 +56,14 @@ abstract class Resource
         return 20;
     }
 
-    public function newestFirst(): bool
+    /**
+     * The order of the list.
+     *
+     * @param  Builder<covariant Model>  $query
+     */
+    public function sort(Builder $query): void
     {
-        return false;
+        $query->orderBy('id');
     }
 
     /** @return list<string> Columns the search field looks in; empty for no search field. */
@@ -73,7 +78,7 @@ abstract class Resource
         return null;
     }
 
-    /** @return list<array{label: string, path: string}> Buttons above the list that do something. */
+    /** @return list<array{label: string, path: string, opens?: bool}> Buttons above the list: they do something, or open a screen. */
     public function actions(): array
     {
         return [];
