@@ -67,25 +67,29 @@ async function copy(): Promise<void> {
       </div>
     </template>
 
-    <form v-else-if="setup" class="stack" novalidate @submit.prevent="finish">
-      <p>
-        Scan de QR-code met een authenticator-app, zoals Microsoft Authenticator, en vul de code in
-        die de app toont.
-      </p>
+    <form v-else-if="setup" class="setup" novalidate @submit.prevent="finish">
       <img class="qr" :src="setup.qr" alt="QR-code voor je authenticator-app" />
-      <p>
-        Lukt scannen niet? Vul deze sleutel in de app in: <code class="key">{{ key }}</code>
-      </p>
-      <UiField v-slot="field" label="Code uit de app" :error="confirm.errors.code">
-        <UiInput
-          :id="field.id"
-          v-model="confirm.code"
-          inputmode="numeric"
-          autocomplete="one-time-code"
-          :described-by="field.describedBy"
-          :invalid="field.invalid"
-        />
-      </UiField>
+      <ol class="steps">
+        <li>Open een authenticator-app op je telefoon, zoals Microsoft Authenticator.</li>
+        <li>
+          Voeg een account toe en scan de QR-code. Lukt scannen niet, of heb je dit scherm op
+          dezelfde telefoon open? Vul dan deze sleutel in:
+          <code class="key">{{ key }}</code>
+        </li>
+        <li>
+          <UiField v-slot="field" label="Code uit de app" :error="confirm.errors.code">
+            <UiInput
+              :id="field.id"
+              v-model="confirm.code"
+              class="code"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              :described-by="field.describedBy"
+              :invalid="field.invalid"
+            />
+          </UiField>
+        </li>
+      </ol>
       <div class="buttons">
         <UiButton type="submit" variant="primary" :busy="confirm.processing">Bevestigen</UiButton>
         <UiButton @click="router.delete(PATH)">Annuleren</UiButton>
@@ -161,21 +165,105 @@ async function copy(): Promise<void> {
   gap: 8px;
 }
 
+.setup {
+  display: grid;
+  gap: 20px;
+}
+
 .qr {
-  width: 200px;
-  height: 200px;
+  justify-self: center;
+  width: 216px;
+  height: 216px;
+  padding: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.steps {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps > li {
+  position: relative;
+  min-height: 28px;
+  padding: 2px 0 0 40px;
+  counter-increment: step;
+}
+
+.steps > li::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--at-navy);
+  color: var(--color-inverse-text);
+  font-size: 14px;
+  font-weight: 700;
+  content: counter(step);
 }
 
 .key {
-  overflow-wrap: anywhere;
+  display: block;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  font-size: 15px;
+  overflow-wrap: break-word;
   user-select: all;
+}
+
+.setup :deep(.ui-input.code) {
+  max-width: 220px;
+  min-height: 48px;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.16em;
+  text-align: center;
 }
 
 .codes {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
   gap: 8px;
   padding: 0;
   list-style: none;
+}
+
+.codes > li {
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  font-size: 16px;
+  text-align: center;
+  user-select: all;
+}
+
+@media (width >= 700px) {
+  .setup {
+    grid-template-columns: auto minmax(0, 480px);
+    gap: 20px 32px;
+  }
+
+  .setup > .buttons {
+    grid-column: 2;
+    padding-left: 40px;
+  }
+}
+
+@media (width < 600px) {
+  .buttons > .ui-button {
+    flex: 1 1 100%;
+    min-height: 48px;
+  }
 }
 </style>
