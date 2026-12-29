@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref, useTemplateRef } from 'vue'
 import { findAddress } from '../site/find-address'
 import type { FoundAddress } from '../site/find-address'
 import FormField from './FormField.vue'
@@ -11,9 +11,7 @@ import FormField from './FormField.vue'
 defineProps<{ error?: string }>()
 
 const WAIT = 400
-const postcode = ref('')
-const houseNumber = ref('')
-const suffix = ref('')
+const parts = useTemplateRef('parts')
 const manual = ref(false)
 const found = ref<FoundAddress>({ address: null, message: null })
 
@@ -21,54 +19,46 @@ let timer: ReturnType<typeof setTimeout> | undefined
 /** Only the answer to the last question counts. */
 let asked = 0
 
+/** From the page, not a v-model: that does not know what was typed before Vue took over the page. */
+const typed = (name: string): string =>
+  parts.value?.querySelector<HTMLInputElement>(`[name="${name}"]`)?.value ?? ''
+
 function onInput(): void {
   clearTimeout(timer)
   const question = ++asked
   found.value = { address: null, message: null }
-  if (postcode.value.replace(/\s/g, '').length < 6 || houseNumber.value.trim() === '') return
+  const [postcode, houseNumber, suffix] = [
+    typed('postcode'),
+    typed('house_number'),
+    typed('suffix'),
+  ]
+  if (postcode.replace(/\s/g, '').length < 6 || houseNumber.trim() === '') return
   timer = setTimeout(() => {
-    void findAddress(postcode.value, houseNumber.value, suffix.value).then((answer) => {
+    void findAddress(postcode, houseNumber, suffix).then((answer) => {
       if (question === asked) found.value = answer
     })
   }, WAIT)
 }
+onMounted(onInput)
 </script>
 
 <template>
   <div class="item address_fields">
-    <div v-show="!manual" class="address_parts">
+    <div v-show="!manual" ref="parts" class="address_parts" @input="onInput">
       <FormField name="postcode" label="Postcode">
-        <input
-          id="postcode"
-          v-model="postcode"
-          type="text"
-          name="postcode"
-          maxlength="7"
-          autocomplete="postal-code"
-          @input="onInput"
-        />
+        <input id="postcode" type="text" name="postcode" maxlength="7" autocomplete="postal-code" />
       </FormField>
       <FormField name="house_number" label="Huisnr.">
         <input
           id="house_number"
-          v-model="houseNumber"
           type="text"
           name="house_number"
           maxlength="10"
           autocomplete="off"
-          @input="onInput"
         />
       </FormField>
       <FormField name="suffix" label="Toev.">
-        <input
-          id="suffix"
-          v-model="suffix"
-          type="text"
-          name="suffix"
-          maxlength="10"
-          autocomplete="off"
-          @input="onInput"
-        />
+        <input id="suffix" type="text" name="suffix" maxlength="10" autocomplete="off" />
       </FormField>
     </div>
     <FormField v-if="manual" name="address" label="Adres" :error="error">
