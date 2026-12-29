@@ -43,7 +43,7 @@ services:
 
   app:
     <<: *defaults
-    build: { context: .., dockerfile: ops/docker/app/Dockerfile }
+    build: { context: .., dockerfile: ops/docker/app/Dockerfile, args: { WEEK: '${WEEK:-}' } }
     image: ${APP_IMAGE:-aquatechservice-app:local}
     read_only: true
     tmpfs: ['/tmp', '/var/www/html/bootstrap/cache:uid=82,gid=82']
@@ -104,7 +104,7 @@ services:
 
   web:
     <<: *defaults
-    build: { context: .., dockerfile: ops/docker/web/Dockerfile }
+    build: { context: .., dockerfile: ops/docker/web/Dockerfile, args: { WEEK: '${WEEK:-}' } }
     image: ${WEB_IMAGE:-aquatechservice-web:local}
     read_only: true
     tmpfs: ['/tmp']

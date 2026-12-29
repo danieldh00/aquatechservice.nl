@@ -75,6 +75,16 @@ expect /robots.txt 'Sitemap:'
 headers="$(docker compose exec -T web wget -qSO /dev/null http://127.0.0.1:8080/css/style.css 2>&1)"
 grep -qi 'X-Robots-Tag: noindex' <<< "$headers" || { echo 'WRONG no noindex outside aquatechservice.nl' >&2; exit 1; }
 echo 'ok    noindex outside aquatechservice.nl'
+# What only counts on the real address. Over the address of the container, because only a private network is a trusted sender.
+for host in aquatechservice.nl www.aquatechservice.nl; do
+  headers="$(docker compose exec -T web sh -c 'wget -qSO /dev/null --header "Host: $1" --header "Cf-Connecting-Ip: 203.0.113.9" \
+    "http://$(hostname -i | cut -d" " -f1):8080/over-ons?smoke"' sh "$host" 2>&1)"
+  grep -q ' 200' <<< "$headers" || { echo "WRONG $host does not answer" >&2; exit 1; }
+  ! grep -qi 'X-Robots-Tag' <<< "$headers" || { echo "WRONG $host is hidden from search engines" >&2; exit 1; }
+done
+log="$(docker compose logs --no-log-prefix web)"
+grep -q '^203\.0\.113\.9 .*"GET /over-ons"' <<< "$log" || { echo 'WRONG the address of the visitor' >&2; exit 1; }
+echo 'ok    aquatechservice.nl is for search engines, and visitors keep their own address'
 expect /css/style.css 'service_block'
 asset="$(get / | grep -oE '/build/assets/app-[^"]+\.js' | sed -n 1p)"
 expect "$asset" 'function'
