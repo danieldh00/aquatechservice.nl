@@ -45,12 +45,15 @@ final readonly class SettingsController
 
     public function measuring(): Response
     {
-        return $this->screen('Google Analytics', 'Meet het bezoek aan de site.', self::MEASURING, $this->measuringFields());
+        return $this->screen('Statistieken', 'Meet het bezoek. Werkt alleen op aquatechservice.nl, niet op een testadres en nooit in het beheer.', self::MEASURING, $this->measuringFields());
     }
 
     public function saveMeasuring(Request $request): RedirectResponse
     {
-        return $this->save($request, $this->measuringFields(), [Settings::ANALYTICS_ID => ['regex:/^G-[A-Z0-9]+$/']]);
+        return $this->save($request, $this->measuringFields(), [
+            Settings::ANALYTICS_ID => ['regex:/^G-[A-Z0-9]+$/'],
+            Settings::CLARITY_ID => ['regex:/^[a-z0-9]{6,20}$/'],
+        ]);
     }
 
     public function microsoft(GraphMailer $mailer, GraphSetup $setup): Response
@@ -156,7 +159,8 @@ final readonly class SettingsController
     private function measuringFields(): array
     {
         return [
-            Field::text(Settings::ANALYTICS_ID, 'Meet-ID', hint: 'Begint met G-. Leeg is uit. Meet alleen op aquatechservice.nl, niet op een testadres.'),
+            Field::text(Settings::ANALYTICS_ID, 'Meet-ID', section: 'Google Analytics', hint: 'Begint met G-. Leeg is uit.'),
+            Field::text(Settings::CLARITY_ID, 'Project-ID', section: 'Microsoft Clarity', hint: 'De code in het adres van je project, na clarity.microsoft.com/projects/view/. Leeg is uit. Clarity neemt het bezoek op, pas na akkoord op de cookiemelding. Het contactformulier is daarin onleesbaar.'),
         ];
     }
 }

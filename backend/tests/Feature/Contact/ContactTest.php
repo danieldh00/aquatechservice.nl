@@ -196,7 +196,8 @@ final class ContactTest extends TestCase
         $settings = app(Settings::class);
         $this->assertSame(['G-ABC123', ['een@example.com']], [$settings->get(Settings::ANALYTICS_ID), $settings->recipients()]);
         $this->get('/instellingen/metingen')->assertOk()->assertSee('G-ABC123')->assertDontSee('een@example.com');
-        $this->post('/instellingen/metingen', [Settings::ANALYTICS_ID => "G-1');"])->assertSessionHasErrors(Settings::ANALYTICS_ID);
+        $this->post('/instellingen/metingen', [Settings::ANALYTICS_ID => "G-1');", Settings::CLARITY_ID => 'abc/../x'])
+            ->assertSessionHasErrors([Settings::ANALYTICS_ID, Settings::CLARITY_ID]);
     }
 
     public function test_the_test_mail_shows_the_answer(): void

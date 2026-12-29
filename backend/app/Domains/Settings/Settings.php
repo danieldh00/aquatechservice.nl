@@ -35,6 +35,8 @@ final class Settings
 
     public const string ANALYTICS_ID = 'google_analytics_id';
 
+    public const string CLARITY_ID = 'microsoft_clarity_id';
+
     private const array DEFAULTS = [
         self::SUBJECT => 'Nieuwe aanvraag via aquatechservice.nl',
         self::SEND_COPY => '1',

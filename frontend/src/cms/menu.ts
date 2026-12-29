@@ -96,7 +96,7 @@ export const SETTINGS_MENU: SettingsGroup[] = [
     title: 'Website',
     items: [
       { label: 'Contactformulier', path: '/instellingen' },
-      { label: 'Google Analytics', path: '/instellingen/metingen' },
+      { label: 'Statistieken', path: '/instellingen/metingen' },
     ],
   },
   {

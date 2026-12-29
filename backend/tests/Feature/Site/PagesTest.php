@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Site;
 
+use App\Domains\Cms\User;
 use App\Domains\Settings\Settings;
 use App\Domains\Site\Models\Service;
 use App\Http\Middleware\RemoveTrailingSlash;
@@ -156,10 +157,18 @@ class PagesTest extends TestCase
 
     public function test_only_the_real_site_measures(): void
     {
-        $this->get('https://test.example.com/')->assertDontSee('googletagmanager');
-        $this->get('https://aquatechservice.nl/')->assertSee('gtag/js?id=G-2NH9WDVCWF', false)->assertDontSee('leadinfo');
+        $this->get('https://test.example.com/')->assertDontSee('measure-live');
+        // The browser loads nothing of Google before the visitor agreed, so the page has only the ID.
+        $this->get('https://aquatechservice.nl/')->assertSee('measure-live')->assertSee('<meta name="measure-google-analytics" content="G-2NH9WDVCWF">', false)
+            ->assertDontSee('googletagmanager')->assertDontSee('leadinfo')->assertDontSee('measure-clarity');
 
         app(Settings::class)->save([Settings::ANALYTICS_ID => 'G-ANDERS']);
-        $this->get('https://aquatechservice.nl/')->assertSee('gtag/js?id=G-ANDERS', false);
+        $this->get('https://aquatechservice.nl/')->assertSee('content="G-ANDERS"', false);
+
+        app(Settings::class)->save([Settings::ANALYTICS_ID => '', Settings::CLARITY_ID => 'abc123defg']);
+        $this->get('https://aquatechservice.nl/')->assertDontSee('measure-google-analytics')
+            ->assertSee('<meta name="measure-clarity" content="abc123defg">', false)->assertDontSee('clarity.ms');
+        $this->actingAs(User::query()->create(['name' => 'Beheer', 'email' => 'beheer@example.com', 'password' => 'geheim-wachtwoord']))
+            ->get('https://aquatechservice.nl/dashboard')->assertOk()->assertDontSee('measure-');
     }
 }

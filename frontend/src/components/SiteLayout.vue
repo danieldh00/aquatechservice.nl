@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { Head, usePage } from '@inertiajs/vue3'
 import type { SharedProps } from '../site/model'
+import CookieNotice from './CookieNotice.vue'
 import SiteFooter from './SiteFooter.vue'
 import SiteHeader from './SiteHeader.vue'
 
@@ -26,4 +27,5 @@ const path = computed(() => page.url.replace(/[?#].*$/, ''))
   <SiteHeader :path="path" />
   <slot />
   <SiteFooter :footer="page.props.footer" />
+  <CookieNotice />
 </template>

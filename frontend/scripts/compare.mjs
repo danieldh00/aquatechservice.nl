@@ -106,7 +106,9 @@ function outline({ html, origins }) {
       const text = node.data.replace(/[ \t\r\n]+/g, ' ').trim()
       if (text !== '') lines.push(' '.repeat(depth) + text)
     } else if (node.nodeType === Node.ELEMENT_NODE) {
-      const attributes = [...node.attributes].map(({ name, value }) => {
+      // Keeps what a visitor fills in out of the recordings of Microsoft Clarity; the old site did not have that.
+      const old = [...node.attributes].filter(({ name }) => name !== 'data-clarity-mask')
+      const attributes = old.map(({ name, value }) => {
         if (name === 'class') return `class=${[...node.classList].sort().join(' ')}`
         if (name === 'style') return `style=${own(node.style.cssText)}`
         if (name === 'href' || name === 'src' || name === 'action') {
@@ -217,8 +219,10 @@ async function screenshot(context, url) {
     await slider.and(page.locator('.slick-initialized')).waitFor({ state: 'attached' })
   }
   // The file field looks better than on the old site, on purpose: the same space without a picture on both.
+  // The notice about cookies and its link in the footer are new, also on purpose.
   await page.addStyleTag({
-    content: "input[type='file'] { height: 37px !important; visibility: hidden !important }",
+    content:
+      ".cookies, .cookies_change { display: none !important } input[type='file'] { height: 37px !important; visibility: hidden !important }",
   })
   await page.evaluate(() => document.fonts.ready)
   const image = await page.screenshot({ fullPage: true, animations: 'disabled' })
@@ -242,7 +246,9 @@ async function compareScreens(browser, paths) {
       else await route.fulfill({ body, contentType: TYPES[extname(file)] })
     })
     // No measurements in the statistics of the real site.
-    await context.route(/googletagmanager|google-analytics|leadinfo/, (route) => route.abort())
+    await context.route(/googletagmanager|google-analytics|clarity\.ms|leadinfo/, (route) =>
+      route.abort(),
+    )
     await each(paths, async (path) => {
       // The browser sometimes draws a letter one pixel differently. A real difference is there every time.
       let before, after, result

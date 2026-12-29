@@ -47,7 +47,10 @@ on the private disk, only the admin shows it, and it goes away with the request.
 Recipients, sender, texts and the connection are in the admin under Instellingen, with a test mail. The connection takes one
 sign-in at Microsoft with a code (`GraphSetup`, as in the Aquatech Hub): it makes the app registration, the permission Mail.Send and
 a secret for 24 months. That permission is for every mailbox; an app for only the mailbox of the sender gets it in Exchange Online
-instead, with the commands on the screen. Google Analytics is set there too and only works on the hosts in `backend/config/site.php`.
+instead, with the commands on the screen. Google Analytics and Microsoft Clarity are set there too, under Statistieken. They only
+work on the hosts in `backend/config/site.php`, and only after the visitor agreed: `frontend/src/site/measuring.ts` holds what may
+measure, `CookieNotice.vue` asks. A test address shows the notice but never measures. Clarity records visits; the contact form has
+`data-clarity-mask`, so that it does not record what a visitor fills in.
 
 Contactformulier has an import for the requests of the old CMS (`contact-import.ts`): the browser reads the file with all of
 them and sends them one by one. Their old number (`old_id`) stops doubles, nothing is mailed, and a date that the old CMS did
