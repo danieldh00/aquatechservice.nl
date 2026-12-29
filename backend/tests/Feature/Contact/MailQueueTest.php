@@ -191,6 +191,8 @@ final class MailQueueTest extends TestCase
         $dashboard(0, 'verloopt op');
         $settings->save([Settings::CLIENT_SECRET_UNTIL => now()->subDays(2)->toDateString()]);
         $dashboard(0, 'is verlopen op');
+        $settings->save([Settings::CLIENT_SECRET_UNTIL => 'geen datum']);
+        $dashboard(0, null);
         $settings->save([Settings::RECIPIENTS => '']);
         $dashboard(0, 'geen ontvanger');
         $settings->save([Settings::CLIENT_SECRET => '']);

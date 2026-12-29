@@ -34,7 +34,8 @@ final readonly class GraphMailer
     {
         $saved = $this->settings->get(Settings::CLIENT_SECRET_UNTIL);
 
-        return $saved === '' ? null : CarbonImmutable::parse($saved);
+        // A date that cannot be read must not take the dashboard away.
+        return $saved === '' ? null : rescue(static fn (): CarbonImmutable => CarbonImmutable::parse($saved), report: false);
     }
 
     /** @throws MailFailed */
