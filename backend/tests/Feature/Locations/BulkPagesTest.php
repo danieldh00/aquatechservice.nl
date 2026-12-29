@@ -9,6 +9,7 @@ use App\Domains\Seo\ContentPages;
 use App\Domains\Site\Models\Page;
 use App\Domains\Site\PageCache;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Collection;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
@@ -177,6 +178,8 @@ final class BulkPagesTest extends TestCase
 
     public function test_too_much_or_wrong_input_is_refused(): void
     {
+        // More tries than somebody gets in a minute.
+        $this->withoutMiddleware(ThrottleRequests::class);
         $before = Page::withDrafts()->count();
         $lines = static fn (int $number): string => implode("\n", array_map(static fn (int $i): string => 'Plaats '.str_repeat('a', $i), range(1, $number)));
         foreach (['/page/bulk', '/page/bulk/aanmaken'] as $path) {
@@ -212,6 +215,19 @@ final class BulkPagesTest extends TestCase
         $made = Page::withDrafts()->where('is_draft', true)->pluck('id')->all();
         $this->get('/page/concepten')->assertOk()->assertInertia(static fn (AssertableInertia $page) => $page->has('rows', 100)->has('made', 100));
         $this->post('/page/concepten/online', ['ids' => $made])->assertSessionHas('status', "100 pagina's staan online.");
+    }
+
+    public function test_making_and_publishing_again_and_again_has_a_limit(): void
+    {
+        for ($i = 0; $i < 10; $i++) {
+            $this->make('Elburg')->assertRedirect();
+        }
+        $this->make('Putten')->assertTooManyRequests();
+        for ($i = 0; $i < 20; $i++) {
+            $this->post('/page/concepten/online', ['ids' => [1]])->assertRedirect();
+        }
+        $this->post('/page/concepten/online', ['ids' => [1]])->assertTooManyRequests();
+        $this->assertFalse(Page::withDrafts()->where('is_draft', true)->exists());
     }
 
     /** What the other parts of the site know of the pages. */
