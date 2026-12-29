@@ -11,7 +11,8 @@ cat >"$WORK/bin/ssh" <<'SH'
 #!/usr/bin/env bash
 case " $* " in *' -O exit '*) exit 0 ;; esac
 line="${*: -1}"; target="${*: -2:1}"
-if [[ "$line" == *'tar -C '*' -xpf '* ]]; then echo "$target $line" >>"$FAKE/ssh-live"; tar -tf - >"$FAKE/received"; exit; fi
+# This one really runs, on a folder that plays the VPS.
+if [[ "$line" == *' -xpf '* ]]; then echo "$target overzetten" >>"$FAKE/ssh-live"; eval "${line//\/opt\/aquatechservice-site/$FAKE/vps}"; exit; fi
 input="$(cat)"
 echo "$target $line" >>"$FAKE/ssh-live"
 echo "$line" >>"$FAKE/ssh"
@@ -26,6 +27,8 @@ case "$line $input" in
   *'test -s '*versie*) [ -e "$FAKE/repo" ] ;;
   *'find '*-hand*) printf '20261229-100000-hand\n20261229-120000-hand\n' ;;
   *' tar '*' -cf '*) tar -C "$FAKE/site" -cf - back-ups/20261229-120000-hand secrets/app_key ;;
+  *--restore*) [ ! -e "$FAKE/failrestore" ] ;;
+  'mv -f '*) eval "${line//\/opt\/aquatechservice-site/$FAKE/vps}" ;;
   *0008*) echo 'versie abc draait'; [ ! -e "$FAKE/failinstall" ] ;;
 esac
 SH
@@ -88,9 +91,14 @@ grep -q '^root@vps.example.com env APP_URL=https://aquatechservice.nl BRANCH=mai
 if grep -q apps01 "$WORK/ssh-live"; then fail "touched apps01"; fi
 unset LIVE_SSH; SCRIPT="$SITE_COMMAND"; [ "$(stat -c %a "$LIVE_FILE")" = 600 ] || fail "address file"
 mkdir -p "$WORK/site/back-ups/20261229-120000-hand" "$WORK/site/secrets"; echo dump >"$WORK/site/back-ups/20261229-120000-hand/database.dump"; echo key >"$WORK/site/secrets/app_key"
-if run overzetten </dev/null; then fail "copied without a yes"; fi; [ ! -e "$WORK/received" ] || fail "copied without a yes"
+mkdir -p "$WORK/vps/secrets"; echo old >"$WORK/vps/secrets/app_key"; key() { cat "$WORK/vps/secrets/app_key"; }
+if run overzetten </dev/null; then fail "copied without a yes"; fi; [ "$(key)" = old ] || fail "copied without a yes"
+touch "$WORK/failrestore"; if run overzetten --yes; then fail "hid a failed restore"; fi; says 'oude sleutel staat terug'; [ "$(key)" = old ] || fail "old key gone"
+rm "$WORK/failrestore"; ln -s database.dump "$WORK/site/back-ups/20261229-120000-hand/link"
+if run overzetten --yes; then fail "took a link along"; fi; [ "$(key)" = old ] && [ ! -e "$WORK/vps/back-ups/20261229-120000-hand/link" ] || fail "took a link along"
+rm "$WORK/site/back-ups/20261229-120000-hand/link"
 run overzetten --yes || fail "overzetten"; says 'inhoud, instellingen en aanvragen'
 grep -q 'daniel@apps01 .*--backup' "$WORK/ssh-live" && grep -q '^root@vps.example.com .*--restore 20261229-120000-hand' "$WORK/ssh-live" || fail "wrong server"
-if grep -E '^daniel@apps01 .*(--restore|-xpf)' "$WORK/ssh-live"; then fail "wrote to apps01"; fi
-grep -q database.dump "$WORK/received" && grep -qx secrets/app_key "$WORK/received" || fail "received"
+if grep -E '^daniel@apps01 .*(--restore|overzetten)' "$WORK/ssh-live"; then fail "wrote to apps01"; fi
+[ "$(key)" = key ] && [ -s "$WORK/vps/back-ups/20261229-120000-hand/database.dump" ] && grep -qx old "$WORK/vps/secrets/"app_key.* && [ ! -e "$WORK/vps/.overzetten" ] || fail "received"
 echo "ok installs the live site on the VPS and takes the data of apps01 along"
