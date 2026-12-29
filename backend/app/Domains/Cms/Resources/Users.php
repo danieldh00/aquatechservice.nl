@@ -70,7 +70,7 @@ final class Users extends Resource
 
     public function columns(): array
     {
-        return ['name' => 'Naam', 'email' => 'E-mailadres', 'mfa' => 'MFA', 'since' => 'Toegevoegd'];
+        return ['name' => 'Naam', 'email' => 'E-mailadres', 'since' => 'Toegevoegd'];
     }
 
     public function row(Model $item): array
@@ -78,7 +78,6 @@ final class Users extends Resource
         return $item instanceof User ? [
             'name' => $item->name.($item->id === Auth::id() ? ' (jij)' : ''),
             'email' => $item->email,
-            'mfa' => $item->hasMfa() ? 'Aan' : 'Nog niet ingesteld',
             'since' => $item->created_at?->timezone('Europe/Amsterdam')->format('d-m-Y'),
         ] : [];
     }
@@ -91,11 +90,6 @@ final class Users extends Resource
             Field::password('password', 'Wachtwoord', hint: 'Minstens 12 tekens. Bij een bestaande gebruiker: leeg laten om het wachtwoord te houden.'),
             Field::password(self::OWN_PASSWORD, 'Je eigen wachtwoord', hint: 'Ter controle, omdat je iemand toegang geeft.', required: true, saved: false),
         ];
-    }
-
-    public function extraProps(Model $item): array
-    {
-        return $item instanceof User && $item->hasMfa() ? ['mfaPath' => "/gebruikers/{$item->id}/mfa"] : [];
     }
 
     public function extraRules(Request $request, ?Model $item): array

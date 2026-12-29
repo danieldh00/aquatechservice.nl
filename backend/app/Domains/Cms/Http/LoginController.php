@@ -2,10 +2,6 @@
 
 namespace App\Domains\Cms\Http;
 
-use App\Domains\Cms\Mfa;
-use App\Domains\Cms\MicrosoftLogin;
-use App\Domains\Cms\PendingLogin;
-use App\Domains\Cms\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -21,12 +17,12 @@ final class LoginController
 
     private const int ATTEMPTS_PER_ACCOUNT = 20;
 
-    public function show(Request $request, MicrosoftLogin $microsoft): Response
+    public function show(): Response
     {
-        return Inertia::render('LoginPage', ['step' => 'password', 'microsoft' => $microsoft->isReady($request->getHost())]);
+        return Inertia::render('LoginPage');
     }
 
-    public function store(Request $request, PendingLogin $pendingLogin): RedirectResponse
+    public function store(Request $request): RedirectResponse
     {
         $request->validate([
             'email' => ['required', 'string', 'email', 'max:255'],
@@ -46,13 +42,7 @@ final class LoginController
         }
 
         $credentials = ['email' => $email, 'password' => $request->string('password')->toString()];
-        $pending = null;
-        $signedIn = Auth::attemptWhen($credentials, static function (User $user) use (&$pending): bool {
-            $pending = $user->hasMfa() ? $user : null;
-
-            return $pending === null;
-        }, $request->boolean('remember'));
-        if (! $signedIn && $pending === null) {
+        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
             foreach (array_keys($limits) as $key) {
                 RateLimiter::hit($key);
             }
@@ -62,33 +52,6 @@ final class LoginController
         foreach (array_keys($limits) as $key) {
             RateLimiter::clear($key);
         }
-        $request->session()->regenerate();
-        if ($pending !== null) {
-            $pendingLogin->start($pending, $request->boolean('remember'));
-
-            return redirect('/login/code');
-        }
-
-        return redirect()->intended('/dashboard');
-    }
-
-    public function showCode(PendingLogin $pending): Response|RedirectResponse
-    {
-        return $pending->user() === null ? redirect('/login') : Inertia::render('LoginPage', ['step' => 'code', 'microsoft' => $pending->viaMicrosoft()]);
-    }
-
-    public function storeCode(Request $request, Mfa $mfa, PendingLogin $pending): RedirectResponse
-    {
-        $request->validate(['code' => ['required', 'string', 'max:50']]);
-        $user = $pending->user();
-        if ($user === null) {
-            return redirect('/login')->withErrors(['session' => 'Het inloggen duurde te lang. Begin opnieuw.']);
-        }
-        $mfa->check($user, $request->string('code')->toString());
-
-        $remember = $pending->remember();
-        $pending->end();
-        Auth::login($user, $remember);
         $request->session()->regenerate();
 
         return redirect()->intended('/dashboard');
