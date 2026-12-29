@@ -126,13 +126,13 @@ final readonly class Mfa
     private function limited(User $user, callable $try): void
     {
         $limit = "mfa:{$user->id}";
-        if (RateLimiter::tooManyAttempts($limit, self::ATTEMPTS)) {
+        // The number that hit() gives counts too, for requests at the same moment.
+        if (RateLimiter::tooManyAttempts($limit, self::ATTEMPTS) || RateLimiter::hit($limit, self::PER_SECONDS) > self::ATTEMPTS) {
             $minutes = (int) ceil(RateLimiter::availableIn($limit) / 60);
             throw ValidationException::withMessages([
                 'code' => 'Te veel pogingen. Probeer het over '.($minutes === 1 ? '1 minuut' : "{$minutes} minuten").' opnieuw.',
             ]);
         }
-        RateLimiter::hit($limit, self::PER_SECONDS);
         if (! $try()) {
             throw ValidationException::withMessages(['code' => 'Deze code klopt niet of is al gebruikt.']);
         }

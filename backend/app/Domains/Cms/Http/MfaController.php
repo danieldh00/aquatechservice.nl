@@ -94,8 +94,8 @@ final readonly class MfaController
         return back()->with('status', "MFA van {$colleague->name} is uitgezet. Bij de volgende keer inloggen wordt het opnieuw ingesteld.");
     }
 
-    /** An open session is not enough to change MFA: that takes the password and, when there is one, a code. */
-    private function confirmUser(Request $request, User $user): void
+    /** An open session is not enough to change how somebody signs in: that takes the password and, when there is one, a code. */
+    public function confirmUser(Request $request, User $user): void
     {
         $request->validate([
             'current_password' => ['required', new OwnPassword],

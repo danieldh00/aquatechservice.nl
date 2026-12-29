@@ -3,6 +3,8 @@
 namespace App\Domains\Cms\Http;
 
 use App\Domains\Cms\Mfa;
+use App\Domains\Cms\MicrosoftLogin;
+use App\Domains\Cms\PendingLogin;
 use App\Domains\Cms\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,17 +21,12 @@ final class LoginController
 
     private const int ATTEMPTS_PER_ACCOUNT = 20;
 
-    /** Whose password was right and who still has to give a code. */
-    private const string PENDING = 'login_mfa';
-
-    private const int PENDING_SECONDS = 600;
-
-    public function show(): Response
+    public function show(Request $request, MicrosoftLogin $microsoft): Response
     {
-        return Inertia::render('LoginPage', ['step' => 'password']);
+        return Inertia::render('LoginPage', ['step' => 'password', 'microsoft' => $microsoft->isReady($request->getHost())]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, PendingLogin $pendingLogin): RedirectResponse
     {
         $request->validate([
             'email' => ['required', 'string', 'email', 'max:255'],
@@ -67,12 +64,7 @@ final class LoginController
         }
         $request->session()->regenerate();
         if ($pending !== null) {
-            $request->session()->put(self::PENDING, [
-                'user' => $pending->id,
-                'password' => $this->fingerprint($pending),
-                'remember' => $request->boolean('remember'),
-                'until' => now()->getTimestamp() + self::PENDING_SECONDS,
-            ]);
+            $pendingLogin->start($pending, $request->boolean('remember'));
 
             return redirect('/login/code');
         }
@@ -80,22 +72,22 @@ final class LoginController
         return redirect()->intended('/dashboard');
     }
 
-    public function showCode(Request $request): Response|RedirectResponse
+    public function showCode(PendingLogin $pending): Response|RedirectResponse
     {
-        return $this->pending($request) === null ? redirect('/login') : Inertia::render('LoginPage', ['step' => 'code']);
+        return $pending->user() === null ? redirect('/login') : Inertia::render('LoginPage', ['step' => 'code', 'microsoft' => $pending->viaMicrosoft()]);
     }
 
-    public function storeCode(Request $request, Mfa $mfa): RedirectResponse
+    public function storeCode(Request $request, Mfa $mfa, PendingLogin $pending): RedirectResponse
     {
         $request->validate(['code' => ['required', 'string', 'max:50']]);
-        $user = $this->pending($request);
+        $user = $pending->user();
         if ($user === null) {
             return redirect('/login')->withErrors(['session' => 'Het inloggen duurde te lang. Begin opnieuw.']);
         }
         $mfa->check($user, $request->string('code')->toString());
 
-        $remember = $request->session()->get(self::PENDING.'.remember') === true;
-        $request->session()->forget(self::PENDING);
+        $remember = $pending->remember();
+        $pending->end();
         Auth::login($user, $remember);
         $request->session()->regenerate();
 
@@ -109,22 +101,5 @@ final class LoginController
         $request->session()->regenerateToken();
 
         return redirect('/login');
-    }
-
-    /** Nobody any more when it took too long, or when the password or MFA changed in the meantime. */
-    private function pending(Request $request): ?User
-    {
-        $pending = $request->session()->get(self::PENDING);
-        if (! is_array($pending) || ! is_int($pending['until'] ?? null) || $pending['until'] < now()->getTimestamp()) {
-            return null;
-        }
-        $user = User::query()->whereKey($pending['user'] ?? null)->first();
-
-        return $user !== null && $user->hasMfa() && ($pending['password'] ?? null) === $this->fingerprint($user) ? $user : null;
-    }
-
-    private function fingerprint(User $user): string
-    {
-        return hash('sha256', $user->password);
     }
 }
