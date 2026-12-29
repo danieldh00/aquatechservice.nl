@@ -43,6 +43,9 @@ final class Settings
     /** '1' when the connection of before can still mail from more mailboxes than the one of now. */
     public const string OLD_PERMISSION = 'graph_old_permission';
 
+    /** Why Microsoft does not let the site mail with the connection it has; '' when the last mail went out. */
+    public const string REFUSED = 'graph_refused';
+
     /** Addresses of this site where Microsoft may send somebody back to after signing in, one per line. */
     public const string LOGIN_CALLBACKS = 'microsoft_login_callbacks';
 

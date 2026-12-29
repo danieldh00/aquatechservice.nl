@@ -163,6 +163,10 @@ onBeforeUnmount(() => {
         <p>Wachten op je inlog bij Microsoft. Laat dit scherm open.</p>
       </div>
       <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
+      <UiAlert v-if="connected && connection.refused && !done" tone="error"
+        >Er gaat nu geen mail uit; aanvragen blijven bewaard. {{ connection.refused }}
+        <template v-if="!connection.waiting">Koppel opnieuw.</template></UiAlert
+      >
       <template v-if="connection.waiting">
         <UiAlert v-if="connection.waiting.error" tone="warning"
           >Het beperken tot {{ connection.waiting.sender }} is niet gelukt.
@@ -177,7 +181,7 @@ onBeforeUnmount(() => {
           probeert het vanzelf met een proefmail aan die mailbox; bij Microsoft kan dit tot twee uur
           duren. Je kunt dit scherm sluiten.
           {{
-            connected
+            connected && !connection.refused
               ? 'Tot die tijd mailt de site via de huidige koppeling.'
               : 'Tot die tijd gaat er geen mail uit; aanvragen blijven bewaard.'
           }}
@@ -197,7 +201,7 @@ onBeforeUnmount(() => {
         de site die machtiging weg.</UiAlert
       >
       <UiAlert
-        v-if="!done && connected && connection.until"
+        v-if="!done && connected && !connection.refused && connection.until"
         :tone="connection.endsSoon ? 'warning' : 'info'"
         >Gekoppeld. Het clientgeheim werkt tot {{ connection.until }}. Koppel voor die dag opnieuw,
         anders gaat er geen mail meer uit.</UiAlert

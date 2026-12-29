@@ -422,7 +422,7 @@ final readonly class GraphSetup
     /** @param  array<string, string>  $settings */
     private function change(#[\SensitiveParameter] array $settings): void
     {
-        $this->locked(fn () => $this->settings->save($settings));
+        $this->locked(fn () => $this->settings->save([...$settings, Settings::REFUSED => '']));
     }
 
     /** @param  Closure(): void  $change  Not while a test mail is on its way, which changes the connection too */

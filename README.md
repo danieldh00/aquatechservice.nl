@@ -158,7 +158,8 @@ Entra ID: with the same sign-in it gets the role Application Mail.Send in Exchan
 Graph. Exchange Online can take two hours to follow, so that connection waits (`LimitedConnection`): `aanvragen:mailen` sends a test mail
 through it now and then for a day, and the site changes over when one is taken. Until then it mails through the connection it had. After
 that Mail.Send is taken from the first app; when the sign-in is over by then, the screen asks to connect once more. When the role cannot
-be made, the screen has the commands for PowerShell. Google Analytics and Microsoft Clarity are set there too, under Statistieken. They only
+be made, the screen has the commands for PowerShell. When Microsoft refuses the connection of now, the
+dashboard and that screen say so until a mail goes out again (`Settings::REFUSED`). Google Analytics and Microsoft Clarity are set there too, under Statistieken. They only
 work on the hosts in `backend/config/site.php`, and only after the visitor agreed: `frontend/src/site/measuring.ts` holds what may
 measure, `CookieNotice.vue` asks. A test address shows the notice but never measures. Clarity records visits; the contact form has
 `data-clarity-mask`, so that it does not record what a visitor fills in.

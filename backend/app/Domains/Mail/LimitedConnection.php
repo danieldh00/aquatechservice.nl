@@ -94,7 +94,7 @@ final readonly class LimitedConnection
                 return null;
             }
             // What the site mailed through until now keeps its permission until the administrator is here again.
-            $this->settings->save([...$new, Settings::WAITING_CONNECTION => '', Settings::OLD_PERMISSION => $this->mailer->isReady() ? '1' : '']);
+            $this->settings->save([...$new, Settings::REFUSED => '', Settings::WAITING_CONNECTION => '', Settings::OLD_PERMISSION => $this->mailer->isReady() ? '1' : '']);
 
             return $waiting['user'];
         } finally {
