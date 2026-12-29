@@ -17,18 +17,21 @@ final class PageController
             return $request->is('hvtberegening/*') ? redirect('/') : abort(404);
         }
 
+        $origin = $this->origin($request);
+        // One address per page: the site also answers on www and after /index.php.
+        $canonical = rtrim($origin.$request->getPathInfo(), '/');
+
         return Inertia::render($page->component, [
             ...$page->props,
-            'seo' => [...$page->seo, 'canonical' => $this->canonical($request)],
+            'seo' => [...$page->seo, 'canonical' => $canonical],
             'footer' => $page->footer,
-        ]);
+        ])->withViewData('structuredData', StructuredData::json($page, $origin, $canonical));
     }
 
-    /** One address per page: the site also answers on www and after /index.php. */
-    private function canonical(Request $request): string
+    private function origin(Request $request): string
     {
         $isReal = in_array($request->getHost(), (array) config('site.hosts'), true);
 
-        return rtrim(($isReal ? SitemapController::ORIGIN : $request->getSchemeAndHttpHost()).$request->getPathInfo(), '/');
+        return $isReal ? SitemapController::ORIGIN : $request->getSchemeAndHttpHost();
     }
 }
