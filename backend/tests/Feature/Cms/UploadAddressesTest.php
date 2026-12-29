@@ -15,7 +15,7 @@ final class UploadAddressesTest extends TestCase
         $config = (string) file_get_contents(base_path('../ops/docker/web/nginx.conf'));
         preg_match('/location ~ (\S+) \{\s+client_max_body_size 70m;/', $config, $found);
         $known = '#'.($found[1] ?? 'missing').'#';
-        $paths = [ContactRequests::IMPORT, '/works/1/photos', '/workImage/update/1'];
+        $paths = [ContactRequests::IMPORT, '/works/1/photos', '/workImage/update/1', '/page/bouwer/foto', '/page/bouwer/1/concept'];
         foreach (Resource::all() as $resource) {
             if (array_filter($resource->fields(), static fn (Field $field): bool => in_array($field->type, ['image', 'html'], true)) !== []) {
                 $paths = [...$paths, ...array_filter([$resource->storePath(), $resource->updatePath(1)])];

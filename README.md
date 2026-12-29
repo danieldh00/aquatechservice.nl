@@ -156,6 +156,20 @@ them and sends them one by one. Their old number (`old_id`) stops doubles, nothi
 not have stays unknown. The list deletes one request or all ticked ones. A new import does not bring a deleted one back, also
 not when it is gone for good: `deleted_old_contact_requests` keeps its old number.
 
+## The page builder
+Next to the form of a page there is a page builder, taken over from the Aquatech webshop (Daniël 2026-12-29): blocks on the left, the
+real page on the right to click and type in. Which of the two shows is a choice per page. Nothing changes for a visitor until somebody
+publishes that page from the builder, and "Terug naar de gewone pagina" goes back.
+- `App\Domains\Builder`: `Blocks` knows the kinds of blocks and cleans what comes in, `Html` keeps only what a text may have,
+  `StartBlocks` turns an existing page into the same page in blocks, `Layouts` saves and publishes, `BuiltPage` makes what a visitor gets.
+  Everything is in the table `page_layouts`: the draft, what is published, and the version before that.
+- `frontend/src/components/PageBlocks.vue` draws the blocks with the components of the site, for visitors and in the editor
+  (`frontend/src/cms/builder/`). `src/site/edit-context.ts` tells those components where a text can be typed; on the site it does nothing.
+- A new kind of block: `Blocks::KINDS`, `BuiltPage`, `editor-blocks.ts` and `BlockBody.vue`. A test fails when the first and the third differ.
+- The title of a page and its texts for search engines stay in the form, also for a page from the builder.
+- It covers the pages with a fixed address and the locations, not a single service or project.
+- A version from before the page builder shows the ordinary page again; what was made in the builder stays in the table.
+
 ## Page cache
 `PageCache` keeps every finished public page of the sitemap, as a document and as an Inertia visit. A saved or deleted model of
 `App\Domains\Site\Models` clears all of them, and so does a start of the container. A change straight in the database does not:

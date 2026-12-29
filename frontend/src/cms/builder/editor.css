@@ -411,7 +411,14 @@
   cursor: default;
 }
 
-.live-tree,
+.live-tree {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .live-tree li {
   display: flex;
   align-items: center;

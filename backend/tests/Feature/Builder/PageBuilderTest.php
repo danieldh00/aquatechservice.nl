@@ -4,8 +4,10 @@ namespace Tests\Feature\Builder;
 
 use App\Domains\Builder\Blocks;
 use App\Domains\Builder\PageLayout;
+use App\Domains\Cms\Archive;
 use App\Domains\Cms\User;
 use App\Domains\Site\Models\Page;
+use App\Domains\Site\Models\Project;
 use App\Domains\Site\PageCache;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -195,18 +197,55 @@ final class PageBuilderTest extends TestCase
     public function test_only_real_images_are_uploaded(): void
     {
         Storage::fake('public');
-        $path = $this->post('/page/bouwer/foto', ['photo' => UploadedFile::fake()->image('Mijn tuin.jpg', 20, 20)], ['Accept' => 'application/json'])->assertOk()->json('path');
+        $path = $this->post('/page/bouwer/foto', ['photo' => UploadedFile::fake()->createWithContent('Mijn tuin.png', $this->png())], ['Accept' => 'application/json'])->assertOk()->json('path');
         $this->assertIsString($path);
         $this->assertMatchesRegularExpression(Blocks::IMAGE, $path);
         Storage::disk('public')->assertExists($path);
         $this->get("/page/bouwer/{$this->id}")->assertInertia(static fn (AssertableInertia $page) => $page->where('images.0', $path));
         foreach ([
             UploadedFile::fake()->createWithContent('x.jpg', '<?php echo 1;'), UploadedFile::fake()->createWithContent('x.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>'),
-            UploadedFile::fake()->createWithContent('x.html', '<script>alert(1)</script>'), UploadedFile::fake()->image('groot.jpg')->size(20_000), 'tekst', null,
+            UploadedFile::fake()->createWithContent('x.html', '<script>alert(1)</script>'), UploadedFile::fake()->createWithContent('groot.png', $this->png())->size(20_000), 'tekst', null,
         ] as $file) {
             $this->post('/page/bouwer/foto', ['photo' => $file], ['Accept' => 'application/json'])->assertStatus(422);
         }
         $this->assertCount(1, Storage::disk('public')->allFiles());
+    }
+
+    /** One user, or a stolen session, cannot fill the disk or keep the server busy without end. */
+    public function test_uploads_and_saves_have_a_limit_of_their_own(): void
+    {
+        Storage::fake('public');
+        for ($i = 0; $i < 60; $i++) {
+            $this->post('/page/bouwer/foto', [], ['Accept' => 'application/json'])->assertStatus(422);
+        }
+        $photo = UploadedFile::fake()->createWithContent('tuin.png', $this->png());
+        $this->post('/page/bouwer/foto', ['photo' => $photo], ['Accept' => 'application/json'])->assertTooManyRequests();
+        $this->assertSame([], Storage::disk('public')->allFiles());
+        // Saving goes on, until it is too much as well.
+        for ($i = 0; $i < 120; $i++) {
+            $this->act('uitzetten', null)->assertStatus(422);
+        }
+        $this->save([self::TEXT])->assertTooManyRequests();
+    }
+
+    /** The photo of a deleted project may be on a page of the page builder, also in a draft or in the version before. */
+    public function test_a_photo_on_a_built_page_is_not_deleted_with_its_project(): void
+    {
+        $disk = Storage::fake('public');
+        $names = ['draft', 'published', 'previous', 'nowhere'];
+        foreach ($names as $name) {
+            $disk->put("images/{$name}.png", 'x');
+        }
+        PageLayout::query()->create(['page_id' => $this->id, 'live' => true, 'version' => 1, ...array_map(
+            static fn (string $name): array => [['type' => 'image', 'image' => "images/{$name}.png"]],
+            ['draft' => 'draft', 'published' => 'published', 'previous' => 'previous'],
+        )]);
+        $project = Project::query()->create(['title' => 'Project', 'slug' => 'weg', 'image' => '']);
+        foreach ($names as $name) {
+            $project->photos()->create(['image' => "images/{$name}.png"]);
+        }
+        app(Archive::class)->destroy($project);
+        $this->assertSame(['images/draft.png', 'images/previous.png', 'images/published.png'], $disk->files('images'));
     }
 
     public function test_what_shows_to_visitors(): void
@@ -254,6 +293,12 @@ final class PageBuilderTest extends TestCase
         $this->assertSame(count(Blocks::ONCE), preg_match_all('/^    once: true,$/m', $code));
         $this->assertSame(count(Blocks::WITH_BACKGROUND), preg_match_all('/^    band: true,$/m', $code));
         $this->assertStringContainsString('MAX_BLOCKS = '.Blocks::MAX_BLOCKS, $code);
+    }
+
+    /** A real image of one pixel. */
+    private function png(): string
+    {
+        return (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', true);
     }
 
     /** @return list<mixed> */

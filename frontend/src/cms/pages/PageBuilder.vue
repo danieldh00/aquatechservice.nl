@@ -272,6 +272,8 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 onMounted(() => {
+  // Without an answer nothing is lost: saving over a newer version asks first.
+  draft.refresh().catch(() => undefined)
   window.addEventListener('keydown', onKeydown)
   phoneQuery.addEventListener('change', setNarrow)
 })

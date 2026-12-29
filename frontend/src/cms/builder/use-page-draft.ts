@@ -195,6 +195,12 @@ export function usePageDraft(path: string, start: LayoutState, lists: SiteLists)
     show(await fetchState(path))
   }
 
+  /** The Back button of the browser shows a screen as it once was: looks what is saved by now. */
+  async function refresh(): Promise<void> {
+    const now = await fetchState(path)
+    if (now.version !== state.value.version && !unsaved.value && !saving.value) show(now)
+  }
+
   /** Publishes, throws the draft away, goes back, or turns the page builder off for this page. */
   async function act(action: Action): Promise<void> {
     clearTimeout(saveTimer)
@@ -303,6 +309,7 @@ export function usePageDraft(path: string, start: LayoutState, lists: SiteLists)
     save,
     overwrite,
     takeTheirs,
+    refresh,
     act,
     setField,
     typeField,
