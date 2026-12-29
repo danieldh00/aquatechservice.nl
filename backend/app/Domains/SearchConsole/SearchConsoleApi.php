@@ -77,14 +77,14 @@ final readonly class SearchConsoleApi
         $token = $this->token($this->email(), $this->settings->get(Settings::SEARCH_KEY), self::OWN_SCOPE);
         $site = ['type' => 'SITE', 'identifier' => $url];
 
-        $response = $this->change($token, 'post', self::VERIFY_URL.'token', ['site' => $site, 'verificationMethod' => 'FILE']);
+        $response = $this->change($token, 'POST', self::VERIFY_URL.'token', ['site' => $site, 'verificationMethod' => 'FILE']);
         $file = $response->json('token');
         if (! $response->successful() || ! is_string($file) || preg_match('/^google[\w-]+\.html$/D', $file) !== 1) {
             throw $this->failure($response, 'Site Verification API');
         }
         $this->settings->save([Settings::SEARCH_FILE => $file]);
 
-        $response = $this->change($token, 'post', self::VERIFY_URL.'webResource?verificationMethod=FILE', ['site' => $site]);
+        $response = $this->change($token, 'POST', self::VERIFY_URL.'webResource?verificationMethod=FILE', ['site' => $site]);
         if ($response->status() === 400) {
             Log::warning('Google did not verify the site.', ['message' => $response->json('error.message')]);
 
@@ -94,7 +94,7 @@ final readonly class SearchConsoleApi
             throw $this->failure($response, 'Site Verification API');
         }
 
-        $response = $this->change($token, 'put', self::URL.'webmasters/v3/sites/'.rawurlencode($url), []);
+        $response = $this->change($token, 'PUT', self::URL.'webmasters/v3/sites/'.rawurlencode($url));
         if (! $response->successful()) {
             throw $this->failure($response);
         }
@@ -169,15 +169,16 @@ final readonly class SearchConsoleApi
     }
 
     /**
-     * @param  'post'|'put'  $method
-     * @param  array<string, mixed>  $body
+     * @param  'POST'|'PUT'  $method
+     * @param  array<string, mixed>|null  $body
      *
      * @throws SearchConsoleFailed when Google cannot be reached
      */
-    private function change(#[SensitiveParameter] string $token, string $method, string $url, array $body): Response
+    private function change(#[SensitiveParameter] string $token, string $method, string $url, ?array $body = null): Response
     {
         try {
-            return Http::withToken($token)->acceptJson()->asJson()->connectTimeout(5)->timeout(30)->withoutRedirecting()->{$method}($url, $body);
+            return Http::withToken($token)->acceptJson()->asJson()->connectTimeout(5)->timeout(30)->withoutRedirecting()
+                ->send($method, $url, $body === null ? [] : ['json' => $body]);
         } catch (ConnectionException) {
             throw $this->failure(null);
         }

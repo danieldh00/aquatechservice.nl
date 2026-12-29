@@ -150,6 +150,9 @@ final class SearchConsoleTest extends TestCase
                 return Http::response(['id' => 'https%3A%2F%2Faquatechservice.nl%2F']);
             }
 
+            // Google expects no body here.
+            self::assertSame('', $request->method() === 'PUT' ? $request->body() : '');
+
             return $request->method() === 'PUT' ? Http::response('', 204) : Http::response(['siteEntry' => [['siteUrl' => self::DOMAIN, 'permissionLevel' => 'siteUnverifiedUser']]]);
         });
 
