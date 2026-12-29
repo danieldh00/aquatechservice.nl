@@ -11,7 +11,6 @@ import UiSelect from './ui/UiSelect.vue'
 
 /** Connects Microsoft 365 with one sign-in: shows the code of Microsoft and asks the server until it is done. */
 const props = defineProps<{ connection: Connection; connected: boolean }>()
-const emit = defineEmits<{ connected: [] }>()
 
 interface Login {
   code: string
@@ -67,12 +66,7 @@ async function connect(): Promise<void> {
       if (answer.error) throw new Error(answer.error)
       if (answer.done) {
         done.value = true
-        router.reload({
-          only: ['fields', 'canTest', 'connection'],
-          onSuccess: () => {
-            emit('connected')
-          },
-        })
+        router.reload({ only: ['canTest', 'connection'] })
         stop()
         return
       }
@@ -103,9 +97,8 @@ onBeforeUnmount(() => {
   <form novalidate @submit.prevent="connect">
     <UiCard title="Microsoft 365 koppelen">
       <p>
-        Log één keer in met een account met de rol Globale beheerder. De app-registratie in Entra
-        ID, de machtiging Mail.Send en het clientgeheim worden dan vanzelf gemaakt en opgeslagen. Je
-        inlog wordt niet bewaard.
+        Log één keer in met een account met de rol Globale beheerder. De koppeling wordt daarna
+        vanzelf aangemaakt. Je inlog wordt niet bewaard.
       </p>
       <UiField
         v-slot="{ id, describedBy, invalid }"
@@ -121,23 +114,26 @@ onBeforeUnmount(() => {
           :invalid="invalid"
         />
       </UiField>
-      <UiField
-        v-slot="{ id, describedBy, invalid }"
-        label="Mag mailen vanuit"
-        :error="start.errors.reach"
-      >
-        <UiSelect
-          :id="id"
-          v-model="start.reach"
-          :options="reaches"
-          :described-by="describedBy"
-          :invalid="invalid"
-        />
-      </UiField>
-      <UiAlert v-if="start.reach === 'all'" tone="warning"
-        >Lekt het clientgeheim van deze website, dan kan iemand daarmee mailen namens iedereen in
-        jullie Microsoft 365.</UiAlert
-      >
+      <details :open="start.reach === 'sender' || !!start.errors.reach">
+        <summary>Mag mailen vanuit elke mailbox. Beperken kan hier.</summary>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Mag mailen vanuit"
+          :error="start.errors.reach"
+        >
+          <UiSelect
+            :id="id"
+            v-model="start.reach"
+            :options="reaches"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <UiAlert v-if="start.reach === 'all'" tone="warning"
+          >Lekt het clientgeheim van deze website, dan kan iemand daarmee mailen namens iedereen in
+          jullie Microsoft 365.</UiAlert
+        >
+      </details>
       <div v-if="login" class="login" role="status">
         <p>
           Open

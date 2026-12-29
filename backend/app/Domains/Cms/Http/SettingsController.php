@@ -37,9 +37,7 @@ final readonly class SettingsController
             ],
             'fields' => array_map(fn (Field $field): array => [
                 ...$field->toArray(),
-                'value' => in_array($field->name, Settings::SECRETS, true) ? '' : $this->settings->get($field->name),
-                'hint' => in_array($field->name, Settings::SECRETS, true) && $this->settings->get($field->name) !== ''
-                    ? 'Is ingevuld. Laat leeg om het te houden.' : $field->hint,
+                'value' => $this->settings->get($field->name),
                 'locked' => false,
             ], $this->fields()),
         ]);
@@ -60,24 +58,12 @@ final readonly class SettingsController
                 }
             }
         };
-        array_push($rules[Settings::SENDER], 'email');
-        // It becomes a part of an address, so nothing else than an ID or a domain.
-        array_push($rules[Settings::TENANT_ID], 'regex:/^[a-z0-9.-]+$/i');
-        array_push($rules[Settings::CLIENT_ID], 'uuid');
         array_push($rules[Settings::ANALYTICS_ID], 'regex:/^G-[A-Z0-9]+$/');
         $request->validate($rules, attributes: $labels);
 
         $values = [];
         foreach ($this->fields() as $field) {
-            $value = trim($request->string($field->name)->toString());
-            if ($value !== '' || ! in_array($field->name, Settings::SECRETS, true)) {
-                $values[$field->name] = $value;
-            }
-        }
-        if (isset($values[Settings::CLIENT_SECRET])) {
-            // Typed in by hand: until when it works is only known in Entra ID.
-            $values[Settings::CLIENT_SECRET_UNTIL] = '';
-            $values[Settings::LIMITED_APP] = '';
+            $values[$field->name] = trim($request->string($field->name)->toString());
         }
         $this->settings->save($values);
 
@@ -113,11 +99,14 @@ final readonly class SettingsController
         return ['until' => $until->format('d-m-Y'), 'endsSoon' => $until->isBefore(now()->addMonth())];
     }
 
-    /** @return list<Field> */
+    /**
+     * Without the connection with Microsoft 365: only signing in fills that.
+     *
+     * @return list<Field>
+     */
     private function fields(): array
     {
         $contact = 'Contactformulier';
-        $graph = 'Microsoft 365 met een eigen app-registratie';
         $measuring = 'Metingen';
 
         return [
@@ -126,10 +115,6 @@ final readonly class SettingsController
             Field::checkbox(Settings::SEND_COPY, 'De bezoeker krijgt een kopie', section: $contact),
             Field::text(Settings::COPY_SUBJECT, 'Onderwerp van de kopie', section: $contact),
             Field::textarea(Settings::COPY_TEXT, 'Tekst boven de kopie', section: $contact),
-            Field::text(Settings::SENDER, 'Mailbox van de afzender', section: $graph, hint: 'Een bestaande (gedeelde) mailbox in Microsoft 365.'),
-            Field::text(Settings::TENANT_ID, 'Tenant-ID', section: $graph),
-            Field::text(Settings::CLIENT_ID, 'Client-ID', section: $graph, hint: 'De app-registratie in Entra ID, met de machtiging Mail.Send.'),
-            Field::password(Settings::CLIENT_SECRET, 'Clientgeheim', section: $graph),
             Field::text(Settings::ANALYTICS_ID, 'Google Analytics', section: $measuring, hint: 'Begint met G-. Leeg is uit. Meet alleen op aquatechservice.nl, niet op een testadres.'),
         ];
     }
