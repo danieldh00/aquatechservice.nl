@@ -33,7 +33,9 @@ Cloudflare DNS -> own tunnel -> apps01: tunnel (cloudflared) -> web (nginx) -> a
   site has no window until somebody saves one. `bijwerken` and "Nu bijwerken" work at any time.
 - **The site stays up during an update.** New `app` and `ssr` containers start next to the running ones, a web container that the
   tunnel cannot find asks for the pages and fills the page cache, and only when they are good the new `web` container starts. Then
-  the old ones stop, after their running requests (at most 60 seconds). A version that does not work never gets a visitor.
+  the old ones stop, after their running requests (at most 60 seconds). A version that does not work never gets a visitor. Good means: the
+  homepage, the contact form and the quote form come from PHP, the database and the Vue server, and the real site is not hidden from
+  search engines.
   This needs about 250 MB more memory for a minute. What it depends on:
   - A migration runs while the previous version still serves visitors, so it has to work with both: add in one version, remove what
     is no longer used in a later one.
@@ -53,18 +55,27 @@ Cloudflare DNS -> own tunnel -> apps01: tunnel (cloudflared) -> web (nginx) -> a
   leaves an empty file `check` or `update` in `update/request/`; `aquatechservice-site-request.path` sees it and starts
   `0008 --requested`. Only the name of the file counts: the app cannot choose what is installed and never gets the Docker socket.
   Mounted by `ops/compose.update.yaml`. When a request stays: `systemctl status aquatechservice-site-request.path`.
+- **Security updates.** Once a week, in the first round in the window, 0008 builds the running version again with the packages of that week
+  (`WEEK`, also in the Dockerfiles) and switches to it like to any other version. PHP and nginx themselves come with the images in the
+  Dockerfiles, which are pinned: those need a pull request.
+- **A container that hangs** is started again by the next round of the timer. The log of a container that goes away is kept in
+  `/opt/aquatechservice-site/logs`: 14 days, at most 60 files, only for root.
+- **The tunnel.** A new token is refused when its tunnel serves another address. A token that worked stays: when somebody adds a name to
+  the tunnel later, 0008 only warns.
 - **Search engines.** nginx sends `X-Robots-Tag: noindex, nofollow` for every address except `aquatechservice.nl`.
 - **Users of the admin.** `aquatechservice-site gebruiker <e-mail>` on the host makes a user or gives an existing one a new
   password and takes MFA off: the way back in without phone and recovery codes. It shows the password once, on that terminal only.
-- **Back-ups.** Every night at 02:40 the database and the uploaded files (images of the admin, photos of visitors), before every
+- **Back-ups.** Every night at 01:40 the database and the uploaded files (images of the admin, photos of visitors), before every
   update the database, and by hand with `aquatechservice-site back-up`. They are in
   `/opt/aquatechservice-site/back-ups/<time>-<kind>`, which only root can read: they hold personal data. A file that did not change
   is a hard link and takes no extra room. Kept: 14 nightly, 10 before an update, 5 of the others, and nothing older than 30 days,
-  also not one made by hand. An update does not go on without its back-up.
+  also not one made by hand. An update does not go on without its back-up. A back-up that would leave less than 10% of the disk free is
+  not made, and half a back-up is removed at once. `update/status/backup.json` tells the app when the last good one was.
   They are on the disk of apps01, so keep the back-up of the VM itself. On another server they also need
   `/opt/aquatechservice-site/secrets/app_key`: the secret of the mail settings in the database is encrypted with it.
 - **Putting one back.** `aquatechservice-site terugzetten <name>`: first backs up what is there, then replaces the database in one
   transaction and starts new containers, which migrate an older database; the site stays up. Files are added back; newer ones stay.
+  Requests that were deleted after the back-up are there again: delete them again, certainly when somebody asked for that.
   Going back to the previous version after a failed update does not touch the database, so a migration has to work with the
   previous version too.
 

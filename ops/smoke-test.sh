@@ -74,9 +74,20 @@ upload() {
 echo 'ok    uploads'
 docker compose exec -T app php artisan cache:opruimen
 expect /robots.txt 'Sitemap:'
+expect /health '"status":"ok"'
 headers="$(docker compose exec -T web wget -qSO /dev/null http://127.0.0.1:8080/css/style.css 2>&1)"
 grep -qi 'X-Robots-Tag: noindex' <<< "$headers" || { echo 'WRONG no noindex outside aquatechservice.nl' >&2; exit 1; }
 echo 'ok    noindex outside aquatechservice.nl'
+# What only counts on the real address. Over the address of the container, because only a private network is a trusted sender.
+for host in aquatechservice.nl www.aquatechservice.nl; do
+  headers="$(docker compose exec -T web sh -c 'wget -qSO /dev/null --header "Host: $1" --header "Cf-Connecting-Ip: 203.0.113.9" \
+    "http://$(hostname -i | cut -d" " -f1):8080/over-ons?smoke"' sh "$host" 2>&1)"
+  grep -q ' 200' <<< "$headers" || { echo "WRONG $host does not answer" >&2; exit 1; }
+  ! grep -qi 'X-Robots-Tag' <<< "$headers" || { echo "WRONG $host is hidden from search engines" >&2; exit 1; }
+done
+log="$(docker compose logs --no-log-prefix web)"
+grep -q '^203\.0\.113\.9 .*"GET /over-ons"' <<< "$log" || { echo 'WRONG the address of the visitor' >&2; exit 1; }
+echo 'ok    aquatechservice.nl is for search engines, and visitors keep their own address'
 expect /css/style.css 'service_block'
 asset="$(get / | grep -oE '/build/assets/app-[^"]+\.js' | sed -n 1p)"
 expect "$asset" 'function'
@@ -113,6 +124,18 @@ answers="$(attack 'head -c 1000000 /dev/zero > /tmp/slow
   done; wait')"
 grep -qx 429 <<< "$answers" || { echo 'WRONG an IPv6 network counts as many visitors' >&2; exit 1; }
 echo 'ok    one IPv6 network is one visitor'
+
+# An image of the CMS that many visitors read slowly, one of them with forty requests at once: the others still get theirs. What waits for them is on the disk, up to a number, and not in the memory of nginx.
+docker compose exec -T app sh -c 'head -c 10000000 /dev/urandom > storage/app/public/images/large.png'
+answers="$(attack 'large=http://web:8080/storage/images/large.png
+  read_slowly() { for i in $(seq 1 "$2"); do curl -s -o /dev/null -w "$1 %{http_code}\n" --limit-rate 20k -m 10 -H "Cf-Connecting-Ip: 198.51.100.$1" $large & done; }
+  { read_slowly 1 40; sleep 3; read_slowly 2 15; read_slowly 3 15; read_slowly 4 15; } > /tmp/codes
+  sleep 4; curl -sf -m 10 -o /dev/null "http://web:8080/contact?images" || echo "no page"; wait
+  grep -c "^1 200" /tmp/codes; grep -c "^[234] 200" /tmp/codes; grep -c " 429" /tmp/codes')"
+[ "$(tr '\n' ' ' <<< "$answers")" = '30 30 25 ' ] || { echo "WRONG slow readers: $answers" >&2; exit 1; }
+log="$(docker compose logs --no-log-prefix web)"
+! grep -q 'exited on signal' <<< "$log" || { echo 'WRONG nginx ran out of its memory' >&2; exit 1; }
+echo 'ok    slow readers'
 
 # Many visitors at once on pages that are not in the cache: slower is fine, an error is not.
 answers="$(attack 'curl -s --parallel --parallel-max 40 -m 45 -o /dev/null -w "%{http_code}\n" "http://web:8080/contact?busy=[1-120]" | sort | uniq -c')"

@@ -3,8 +3,10 @@
 # Build from the repo root: docker build -f ops/docker/app/Dockerfile .
 
 FROM mirror.gcr.io/library/php:8.5-fpm-alpine@sha256:63f9ff562ce08e04f67ea19cf55d278e27a2995d0b452528f339627a74af2c7f AS base
-# apk upgrade: security fixes released after the base image.
+# apk upgrade: security fixes released after the base image. The layer comes from the cache until WEEK changes (0008 sets it).
+ARG WEEK=
 RUN set -eux; \
+    echo "packages of week ${WEEK:-unknown}"; \
     apk upgrade --no-cache; \
     apk add --no-cache libpq nodejs; \
     apk add --no-cache --virtual .build-deps $PHPIZE_DEPS postgresql-dev; \

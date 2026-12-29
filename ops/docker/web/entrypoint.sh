@@ -15,8 +15,8 @@ find . -type f | while read -r file; do
   if cmp -s "$file" "$kept/$file"; then touch "$kept/$file"; else cp "$file" "$kept/.new" && mv -f "$kept/.new" "$kept/$file"; fi
 done || echo 'entrypoint: could not keep the built files' >&2
 find "$kept" -type f -mtime +30 -delete || true
-# Uploads of a web container that was killed; nginx removes the others itself.
-mkdir -p /srv/kept/upload
-find /srv/kept/upload -type f -mmin +60 -delete || true
+# Uploads and answers of a web container that was killed; nginx removes the others itself.
+mkdir -p /srv/kept/upload /srv/kept/answer
+find /srv/kept/upload /srv/kept/answer -type f -mmin +60 -delete || true
 
 exec nginx -g 'daemon off;'
