@@ -13,6 +13,8 @@ use App\Domains\Cms\Http\SitemapController;
 use App\Domains\Cms\Http\UpdateController;
 use App\Domains\Cms\Resources\ContactRequests;
 use App\Domains\Cms\Resources\Resource;
+use App\Domains\SearchConsole\ConnectionController;
+use App\Domains\SearchConsole\FiguresController;
 use App\Domains\Seo\SeoController;
 use App\Domains\Seo\SeoSuggestionController;
 use Illuminate\Support\Facades\Route;
@@ -46,6 +48,12 @@ Route::middleware('auth')->group(function (): void {
     Route::post(UpdateController::PATH, [UpdateController::class, 'store'])->middleware('throttle:20,10');
     Route::get(SeoController::PATH, SeoController::class);
     Route::post(SeoSuggestionController::PATH.'/{key}', SeoSuggestionController::class)->where('key', '(pages|services|projects):[0-9]{1,9}');
+    Route::get(ConnectionController::PATH, [ConnectionController::class, 'show']);
+    Route::post(ConnectionController::PATH, [ConnectionController::class, 'store'])->middleware('throttle:10,10');
+    Route::post(ConnectionController::PATH.'/controleren', [ConnectionController::class, 'connect'])->middleware('throttle:20,10');
+    Route::delete(ConnectionController::PATH, [ConnectionController::class, 'destroy']);
+    Route::get(FiguresController::PATH, [FiguresController::class, 'show']);
+    Route::post(FiguresController::PATH.'/indexering', [FiguresController::class, 'index'])->middleware('throttle:60,10');
     Route::post('/sitemap/generate', SitemapController::class);
 
     foreach (Resource::all() as $resource) {

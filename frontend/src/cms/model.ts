@@ -149,3 +149,40 @@ export interface SeoSuggestion {
   /** A text was left out, because it had a number or address that is not on the page. */
   dropped: boolean
 }
+
+/** How often the site was shown and clicked in Google, and where it stood on average. */
+export interface SearchTotals {
+  clicks: number
+  impressions: number
+  position: number
+}
+
+/** The same for one search or one page; `name` is the search or the key of the page. */
+export interface SearchRow extends SearchTotals {
+  name: string
+}
+
+/** Four weeks of Google Search Console (backend/app/Domains/SearchConsole/SearchFigures.php). */
+export interface SearchReport {
+  from: string
+  until: string
+  now: SearchTotals
+  before: SearchTotals
+  queries: SearchRow[]
+  pages: SearchRow[]
+  sitemaps: {
+    path: string
+    read: string | null
+    pending: boolean
+    errors: number
+    warnings: number
+  }[]
+}
+
+/** A page of the site; `index` is null as long as nobody asked Google about it. */
+export interface SearchPage {
+  key: string
+  label: string
+  editPath: string
+  index: { indexed: boolean; state: string; crawled: string | null } | null
+}

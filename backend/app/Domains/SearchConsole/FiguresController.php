@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Domains\SearchConsole;
+
+use Illuminate\Http\JsonResponse;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** The figures of Google Search Console, with for every page the way to its form. */
+final readonly class FiguresController
+{
+    public const string PATH = '/google-cijfers';
+
+    public function __construct(private SearchConsoleApi $google, private SearchFigures $figures, private IndexStatus $index, private SearchPages $pages) {}
+
+    public function show(): Response
+    {
+        $isConnected = $this->google->site() !== '';
+
+        return Inertia::render('SearchFiguresPage', [
+            'connectPath' => ConnectionController::PATH,
+            'indexPath' => self::PATH.'/indexering',
+            'connected' => $isConnected,
+            // After the page itself: Google takes a few seconds.
+            'report' => $isConnected ? Inertia::defer($this->report(...)) : null,
+            'pages' => $isConnected ? $this->pages(...) : [],
+        ]);
+    }
+
+    /** The screen calls this until nothing is left. */
+    public function index(): JsonResponse
+    {
+        try {
+            return response()->json(['left' => $this->index->next()]);
+        } catch (SearchConsoleFailed $failed) {
+            return response()->json(['error' => $failed->getMessage()]);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function report(): array
+    {
+        try {
+            return $this->figures->report();
+        } catch (SearchConsoleFailed $failed) {
+            return ['error' => $failed->getMessage()];
+        }
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function pages(): array
+    {
+        $known = $this->index->known();
+        $pages = [];
+        foreach ($this->pages->all() as $key => $page) {
+            $status = $known[$key] ?? null;
+            $pages[] = [
+                'key' => $key,
+                'label' => $page['label'],
+                'editPath' => $page['editPath'],
+                'index' => $status === null ? null : ['indexed' => $status['indexed'], 'state' => $status['state'], 'crawled' => $status['crawled']],
+            ];
+        }
+
+        return $pages;
+    }
+}

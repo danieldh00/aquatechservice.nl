@@ -42,6 +42,14 @@ final class Settings
 
     public const string AI_MODEL = 'ai_model';
 
+    /** Address and private key of the service account that reads Google Search Console. */
+    public const string SEARCH_EMAIL = 'search_console_email';
+
+    public const string SEARCH_KEY = 'search_console_key';
+
+    /** The property it reads; '' until the owner gave the account access. */
+    public const string SEARCH_SITE = 'search_console_site';
+
     private const array DEFAULTS = [
         self::SUBJECT => 'Nieuwe aanvraag via aquatechservice.nl',
         self::SEND_COPY => '1',
@@ -52,7 +60,7 @@ final class Settings
     ];
 
     /** Never shown again after saving, and encrypted in the database. */
-    public const array SECRETS = [self::CLIENT_SECRET, self::AI_KEY];
+    public const array SECRETS = [self::CLIENT_SECRET, self::AI_KEY, self::SEARCH_KEY];
 
     /** @var array<string, string>|null */
     private ?array $saved = null;
