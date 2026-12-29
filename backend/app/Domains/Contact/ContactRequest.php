@@ -5,6 +5,7 @@ namespace App\Domains\Contact;
 use App\Domains\Statistics\Source;
 use Illuminate\Database\Eloquent\Attributes\Unguarded;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -12,19 +13,23 @@ use Illuminate\Support\Facades\Storage;
 #[Unguarded]
 class ContactRequest extends Model
 {
-    /** The numbers in the old CMS of imported requests that were deleted here: a new import leaves them out. */
+    use SoftDeletes;
+
+    /** The numbers in the old CMS of imported requests that were deleted for good: a new import leaves them out. */
     public const string DELETED_OLD = 'deleted_old_contact_requests';
 
     protected $casts = ['mailed_at' => 'datetime'];
 
     protected static function booted(): void
     {
-        static::deleted(static function (self $request): void {
+        // In the archive it still has its photo.
+        static::forceDeleted(static function (self $request): void {
             if ($request->old_id !== null) {
                 DB::table(self::DELETED_OLD)->insertOrIgnore(['old_id' => $request->old_id]);
             }
             if ($request->photo !== null) {
-                Storage::disk('local')->delete($request->photo);
+                $photo = $request->photo;
+                DB::afterCommit(static fn (): bool => Storage::disk('local')->delete($photo));
             }
         });
     }

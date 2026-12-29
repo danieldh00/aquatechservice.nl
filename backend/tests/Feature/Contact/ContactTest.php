@@ -145,6 +145,8 @@ final class ContactTest extends TestCase
         $this->get("/contact/photo/{$request->id}")->assertOk()->assertHeader('Content-Type', 'image/png')->assertHeader('X-Content-Type-Options', 'nosniff');
         $this->get('/contact/index')->assertInertia(static fn (AssertableInertia $page) => $page->where('rows.0.cells.name', 'Test Bezoeker')->where('createPath', null));
         $this->delete("/contact/{$request->id}/destroy")->assertRedirect('/contact/index');
+        Storage::disk('local')->assertExists((string) $request->photo);
+        $this->post('/archief/verwijderen', ['items' => ["inzending:{$request->id}"]])->assertRedirect();
         Storage::disk('local')->assertMissing((string) $request->photo);
         $this->assertSame(0, ContactRequest::query()->count());
     }
@@ -196,12 +198,12 @@ final class ContactTest extends TestCase
         // The second page no longer exists afterwards; the search and the message stay.
         $list = url('/contact/index?zoek=test&page=2');
         $this->from($list)->post('/contact/verwijderen', ['ids' => $ids])->assertRedirect($list)
-            ->assertSessionHas('status', '51 inzendingen verwijderd.');
+            ->assertSessionHas('status', '51 inzendingen naar het archief verplaatst.');
         $this->get($list)->assertRedirect(url('/contact/index?zoek=test&page=1'));
         $this->get('/contact/index?zoek=test&page=1')->assertInertia(static fn (AssertableInertia $page) => $page
-            ->where('rows.0.id', $keep)->where('pages.total', 1)->where('flash', '51 inzendingen verwijderd.')
+            ->where('rows.0.id', $keep)->where('pages.total', 1)->where('flash', '51 inzendingen naar het archief verplaatst.')
             ->where('bulkDestroy.path', '/contact/verwijderen'));
-        Storage::disk('local')->assertMissing($photo);
+        Storage::disk('local')->assertExists($photo);
 
         $this->postJson('/contact/importeren', [...$form, 'old_id' => 57])->assertExactJson(['added' => false]);
         $this->get('/contact/importeren')->assertInertia(static fn (AssertableInertia $page) => $page

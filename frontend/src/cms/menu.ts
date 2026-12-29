@@ -80,6 +80,15 @@ export const CONTACT: MenuItem[] = [
   },
 ]
 
+export const ADMIN: MenuItem[] = [
+  {
+    label: 'Archief',
+    path: '/archief',
+    under: ['/archief'],
+    icon: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9"/><path d="M10 13h4"/>',
+  },
+]
+
 export const SETTINGS: MenuItem = {
   label: 'Instellingen',
   path: '/instellingen',
@@ -92,7 +101,7 @@ export const SITE_ICON =
 
 /** The menu item an address belongs to. */
 export function currentItem(url: string): MenuItem | undefined {
-  return [DASHBOARD, ...CONTENT, ...CONTACT, SETTINGS].find((item) =>
+  return [DASHBOARD, ...CONTENT, ...CONTACT, ...ADMIN, SETTINGS].find((item) =>
     item.under.some((start) => url.startsWith(start)),
   )
 }

@@ -36,7 +36,7 @@ final class ProjectPhotoController
     {
         ProjectPhoto::query()->findOrFail($id)->delete();
 
-        return back()->with('status', 'De foto is verwijderd.');
+        return back()->with('status', 'De foto staat nu in het archief.');
     }
 
     /** @return array<string, list<string>> */

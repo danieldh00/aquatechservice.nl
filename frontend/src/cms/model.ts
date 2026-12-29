@@ -28,7 +28,7 @@ export interface FormField {
 }
 
 export interface Row {
-  id: number
+  id: number | string
   cells: Record<string, string | number | null>
   editPath: string | null
   destroyPath: string | null

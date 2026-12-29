@@ -3,6 +3,7 @@
 use App\Domains\Clarity\ConnectionController as ClarityConnectionController;
 use App\Domains\Clarity\FiguresController as ClarityFiguresController;
 use App\Domains\Cms\Http\AccountController;
+use App\Domains\Cms\Http\ArchiveController;
 use App\Domains\Cms\Http\ContactImportController;
 use App\Domains\Cms\Http\ContactRequestController;
 use App\Domains\Cms\Http\DashboardController;
@@ -61,6 +62,9 @@ Route::middleware('auth')->group(function (): void {
     Route::delete(ClarityConnectionController::PATH, [ClarityConnectionController::class, 'destroy']);
     Route::get(ClarityFiguresController::PATH, ClarityFiguresController::class);
     Route::post('/sitemap/generate', SitemapController::class);
+    Route::get(ArchiveController::PATH, [ArchiveController::class, 'index']);
+    Route::post(ArchiveController::PATH.'/terugzetten', [ArchiveController::class, 'restore']);
+    Route::post(ArchiveController::PATH.'/verwijderen', [ArchiveController::class, 'destroy']);
 
     foreach (Resource::all() as $resource) {
         // A path for item 0 becomes one with a parameter.
