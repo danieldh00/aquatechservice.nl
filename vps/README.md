@@ -1,7 +1,7 @@
 # Server scripts
 
 - `0001` to `0006`: the old sites on a VPS, described from "VPS: Laravel + WordPress in Docker" on.
-- `0007` and `0008`: the new site (`backend/`, `frontend/`, `ops/`) on apps01, started from the Proxmox host.
+- `0007` and `0008`: the new site (`backend/`, `frontend/`, `ops/`) on apps01 (test) and on the VPS (live), started from the Proxmox host.
 - `0009`: checks every known address from outside, for the switch of aquatechservice.nl to the new site.
 
 # The new site on apps01
@@ -51,28 +51,33 @@ Cloudflare DNS -> own tunnel -> apps01: tunnel (cloudflared) -> web (nginx) -> a
   Going back to the previous version after a failed update does not touch the database, so a migration has to work with the
   previous version too.
 
+## The live site on the VPS
+
+Daniël, 2026-12-29: live runs on the VPS of Aquatechshop, apps01 stays the test site. Same stack and scripts, next to the shop and the
+Hub there, with a tunnel of its own (`aquatechservice-live`). On the Proxmox host, `0007 --live` installs it and leaves the command
+`aquatechservice-live` there, with the actions of `aquatechservice-site` and `overzetten`: that replaces the database, the uploaded files
+and the key of the live site by those of apps01. After the switch the live site has requests of its own: do not use it any more.
+
 ## The switch of aquatechservice.nl
 
-Only after Daniël's go. The test address keeps working and `APP_URL` stays the test address: canonical, sitemap, noindex,
-Analytics and the links in mails look at the address of the visitor.
+Only after Daniël's go. Canonical, sitemap, noindex, Analytics and the links in mails look at the address of the visitor.
 
-The zone (read on 2026-12-29): same Cloudflare account as the tunnel, SSL strict, "Always Use HTTPS" on, no page rules and no
+The zone (read on 2026-12-29): same Cloudflare account as the tunnels, SSL strict, "Always Use HTTPS" on, no page rules and no
 redirect, cache or other rules. http goes to https at Cloudflare; www answers by itself, without a redirect. Leave all of that.
 
 Before:
-1. apps01 runs a version with 0009 in it. An older 0008 sees the new addresses as the tunnel of another site: it stops the tunnel
-   and removes the token.
-2. The contact form works: Microsoft 365 connected, recipients set, a test mail and a sent form received.
+1. Tunnel `aquatechservice-live` with `aquatechservice.nl` and `www.aquatechservice.nl` -> `http://web:8080`. It serves nobody yet,
+   because DNS still points to the old hosting. The tunnel of the test site stays as it is.
+2. `0007 --live --dry-run` shows whether the VPS has room (1.5 GB of memory available, and 20% of the disk free after 5 GB for the build);
+   then `0007 --live`, and `aquatechservice-live overzetten` once Microsoft 365, the recipients and a test mail are fine on the test site.
 3. Export the zone (Cloudflare, DNS > Records > Export) and keep the file outside the repository. The records of the root and `www`
    in it are the way back. Look for other names that point to the old hosting: they stop when it does.
-4. `0009-omzetting-controleren.sh test` is good, and `aquatechservice-site back-up` is made.
+4. `0009-omzetting-controleren.sh test` is good, and `aquatechservice-live status` says that the site answers.
 
 The switch:
-1. Tunnel `aquatechservice`: add `aquatechservice.nl` and `www.aquatechservice.nl` -> `http://web:8080`, before the last rule (404).
-   This does nothing yet, because DNS still points to the old hosting.
-2. DNS: replace the A, AAAA or CNAME records of the root and `www` by a proxied CNAME to `<tunnel id>.cfargotunnel.com`. Nothing
+1. DNS: replace the A, AAAA or CNAME records of the root and `www` by a proxied CNAME to `<tunnel id>.cfargotunnel.com`. Nothing
    else: MX, TXT (SPF, DMARC), DKIM, autodiscover and all other records stay.
-3. Purge the cache of the zone, so that no file of the old hosting stays.
+2. Purge the cache of the zone, so that no file of the old hosting stays.
 
 After:
 1. `0009-omzetting-controleren.sh nieuw`: every address on both hosts, http, noindex, canonical.
@@ -81,7 +86,7 @@ After:
 4. After the next quarter of an hour the site still answers (0008 has looked at the tunnel). Then Search Console: send the sitemap.
 
 Back: put the old records of the root and `www` back and purge the cache; `0009-omzetting-controleren.sh oud` tells whether it worked.
-The addresses on the tunnel may stay. This only works while the old hosting is still there.
+The tunnel may stay. This only works while the old hosting is still there.
 
 # VPS: Laravel + WordPress in Docker
 

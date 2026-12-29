@@ -9,16 +9,23 @@ export FAKE="$WORK" PATH="$WORK/bin:$PATH" SITE_COMMAND="$WORK/aquatechservice-s
 
 cat >"$WORK/bin/ssh" <<'SH'
 #!/usr/bin/env bash
-line="${*: -1}"; input="$(cat)"
+case " $* " in *' -O exit '*) exit 0 ;; esac
+line="${*: -1}"; target="${*: -2:1}"
+if [[ "$line" == *'tar -C '*' -xpf '* ]]; then echo "$target $line" >>"$FAKE/ssh-live"; tar -tf - >"$FAKE/received"; exit; fi
+input="$(cat)"
+echo "$target $line" >>"$FAKE/ssh-live"
 echo "$line" >>"$FAKE/ssh"
 [ ! -e "$FAKE/offline" ] || { echo 'Permission denied' >&2; exit 255; }
 case "$line $input" in
-  *'test -s '*) [ -s "$FAKE/token" ] ;;
+  *'test -s '*tunnel_token*) [ -s "$FAKE/token" ] ;;
   *'test -d '*) [ -e "$FAKE/repo" ] ;;
   *tunnel_token*) printf '%s' "$input" >"$FAKE/token" ;;
   *MemAvailable*) echo 'Nu vrij:     3000 MB geheugen, 20G schijf (60% vol)' ;;
   *'git clone'*) touch "$FAKE/repo" ;;
   *--check*) echo 'geen update' ;;
+  *'test -s '*versie*) [ -e "$FAKE/repo" ] ;;
+  *'find '*-hand*) printf '20261229-100000-hand\n20261229-120000-hand\n' ;;
+  *' tar '*' -cf '*) tar -C "$FAKE/site" -cf - back-ups/20261229-120000-hand secrets/app_key ;;
   *0008*) echo 'versie abc draait'; [ ! -e "$FAKE/failinstall" ] ;;
 esac
 SH
@@ -67,3 +74,23 @@ echo "ok short command checks, updates and reports a failure"
 echo 'not ours' >"$WORK/other"; SCRIPT="$SOURCE"
 SITE_COMMAND="$WORK/other" run --yes || fail "run"; says 'niet vervangen'; [ "$(cat "$WORK/other")" = 'not ours' ] || fail "replaced a foreign file"
 echo "ok leaves a foreign command alone"
+
+# The live site on the VPS.
+SCRIPT="$SOURCE"; rm -f "$WORK/repo" "$WORK/token" "$WORK/ssh-live"
+export TUNNEL_TOKEN_FILE="$WORK/tokenfile" SITE_COMMAND="$WORK/bin/aquatechservice-live" LIVE_FILE="$WORK/live"
+if run overzetten; then fail "copied to the test site"; fi; says 'alleen met --live'
+if run --live --yes </dev/null; then fail "no address"; fi; says 'LIVE_SSH'
+export LIVE_SSH=root@vps.example.com
+if run --live --yes overzetten; then fail "copied to nothing"; fi; says 'nog niet op de VPS'
+run --live --dry-run || fail "dry run"; says 'naast de shop en de Hub'; [ ! -e "$LIVE_FILE" ] || fail "the dry run saved the address"
+run --live --yes || fail "live"; says 'gaat nog naar de oude hosting'
+grep -q '^root@vps.example.com env APP_URL=https://aquatechservice.nl BRANCH=main bash ' "$WORK/ssh-live" || fail "0008 not started on the VPS"
+if grep -q apps01 "$WORK/ssh-live"; then fail "touched apps01"; fi
+unset LIVE_SSH; SCRIPT="$SITE_COMMAND"; [ "$(stat -c %a "$LIVE_FILE")" = 600 ] || fail "address file"
+mkdir -p "$WORK/site/back-ups/20261229-120000-hand" "$WORK/site/secrets"; echo dump >"$WORK/site/back-ups/20261229-120000-hand/database.dump"; echo key >"$WORK/site/secrets/app_key"
+if run overzetten </dev/null; then fail "copied without a yes"; fi; [ ! -e "$WORK/received" ] || fail "copied without a yes"
+run overzetten --yes || fail "overzetten"; says 'inhoud, instellingen en aanvragen'
+grep -q 'daniel@apps01 .*--backup' "$WORK/ssh-live" && grep -q '^root@vps.example.com .*--restore 20261229-120000-hand' "$WORK/ssh-live" || fail "wrong server"
+if grep -E '^daniel@apps01 .*(--restore|-xpf)' "$WORK/ssh-live"; then fail "wrote to apps01"; fi
+grep -q database.dump "$WORK/received" && grep -qx secrets/app_key "$WORK/received" || fail "received"
+echo "ok installs the live site on the VPS and takes the data of apps01 along"
