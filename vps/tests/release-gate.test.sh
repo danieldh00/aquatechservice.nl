@@ -64,6 +64,9 @@ git checkout -q main; git merge -q --no-ff "$release" -m 'Merge pull request #90
 jq -n --arg sha "$(git rev-parse main)" --arg at "$(date -d '1 minute' -Iseconds)" '[{merged_at: $at, merge_commit_sha: $sha, head: {ref: "release/x"}, body: "<!-- release-codes: TAK-0001 -->"}]' >"$WORK/closed"
 request approved dashboard now; gate --requests "$WORK/requests"; says 'OP DONE ZETTEN: TAK-0001, versie 1.0.1'; says 'WACHT: New header'
 want=0; rm "$WORK/created"; gate --approved 3 --open; says 'KLAAR: New header (#3)'; [ "$(jq -r .title "$WORK/created")" = 'Release: New header' ] || fail "second release"
+release="$(git -C "$WORK/origin" rev-parse "$(jq -r .head "$WORK/created")")"
+jq --arg sha "$release" '[{number: 91, html_url: "https://example.com/91", body, head: {sha: $sha, ref: .head, repo: {full_name: "x/site"}}}]' "$WORK/created" >"$WORK/open"
+gate --open; says 'RELEASE STAAT OPEN'; echo '[]' >"$WORK/open"
 echo "ok gives the version of what was released, and takes an approval from the chat"
 
 git checkout -q main; echo hotfix >frontend-b; mkdir -p frontend; echo other >frontend/b; git add .; git commit -qm hotfix; git push -q origin main; git checkout -q develop

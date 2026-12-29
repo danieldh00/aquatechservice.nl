@@ -174,7 +174,7 @@ function openRelease(part) {
     base: 'main',
     title: title.length > 200 ? `${title.slice(0, 199)}…` : title,
     body:
-      `<!-- release-codes: ${codes.join(', ')} -->\nWhat was approved on the test site, up to commit ${head} of \`develop\`. Merge with a merge commit.\n` +
+      `<!-- release-codes: ${codes.join(', ')} -->\n<!-- release-approved: ${part.map((change) => change.number).filter((number) => approvedPulls.has(number)).join(', ')} -->\nWhat was approved on the test site, up to commit ${head} of \`develop\`. Merge with a merge commit.\n` +
       list('Approved', visible) +
       list('Technical, goes along', part.filter((change) => change.technical)),
   })
@@ -184,12 +184,14 @@ function openRelease(part) {
 
 function main() {
   git('fetch', '--quiet', 'origin', '+refs/heads/main:refs/remotes/origin/main', '+refs/heads/develop:refs/remotes/origin/develop')
+  const open = api('pulls?state=open&base=main&per_page=100').find((pull) => pull.head.ref.startsWith('release/') && pull.head.repo?.full_name === REPOSITORY)
+  // What Daniël approved in the chat is only known to who opened the release, so that is written in it.
+  for (const number of /<!-- release-approved: ([\d, ]*) -->/.exec(open?.body ?? '')?.[1].split(',').map(Number) ?? []) if (number) approvedPulls.add(number)
   const changes = judge(readChanges(DEVELOP))
   const ready = changes.slice(0, firstWaiting(changes))
   printReleased(changes.flatMap((change) => change.codes))
   for (const change of changes) if (change.reasons.length) console.log(`WACHT: ${name(change)}: ${change.reasons.join('; ')}`)
 
-  const open = api('pulls?state=open&base=main&per_page=100').find((pull) => pull.head.ref.startsWith('release/') && pull.head.repo?.full_name === REPOSITORY)
   if (open) {
     git('fetch', '--quiet', 'origin', open.head.sha)
     const lost = changes.find((change) => change.reasons.length && isAncestor(change.sha, open.head.sha))
