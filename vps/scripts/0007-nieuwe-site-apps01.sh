@@ -164,7 +164,7 @@ REMOTE
 # From apps01 to the VPS through this host, without a file in between. The key goes along: the connection with Microsoft 365 is
 # encrypted with it. The live site gets the back-up as one of its own and puts it back with 0008, after a back-up of what it has.
 copy_data() {
-  local name live="$SSH_TARGET"
+  local name live="$SSH_TARGET" old
   if [ "$DRY_RUN" = 1 ]; then log "[dry-run] database, bestanden en sleutel van apps01 naar de VPS overzetten"; return 0; fi
   remote test -s "$SITE_DIR/versie" </dev/null || die "de site staat nog niet op de VPS; draai dit script eerst zonder 'overzetten'"
   confirm 'alle inhoud en aanvragen van de live site te vervangen door die van apps01'
@@ -173,12 +173,22 @@ copy_data() {
   name="$(remote find "$SITE_DIR/back-ups" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*-hand' -printf '%f\n' </dev/null | sort | tail -n 1)"
   [[ "$name" =~ ^[0-9]{8}-[0-9]{6}-hand$ ]] || die "geen back-up gevonden op apps01; er is niets overgezet"
   SSH_TARGET="$live"
-  # The old key stays next to it: an older back-up of the live site needs it.
+  # Only the two expected things come out of the stream, in an empty folder, without links. The old key stays next to the new one:
+  # an older back-up of the live site needs it, and it comes back when the restore fails.
+  old="app_key.$(date -u +%Y%m%d-%H%M%S)"
   # shellcheck disable=SC2016 # expands on the VPS
-  remote bash -c 'set -e; install -d -m 0700 "$1/back-ups"; cp -p "$1/secrets/app_key" "$1/secrets/app_key.$(date -u +%Y%m%d-%H%M%S)"' bash "$SITE_DIR" </dev/null || die "voorbereiden op de VPS mislukt; er is niets overgezet"
   (SSH_TARGET="$TEST_TARGET"; remote tar -C "$SITE_DIR" -cf - "back-ups/$name" secrets/app_key </dev/null) \
-    | remote tar -C "$SITE_DIR" --no-same-owner -xpf - || die "overzetten mislukt; draai 'overzetten' opnieuw"
-  remote bash "$UPDATE" --restore "$name" </dev/null || die "terugzetten op de VPS mislukt; zie de regels hierboven"
+    | remote bash -c 'set -e; umask 077; new="$1/.overzetten"; rm -rf "$new"; mkdir "$new"
+        tar -C "$new" --no-same-owner -xpf - "back-ups/$2" secrets/app_key
+        [ -z "$(find "$new" ! -type f ! -type d)" ] && [ -s "$new/back-ups/$2/database.dump" ] && [ -s "$new/secrets/app_key" ] || { echo "onverwachte inhoud van apps01" >&2; rm -rf "$new"; exit 1; }
+        install -d -m 0700 "$1/back-ups"; rm -rf "$1/back-ups/$2"; mv "$new/back-ups/$2" "$1/back-ups/$2"
+        cp -p "$1/secrets/app_key" "$1/secrets/$3"; chmod 0444 "$new/secrets/app_key"; mv -f "$new/secrets/app_key" "$1/secrets/app_key"
+        rm -rf "$new"' bash "$SITE_DIR" "$name" "$old" \
+    || die "overzetten mislukt; de database van de live site is niet veranderd. Draai 'overzetten' opnieuw"
+  if ! remote bash "$UPDATE" --restore "$name" </dev/null; then
+    remote mv -f "$SITE_DIR/secrets/$old" "$SITE_DIR/secrets/app_key" </dev/null || log "LET OP: zet op de VPS secrets/$old terug als secrets/app_key"
+    die "terugzetten op de VPS mislukt; zie de regels hierboven. De oude sleutel staat terug; draai 'overzetten' opnieuw"
+  fi
   log "KLAAR: de live site heeft de inhoud, instellingen en aanvragen van apps01"
 }
 
