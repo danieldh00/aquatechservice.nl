@@ -22,6 +22,7 @@ use App\Domains\Cms\MicrosoftLogin;
 use App\Domains\Cms\Resources\ContactRequests;
 use App\Domains\Cms\Resources\Resource;
 use App\Domains\Contact\TurnstileController;
+use App\Domains\Monitor\TokenController;
 use App\Domains\SearchConsole\ConnectionController;
 use App\Domains\SearchConsole\FiguresController;
 use App\Domains\Seo\SeoController;
@@ -64,6 +65,9 @@ Route::middleware(['auth', RequireMfa::class])->group(function (): void {
     Route::get(TurnstileController::PATH, [TurnstileController::class, 'show']);
     Route::post(TurnstileController::PATH, [TurnstileController::class, 'save'])->middleware('throttle:10,10');
     Route::delete(TurnstileController::PATH, [TurnstileController::class, 'remove']);
+    Route::get(TokenController::PATH, [TokenController::class, 'show']);
+    Route::post(TokenController::PATH, [TokenController::class, 'store'])->middleware('throttle:10,10,statusmonitor');
+    Route::delete(TokenController::PATH, [TokenController::class, 'destroy']);
     Route::get(GraphSetupController::PATH, [SettingsController::class, 'microsoft']);
     Route::get(SettingsController::AI, [SettingsController::class, 'ai']);
     Route::post(SettingsController::AI, [SettingsController::class, 'saveAi']);
