@@ -19,23 +19,25 @@ The new site (Laravel, Vue with Inertia SSR, PostgreSQL) is in `backend/`, `fron
 - Never put customer names, personal data, internal hostnames or secrets in a query or in `objective`.
 
 ## Pull requests
-- Branch from `origin/main` and open the pull request to `main` (no `develop` branch for now). Merge only
+- Branch from `origin/develop` and open the pull request to `develop` (Daniël 2026-12-29). That runs on the test site. Merge only
   through auto-merge with the Claude code review and the Claude security review green. Workflow files go in their own pull
-  request, which Daniël merges. Details: `docs/pull-requests.md`.
+  request, which Daniël merges.
+- `main` is live. Only a release goes there, of what Daniël approved: `node scripts/release-gate.mjs`, never another pull request. Details: `docs/pull-requests.md`.
 
 ## Meldingen (requests) of PRJ-0010
-Connector: Den-hollander MCP; read its skill `melding-bouwen` first. Works as in Aquatech, except the rollout: no `develop`, the pull
-request goes to `main` and the test site updates itself every 15 minutes.
+Connector: Den-hollander MCP; read its skill `melding-bouwen` first. Works as in Aquatech, except the rollout: the test site
+updates itself every 15 minutes from `develop`, and live at night from `main`.
 1. Pick up only status `accepted`; those with a comment that starts with "Niet goed: " go first. Read the whole melding with
    `get-request`, screenshots included.
 2. Set it to `building` with `set-request-status` before you start. Never two threads on the same melding.
-3. Build on your own branch from `main`, pull request to `main`, with "Melding: TAK-xxxx" in its text.
+3. Build on your own branch from `develop`, pull request to `develop`, with "Melding: TAK-xxxx" in its text.
 4. Then call `link-pr` with the full pull request URL. Only that sets the melding to `pr_open`; the line in the text does not.
 5. After the merge, wait until https://aquatechservice.den-hollander.com really shows the change. Then set `testing`, with
    `test_instructions` in Dutch and `test_url` to the right page.
 6. Test it yourself. Use `approve-request` only if `test.claude_may_approve` is on and you tested every step yourself. Taste,
    layout choices and legal texts are approved by a person.
-7. Set `done` only with a valid approval of the current test round, with the pull request number as version, for example "PR 12".
+   An approval by Claude does not release anything: Daniël also has to approve it in the dashboard.
+7. Set `done` only after the release, with the version that `scripts/release-gate.mjs` prints, for example "1.0.52".
 8. In real doubt: ask one concrete question with `comment-request` and set the melding to `question`.
 
 Ordinary tasks on the board: set `todo` to `doing` at once and link the pull request with `link-task-pr`.

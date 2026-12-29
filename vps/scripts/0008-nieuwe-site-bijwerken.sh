@@ -14,7 +14,8 @@
 #               --user    make a user for the admin, or a new password; the password is shown once and stored nowhere
 # Neighbours: the Hub runs on the same server. The site is a compose project of its own; images are built in a builder with a
 #             limit on memory and CPU, and only with enough memory and disk to spare. Nothing global is pruned.
-# Settings:   SITE_DIR (/opt/aquatechservice-site). In <SITE_DIR>/.env: APP_URL and BRANCH (default main).
+# Settings:   SITE_DIR (/opt/aquatechservice-site). In <SITE_DIR>/.env: APP_URL.
+#             The branch follows from that address: the real site gets `main` (what was released), any other address `develop`.
 #             <SITE_DIR>/secrets/tunnel_token: token of the Cloudflare tunnel; without it the site runs but is not public.
 # Admin:      <SITE_DIR>/update/status/ is mounted read-only in the app: status.json (running version, newest version and the changes
 #             in between) and run.json (the last update: step and result). <SITE_DIR>/update/request/ is the only place where the app
@@ -73,13 +74,20 @@ require_room() {
   [ "$memory" -ge $((BUILD_MEMORY_MB + 512)) ] || die "uitgesteld: maar $memory MB geheugen beschikbaar, nodig is $((BUILD_MEMORY_MB + 512)) MB om te bouwen zonder de Hub te hinderen"
 }
 
+is_real_site() {
+  local host
+  host="$(env_get APP_URL "$ENV_FILE")"; host="${host:-${APP_URL:-}}"; host="${host#*://}"
+  case "${host%%/*}" in "${REAL_HOSTS[0]}" | "${REAL_HOSTS[1]}") return 0 ;; *) return 1 ;; esac
+}
+# Not a setting on purpose: the real site can never follow work that nobody approved.
+followed_branch() { if is_real_site; then echo main; else echo develop; fi; }
+
 # May the timer install something now? What the app saved only counts when it looks like a window.
 update_window() {
-  local window host
+  local window
   window="$(compose exec -T db psql -U app -d aquatechservice -Atc "select value from settings where name = 'update_window'" </dev/null 2>/dev/null || true)"
   if [[ "$window" =~ ^(altijd|([01][0-9]|2[0-3])-([01][0-9]|2[0-3]))$ ]]; then echo "$window"; return 0; fi
-  host="$(env_get APP_URL "$ENV_FILE")"; host="${host#*://}"
-  case "${host%%/*}" in "${REAL_HOSTS[0]}" | "${REAL_HOSTS[1]}") echo 02-05 ;; *) echo altijd ;; esac
+  if is_real_site; then echo 02-05; else echo altijd; fi
 }
 in_window() { # <window>
   local now from until
@@ -114,7 +122,6 @@ make_settings() {
     install -d -m 0755 "$SITE_DIR"; install -d -m 0700 "$SECRETS"
     [ -f "$ENV_FILE" ] || install -m 0600 /dev/null "$ENV_FILE"
     [ -n "$(env_get APP_URL "$ENV_FILE")" ] || set_kv "$ENV_FILE" APP_URL "${APP_URL:?APP_URL ontbreekt}"
-    [ -n "$(env_get BRANCH "$ENV_FILE")" ] || set_kv "$ENV_FILE" BRANCH "${BRANCH:-main}"
     set_kv "$ENV_FILE" SECRETS_DIR "$SECRETS"
     install -d -m 0755 "$SITE_DIR/update" "$STATUS_DIR"
     install -d -m 0755 -o "$APP_UID" -g "$APP_UID" "$REQUESTS"
@@ -438,14 +445,26 @@ json_text() { # <text>
   printf '"%s"' "${text//\"/\\\"}"
 }
 # The number people see, such as 1.0.12: the file VERSION and how many merges came after the last change of that file. So every
-# merge has its own number without anybody raising it. Needs the whole history; without it the commit.
+# merge to main (a release) has its own number without anybody raising it. Needs the whole history; without it the commit.
+# The test site shows for what is not released yet the next number and how many merges to develop it has: 1.0.13-test.2.
 number_of() { # <commit>
-  local base start range="$1"
+  local base start range="$1" main=refs/remotes/origin/main release
   [ -n "$1" ] || { echo geen; return 0; }
   if [ "$(git -C "$REPO_DIR" rev-parse --is-shallow-repository)" = true ] || ! git -C "$REPO_DIR" cat-file -e "$1^{commit}" 2>/dev/null; then
     echo "${1:0:12}"; return 0
   fi
   base="$(git -C "$REPO_DIR" show "$1:VERSION" 2>/dev/null | tr -d '[:space:]' || true)"
+  if ! is_real_site && git -C "$REPO_DIR" cat-file -e "$main^{commit}" 2>/dev/null \
+    && ! git -C "$REPO_DIR" rev-list --first-parent "$main" | grep -xF "$1" >/dev/null; then
+    # Released: the number of the first release that has it.
+    while read -r release; do
+      if git -C "$REPO_DIR" merge-base --is-ancestor "$1" "$release"; then number_of "$release"; return 0; fi
+    done < <(git -C "$REPO_DIR" rev-list --first-parent --reverse "$1..$main")
+    release="$(number_of "$(git -C "$REPO_DIR" rev-parse "$main")")"
+    if [[ "$base" =~ ^[0-9]+\.[0-9]+$ ]] && [ "$base" != "${release%.*}" ]; then release="$base.0"
+    else release="${release%.*}.$((${release##*.} + 1))"; fi
+    echo "$release-test.$(git -C "$REPO_DIR" rev-list --count --first-parent "$main..$1")"; return 0
+  fi
   if [[ "$base" =~ ^[0-9]+\.[0-9]+$ ]]; then
     start="$(git -C "$REPO_DIR" log --first-parent -n 1 --format=%H "$1" -- VERSION)"; range="$start..$1"
   else base=0.0; fi # from before the file
@@ -493,11 +512,21 @@ die() { log "FOUT: $*" >&2; write_run failed "$(run_step)" "$*"; exit 1; }
 run_step() { sed -n 's/.*"step":"\([a-z]*\)".*/\1/p' "$STATUS_DIR/run.json" 2>/dev/null || true; }
 at_exit() { if [ -n "$RUN_KIND" ] && run_is_open; then write_run failed "$(run_step)" 'onverwacht gestopt; kijk op apps01 met journalctl -u aquatechservice-site-request'; fi; }
 
-fetch_newest() { # <branch>: prints the commit; with the whole history, for the version number and the list of changes
-  local depth=()
+# Prints the newest commit of the followed branch, with the whole history, for the version number and the list of changes. It never goes
+# back: a branch that does not have the running version yet (develop, after a direct change of main) has nothing new.
+fetch_newest() {
+  local depth=() branch new current
+  branch="$(followed_branch)"
   if [ "$(git -C "$REPO_DIR" rev-parse --is-shallow-repository)" = true ]; then depth=(--unshallow); fi
-  git -C "$REPO_DIR" fetch --quiet ${depth[@]+"${depth[@]}"} origin "$1" || die "GitHub is niet bereikbaar"
-  git -C "$REPO_DIR" rev-parse FETCH_HEAD
+  git -C "$REPO_DIR" fetch --quiet ${depth[@]+"${depth[@]}"} origin "$branch" || die "GitHub is niet bereikbaar"
+  new="$(git -C "$REPO_DIR" rev-parse FETCH_HEAD)"
+  # For the version number; the clone of the first install only knows its own branch.
+  if [ "$branch" != main ]; then git -C "$REPO_DIR" fetch --quiet origin +refs/heads/main:refs/remotes/origin/main || die "GitHub is niet bereikbaar"; fi
+  current="$(cat "$SITE_DIR/versie" 2>/dev/null || true)"
+  if [ -n "$current" ] && git -C "$REPO_DIR" cat-file -e "$current^{commit}" 2>/dev/null && ! git -C "$REPO_DIR" merge-base --is-ancestor "$current" "$new"; then
+    log "branch $branch heeft de versie die nu draait nog niet; er wordt niets ouders geïnstalleerd" >&2; new="$current"
+  fi
+  echo "$new"
 }
 
 check_version() { # [requested]: with the lock already in hand
@@ -507,7 +536,7 @@ check_version() { # [requested]: with the lock already in hand
     exec 9>"$SITE_DIR/.lock"
     flock -n 9 || { log "er loopt nu een update; kijk zo nog eens"; return 0; }
   fi
-  new="$(fetch_newest "$(env_get BRANCH "$ENV_FILE")")"
+  new="$(fetch_newest)"
   current="$(cat "$SITE_DIR/versie" 2>/dev/null || true)"
   write_status "$new"
   if [ "$new" = "$current" ]; then log "geen update: $(number_of "$new") is de nieuwste versie"; return 0; fi
@@ -519,7 +548,7 @@ show_status() {
   local current
   [ -f "$ENV_FILE" ] || die "de site is hier nog niet ingericht"
   current="$(cat "$SITE_DIR/versie" 2>/dev/null || true)"
-  log "versie: $(number_of "$current") (commit ${current:0:12}, branch $(env_get BRANCH "$ENV_FILE"))"
+  log "versie: $(number_of "$current") (commit ${current:0:12}, branch $(followed_branch))"
   if [ -s "$SITE_DIR/mislukt" ]; then log "LET OP: versie $(number_of "$(cat "$SITE_DIR/mislukt")") werkte niet en wordt overgeslagen"; fi
   log "laatste back-up: $(list_back_ups nacht | tail -n 1 | grep . || echo 'nog geen van de nacht') ($(list_back_ups | wc -l) bewaard in $BACKUPS)"
   compose ps --all --format 'table {{.Service}}\t{{.Status}}'
@@ -575,13 +604,13 @@ main() {
   fi
   make_settings; make_timer
 
-  branch="$(env_get BRANCH "$ENV_FILE")"; branch="${branch:-${BRANCH:-main}}"
   if [ "$DRY_RUN" = 1 ]; then
+    branch="$(followed_branch)"
     new="$(git -C "$REPO_DIR" ls-remote origin "refs/heads/$branch" | cut -f1)"
     log "[dry-run] versie ${new:-onbekend} van $branch bouwen en starten (nu: $(cat "$SITE_DIR/versie" 2>/dev/null || echo geen))"
     return
   fi
-  new="$(fetch_newest "$branch")"
+  new="$(fetch_newest)"
   current="$(cat "$SITE_DIR/versie" 2>/dev/null || true)"
   write_status "$new"
   number="$(number_of "$new")"

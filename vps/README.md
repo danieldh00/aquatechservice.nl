@@ -25,7 +25,8 @@ Cloudflare DNS -> own tunnel -> apps01: tunnel (cloudflared) -> web (nginx) -> a
   tunnel with other addresses, such as the one of the Hub, is refused. Next to the test address only `aquatechservice.nl` and
   `www.aquatechservice.nl` may be on it.
 - **Updates.** `0008-nieuwe-site-bijwerken.sh` runs on apps01 every 15 minutes: it builds each new commit of the followed branch
-  (`BRANCH` in `/opt/aquatechservice-site/.env`, default `main`) and starts it as described below. By hand, on the host: `aquatechservice-site controleren` (only looks) and `aquatechservice-site bijwerken` (at once).
+  and starts it as described below. The branch follows from the address and is not a setting: aquatechservice.nl gets `main`, where only
+  releases come (`docs/pull-requests.md`), and any other address `develop`. It never goes back to a branch without the running version. By hand, on the host: `aquatechservice-site controleren` (only looks) and `aquatechservice-site bijwerken` (at once).
   `aquatechservice-site` is the copy of 0007 that it puts in `/usr/local/sbin`; running a newer 0007 replaces it.
 - **Live only updates by itself at night** (Daniël 2026-12-29): between 02:00 and 05:00 Dutch time. The timer keeps looking every 15
   minutes, so the admin does show what waits. The time is on the screen "Versie en updates" (setting `update_window`); the test
@@ -44,7 +45,8 @@ Cloudflare DNS -> own tunnel -> apps01: tunnel (cloudflared) -> web (nginx) -> a
   and the contact form gives an error. A new major version of PostgreSQL is refused, it needs a plan of its own. A restart of the
   server or of Docker, and a new token of the tunnel, take the site down for a moment.
 - **Version numbers** go up by themselves: `VERSION` in the root holds the first two parts (`1.0`) and the last part counts the
-  merges to `main` since that file last changed, so 1.0.12 is the twelfth. Put `1.1` or `2.0` in it for a bigger step; the count
+  merges to `main` (releases) since that file last changed, so 1.0.12 is the twelfth. The test site shows what is not released
+  yet as 1.0.13-test.2: the second merge to `develop` after 1.0.12. Put `1.1` or `2.0` in it for a bigger step; the count
   then starts at 0 again. What is from before the file is 0.0.x.
 - **From the admin**, under Instellingen > "Versie en updates" (`/updates`): the running and the newest version, "Controleren", "Nu bijwerken" and
   the steps of the last update. apps01 writes `update/status/status.json` and `run.json`, which the app can only read. A button
