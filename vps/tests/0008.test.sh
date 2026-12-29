@@ -5,20 +5,23 @@ set -euo pipefail
 SCRIPTS="$(cd "$(dirname "$0")/../scripts" && pwd)"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/bin" "$WORK/units" "$WORK/origin/vps/scripts" "$WORK/site"
-export FAKE="$WORK" PATH="$WORK/bin:$PATH" SITE_DIR="$WORK/site" SYSTEMD_DIR="$WORK/units" APP_URL=https://test.example.com TUNNEL_TRIES=1
+export FAKE="$WORK" PATH="$WORK/bin:$PATH" SITE_DIR="$WORK/site" SYSTEMD_DIR="$WORK/units" APP_URL=https://test.example.com TUNNEL_TRIES=1 MEMINFO="$WORK/meminfo"
+echo 'MemAvailable: 3000000 kB' >"$WORK/meminfo"
+printf 'Size Avail\n60000M 20000M\n' >"$WORK/df"
 
 cat >"$WORK/bin/docker" <<'SH'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE/docker"
 case "$*" in
-  *' build') [ ! -e "$FAKE/failbuild" ] || exit 1; grep '^APP_IMAGE=' "$SITE_DIR/.env" >"$FAKE/built" ;;
+  info*) echo "$FAKE" ;;
+  *' build --builder aquatechservice') [ ! -e "$FAKE/failbuild" ] || exit 1; grep '^APP_IMAGE=' "$SITE_DIR/.env" >"$FAKE/built" ;;
   *' up '*web) if grep -qsF "$(cat "$FAKE/broken" 2>/dev/null || echo none)" "$SITE_DIR/.env"; then exit 1; fi ;;
   *' exec -T web '*) printf '  X-Robots-Tag: noindex, nofollow\n<div data-server-rendered="true">\n' ;;
   *' logs --no-log-prefix tunnel') if [ -e "$FAKE/names" ]; then printf 'INF Updated to new configuration config="{\\"ingress\\":[{\\"hostname\\":\\"%s\\",\\"service\\":\\"http://web:8080\\"},{\\"service\\":\\"http_status:404\\"}]}" version=1\n' "$(cat "$FAKE/names")"; fi ;;
 esac
 SH
 printf '#!/bin/sh\necho "$*" >>"$FAKE/systemctl"\n' >"$WORK/bin/systemctl"
-printf '#!/bin/sh\necho /swapfile\n' >"$WORK/bin/swapon"
+printf '#!/bin/sh\ncat "$FAKE/df"\n' >"$WORK/bin/df"
 chmod +x "$WORK/bin/"*
 cp "$SCRIPTS/lib.sh" "$SCRIPTS/0008-nieuwe-site-bijwerken.sh" "$WORK/origin/vps/scripts/"
 repo() { git -C "$WORK/origin" -c user.name=test -c user.email=test@example.com "$@"; }
@@ -33,6 +36,11 @@ version() { cat "$WORK/site/versie"; }
 run --dry-run || fail "dry run"
 [ ! -e "$WORK/site/.env" ] && [ ! -e "$WORK/site/secrets" ] && [ ! -e "$WORK/systemctl" ] || fail "the dry run changed something"
 echo "ok dry run changes nothing"
+
+printf 'Size Avail\n60000M 17000M\n' >"$WORK/df"; if run; then fail "too little disk"; fi; says 'uitgesteld'
+printf 'Size Avail\n60000M 20000M\n' >"$WORK/df"; echo 'MemAvailable: 1200000 kB' >"$WORK/meminfo"; if run; then fail "too little memory"; fi; says 'uitgesteld'
+echo 'MemAvailable: 3000000 kB' >"$WORK/meminfo"; [ ! -e "$WORK/built" ] || fail "built without room"
+echo "ok waits when the build would get in the way of the Hub"
 
 run || fail "install"
 one="$(repo rev-parse HEAD)"; [ "$(version)" = "$one" ] || fail "version"; says 'nog geen tunnel-token'
@@ -65,3 +73,7 @@ echo other.example.com >"$WORK/names"
 if run; then fail "accepted the tunnel of another site"; fi; says 'ander adres'
 grep -q ' rm --stop --force tunnel$' "$WORK/docker" && [ ! -e "$WORK/site/secrets/tunnel_token" ] || fail "tunnel not stopped"
 echo "ok refuses the tunnel of another site"
+
+if grep -E '^(image|builder|system|volume|network|container) prune|^(rm|stop|kill) ' "$WORK/docker"; then fail "touched something that is not of the site"; fi
+if grep -E '^compose ' "$WORK/docker" | grep -v -- "--env-file $WORK/site/.env"; then fail "compose without the settings of the site"; fi
+echo "ok nothing global is cleaned up"

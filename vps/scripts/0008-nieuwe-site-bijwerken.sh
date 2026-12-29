@@ -1,26 +1,34 @@
 #!/usr/bin/env bash
-# VPS task 0008: install or update the new site (ops/) on the machine this runs on; 0007 starts it inside the site VM.
-# Installs Docker when it is missing, makes the secrets, builds the images from the followed branch, starts the containers
+# VPS task 0008: install or update the new site (ops/) on the Docker server this runs on; 0007 starts it on apps01.
+# Makes the secrets, builds the images from the followed branch, starts the containers
 # and checks the pages. When the new version does not work, the previous one comes back. A timer repeats this every 15 minutes.
 # Usage:      sudo ./0008-nieuwe-site-bijwerken.sh [--dry-run] [--force] [--check] [--status]
 #               --force   build again, also when there is no new commit or when this commit failed before
 #               --check   only look whether there is a new version; installs nothing
 #               --status  show the version, the containers and the tunnel; changes nothing
+# Neighbours: the Hub runs on the same server. The site is a compose project of its own; images are built in a builder with a
+#             limit on memory and CPU, and only with enough memory and disk to spare. Nothing global is pruned.
 # Settings:   SITE_DIR (/opt/aquatechservice-site). In <SITE_DIR>/.env: APP_URL and BRANCH (default main).
 #             <SITE_DIR>/secrets/tunnel_token: token of the Cloudflare tunnel; without it the site runs but is not public.
 # Status:     <SITE_DIR>/update/status/status.json holds the running and the available version after every check and update.
 #             The admin can show it later from a read-only mount; it never needs rights on Docker or on this machine.
 # Idempotent: yes; secrets and the database are never replaced.
-# Undo:       systemctl disable --now aquatechservice-site.timer; docker compose -p aquatechservice-site down
+# Undo:       systemctl disable --now aquatechservice-site.timer; docker compose -p aquatechservice-site down;
+#             docker buildx rm aquatechservice
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
+# sudo and the timer can have another home or none; Docker keeps the builder there.
+export HOME=/root
 SITE_DIR="${SITE_DIR:-/opt/aquatechservice-site}"
 SYSTEMD_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
 REPO_DIR="$(cd "$VPS_DIR/.." && pwd)"
 ENV_FILE="$SITE_DIR/.env"
 SECRETS="$SITE_DIR/secrets"
 SERVICES=(db app ssr web)
+BUILDER=aquatechservice
+BUILDKIT_IMAGE="moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c"
+BUILD_MEMORY_MB=1024
 
 compose() {
   local files=(-f "$REPO_DIR/ops/compose.yaml")
@@ -28,28 +36,26 @@ compose() {
   docker compose --env-file "$ENV_FILE" "${files[@]}" "$@"
 }
 
-install_docker() {
-  if docker compose version >/dev/null 2>&1; then return 0; fi
-  if [ "$DRY_RUN" = 1 ]; then log "[dry-run] Docker installeren"; return 0; fi
-  log "Docker installeren"
-  export DEBIAN_FRONTEND=noninteractive
-  # shellcheck source=/dev/null
-  . /etc/os-release
-  install -d -m 0755 /etc/apt/keyrings
-  curl -fsSL -m 60 "https://download.docker.com/linux/$ID/gpg" -o /etc/apt/keyrings/docker.asc
-  printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/%s %s stable\n' \
-    "$(dpkg --print-architecture)" "$ID" "$VERSION_CODENAME" >/etc/apt/sources.list.d/docker.list
-  apt-get -o DPkg::Lock::Timeout=600 update -q
-  apt-get -o DPkg::Lock::Timeout=600 install -y -q docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+# Stops before anything changes when the build would get in the way of the Hub. The Hub itself refuses updates with less than
+# 20% of the disk free, so that much stays free, after the 5 GB a build can take.
+require_room() {
+  local dir total free memory
+  dir="$(docker info --format '{{.DockerRootDir}}')"
+  read -r total free < <(df --output=size,avail -BM "$dir" | tail -n 1 | tr -d M)
+  [ $((free - 5120)) -ge $((total / 5)) ] || die "uitgesteld: maar $free MB schijfruimte vrij; na het bouwen moet 20% ($((total / 5)) MB) over zijn voor de Hub"
+  memory="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' "${MEMINFO:-/proc/meminfo}")"
+  [ "$memory" -ge $((BUILD_MEMORY_MB + 512)) ] || die "uitgesteld: maar $memory MB geheugen beschikbaar, nodig is $((BUILD_MEMORY_MB + 512)) MB om te bouwen zonder de Hub te hinderen"
 }
 
-# Building the pages needs more memory for a moment than the site itself.
-make_swap() {
-  if [ -n "$(swapon --noheadings --show 2>/dev/null)" ]; then return 0; fi
-  if [ "$DRY_RUN" = 1 ]; then log "[dry-run] 2 GB swap aanmaken"; return 0; fi
-  fallocate -l 2G /swapfile; chmod 600 /swapfile; mkswap /swapfile >/dev/null; swapon /swapfile
-  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >>/etc/fstab
-  log "2 GB swap aangemaakt"
+# A build in a container with limits: when it needs more, only the build fails. It stops afterwards; its cache stays.
+build_images() {
+  local result=0
+  docker buildx inspect "$BUILDER" >/dev/null 2>&1 || docker buildx create --name "$BUILDER" --driver docker-container \
+    --driver-opt "image=$BUILDKIT_IMAGE,memory=${BUILD_MEMORY_MB}m,memory-swap=$((BUILD_MEMORY_MB * 2))m,cpu-period=100000,cpu-quota=100000,cpu-shares=128,default-load=true" >/dev/null || return 1
+  compose build --builder "$BUILDER" || result=$?
+  docker buildx prune --builder "$BUILDER" --force --filter until=72h >/dev/null 2>&1 || true
+  docker buildx stop "$BUILDER" >/dev/null 2>&1 || true
+  return "$result"
 }
 
 # The containers run as other users, so the files are readable; the folder is not.
@@ -88,7 +94,7 @@ UNIT
 [Unit]
 Description=New aquatechservice.nl site: look for a new version every 15 minutes
 [Timer]
-OnCalendar=*:0/15
+OnCalendar=*:12/15
 RandomizedDelaySec=60
 [Install]
 WantedBy=timers.target
@@ -150,8 +156,6 @@ clean_up() {
   while read -r tag; do
     case "$tag" in *":${1:0:12}" | *":${2:0:12}") ;; *) docker image rm "$tag" >/dev/null 2>&1 || true ;; esac
   done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E '^aquatechservice-(app|web):[0-9a-f]{12}$' || true)
-  docker image prune --force >/dev/null 2>&1 || true
-  docker builder prune --force --filter until=168h >/dev/null 2>&1 || true
 }
 
 # For the admin of the site; only commits and times, so nothing needs escaping.
@@ -195,7 +199,7 @@ main() {
   for argument in "$@"; do
     case "$argument" in --dry-run) DRY_RUN=1 ;; --force) force=1 ;; --check) action=check ;; --status) action=status ;; *) die "onbekende optie: $argument" ;; esac
   done
-  require_root; require_cmd git curl flock
+  require_root; require_cmd git flock docker
   if [ "$action" = status ]; then show_status; return; fi
   if [ "$action" = check ]; then check_version; return; fi
 
@@ -204,7 +208,7 @@ main() {
     exec 9>"$SITE_DIR/.lock"
     flock -w "${LOCK_WAIT:-3000}" 9 || die "er loopt al een update"
   fi
-  make_swap; install_docker; make_settings; make_timer
+  make_settings; make_timer
 
   branch="$(env_get BRANCH "$ENV_FILE")"; branch="${branch:-${BRANCH:-main}}"
   if [ "$DRY_RUN" = 1 ]; then
@@ -224,9 +228,10 @@ main() {
     log "versie ${new:0:12} werkte eerder niet; wacht op een nieuwere (of --force)"; return
   fi
 
-  log "versie ${new:0:12} bouwen (de eerste keer een minuut of tien)"
+  require_room
+  log "versie ${new:0:12} bouwen"
   use_version "$new"
-  if compose build && built=1 && start_site; then
+  if build_images && built=1 && start_site; then
     printf '%s\n' "$new" >"$SITE_DIR/versie"; rm -f "$SITE_DIR/mislukt"; write_status "$new"
     log "versie ${new:0:12} draait"
     clean_up "$new" "${current:-$new}"
