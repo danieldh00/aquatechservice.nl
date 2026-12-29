@@ -63,7 +63,16 @@ final class ClarityTest extends TestCase
         return [
             'nothing' => [[]],
             'no rows' => [[['metricName' => 'Traffic', 'information' => []]]],
-            'empty values' => [[['metricName' => 'Traffic', 'information' => [['totalSessionCount' => null]]], ['metricName' => 'ScrollDepth', 'information' => [['averageScrollDepth' => null]]]]],
+            // What Clarity really answered for a project without visits, on 2026-12-29.
+            'zero and null' => [[
+                ...array_map(static fn (string $name): array => ['metricName' => $name, 'information' => [
+                    ['sessionsCount' => 0, 'sessionsWithMetricPercentage' => 0, 'sessionsWithoutMetricPercentage' => 100, 'pagesViews' => 0, 'subTotal' => 0],
+                ]], ['DeadClickCount', 'ExcessiveScroll', 'RageClickCount', 'QuickbackClick', 'ScriptErrorCount', 'ErrorClickCount']),
+                ['metricName' => 'ScrollDepth', 'information' => [['averageScrollDepth' => null]]],
+                ['metricName' => 'Traffic', 'information' => [['totalSessionCount' => 0, 'totalBotSessionCount' => 0, 'distinctUserCount' => 0, 'pagesPerSessionPercentage' => null]]],
+                ['metricName' => 'EngagementTime', 'information' => [['totalTime' => null, 'activeTime' => null]]],
+                ...array_map(static fn (string $name): array => ['metricName' => $name, 'information' => []], ['Browser', 'Device', 'OS', 'Country', 'PageTitle', 'ReferrerUrl', 'PopularPages']),
+            ]],
             'only other parts' => [[['metricName' => 'Browser', 'information' => [['name' => 'x']]]]],
         ];
     }
