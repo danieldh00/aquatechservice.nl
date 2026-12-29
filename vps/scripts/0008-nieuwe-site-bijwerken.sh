@@ -215,6 +215,8 @@ UNIT
 begin_release() { # <commit>
   local release
   release="${1:0:12}-$(date +%s)"
+  # Two releases with one name could not be told apart.
+  while [ "$release" = "$(env_get RELEASE "$ENV_FILE")" ]; do sleep 1; release="${1:0:12}-$(date +%s)"; done
   if [ -s "$SITE_DIR/versie" ]; then cp -p "$ENV_FILE" "$PREVIOUS"; fi
   set_kv "$ENV_FILE" RELEASE "$release"
 }
