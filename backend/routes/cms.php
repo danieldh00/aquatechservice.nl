@@ -3,6 +3,7 @@
 use App\Domains\Cms\Http\AccountController;
 use App\Domains\Cms\Http\ContactRequestController;
 use App\Domains\Cms\Http\DashboardController;
+use App\Domains\Cms\Http\GraphSetupController;
 use App\Domains\Cms\Http\LoginController;
 use App\Domains\Cms\Http\ProjectPhotoController;
 use App\Domains\Cms\Http\ResourceController;
@@ -25,6 +26,9 @@ Route::middleware('auth')->group(function (): void {
     Route::get(SettingsController::PATH, [SettingsController::class, 'edit']);
     Route::post(SettingsController::PATH, [SettingsController::class, 'update']);
     Route::post(SettingsController::PATH.'/testmail', [SettingsController::class, 'test']);
+    Route::post(GraphSetupController::PATH, [GraphSetupController::class, 'start'])->middleware('throttle:10,10');
+    Route::post(GraphSetupController::PATH.'/afronden', [GraphSetupController::class, 'finish']);
+    Route::delete(GraphSetupController::PATH, [GraphSetupController::class, 'cancel']);
     Route::post('/sitemap/generate', SitemapController::class);
 
     foreach (Resource::all() as $resource) {

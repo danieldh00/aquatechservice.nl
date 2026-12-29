@@ -6,9 +6,15 @@ import FieldInput from './FieldInput.vue'
 import UiCard from './ui/UiCard.vue'
 
 /** The fields of a form, in a card per section. */
-const { fields, form } = defineProps<{
+const {
+  fields,
+  form,
+  closed = ['Zoekmachines'],
+} = defineProps<{
   form: InertiaForm<Record<string, string | File | null>>
   fields: FormField[]
+  /** The sections that start closed. */
+  closed?: string[]
 }>()
 
 const values = computed(() => form as Record<string, string | File | null>)
@@ -27,7 +33,7 @@ const sections = computed(() =>
     :key="section.name"
     :title="section.name || undefined"
     :folds="section.name !== ''"
-    :start-open="section.name !== 'Zoekmachines'"
+    :start-open="!closed.includes(section.name)"
   >
     <FieldInput
       v-for="field in section.fields"

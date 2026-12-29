@@ -7,7 +7,9 @@ export function useUnsavedGuard(dirty: () => boolean): void {
   let leaving = false
   const stopVisit = router.on('before', (event) => {
     const { visit } = event.detail
-    if (leaving || visit.method !== 'get' || visit.prefetch || !dirty()) return
+    // A visit for only some of the data stays on this screen.
+    if (leaving || visit.method !== 'get' || visit.prefetch || visit.only.length > 0) return
+    if (!dirty()) return
     event.preventDefault()
     void askConfirm({
       title: 'Niet opgeslagen',

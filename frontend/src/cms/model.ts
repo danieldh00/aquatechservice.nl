@@ -34,6 +34,16 @@ export interface Row {
   destroyPath: string | null
 }
 
+/** The connection with Microsoft 365: where to make it, and until when it works ('d-m-Y'). */
+export interface Connection {
+  path: string
+  sender: string
+  until: string | null
+  endsSoon: boolean
+  /** For an app that may only mail as the sender: what still has to run in Exchange Online. */
+  commands: string | null
+}
+
 /** What the CMS shows with a sent contact form. */
 export interface ContactInfo {
   photo: string | null
