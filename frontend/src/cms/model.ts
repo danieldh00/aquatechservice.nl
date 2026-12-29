@@ -133,3 +133,19 @@ export interface SeoGroup extends SeoCheck {
     tips: { place: string; detail: string }[]
   }[]
 }
+
+/** Where to ask AI for a proposal, and whether its key is filled in. */
+export interface SeoOffer {
+  path: string
+  ready: boolean
+}
+
+export interface SeoSuggestion {
+  title: string
+  description: string
+  /** `number`: which image in that field, from 1. */
+  alts: { place: string; number: number; text: string }[]
+  questions: string[]
+  /** A text was left out, because it had a number or address that is not on the page. */
+  dropped: boolean
+}

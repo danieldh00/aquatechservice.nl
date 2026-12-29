@@ -32,13 +32,13 @@ final readonly class SeoTips
     }
 
     /**
-     * The tips for one item, the most important first; null for content without a page of its own.
+     * The tips for one item or its key, the most important first; null for content without a page of its own.
      *
-     * @return list<array<string, string|null>>|null
+     * @return list<array{check: string, level: string, title: string, advice: string, source: string|null, place: string, detail: string}>|null
      */
-    public function for(Model $item): ?array
+    public function for(Model|string $item): ?array
     {
-        $key = ContentPages::key($item);
+        $key = is_string($item) ? $item : ContentPages::key($item);
         foreach ($this->all() as $page) {
             if ($page['key'] === $key) {
                 return array_map(static fn (array $tip): array => [

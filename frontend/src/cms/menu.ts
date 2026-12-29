@@ -105,7 +105,10 @@ export const SETTINGS_MENU: SettingsGroup[] = [
   },
   {
     title: 'Koppelingen',
-    items: [{ label: 'Microsoft 365 (mail)', path: '/instellingen/microsoft' }],
+    items: [
+      { label: 'Microsoft 365 (mail)', path: '/instellingen/microsoft' },
+      { label: 'AI-voorstellen', path: '/instellingen/ai' },
+    ],
   },
   {
     title: 'Systeem',

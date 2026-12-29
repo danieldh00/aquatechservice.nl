@@ -84,6 +84,12 @@ abstract class Resource
         return [];
     }
 
+    /** @return array{path: string, one: string, many: string}|null Deleting several at once: its address and the words for them. */
+    public function bulkDestroy(): ?array
+    {
+        return null;
+    }
+
     /** Whether this field of an existing item is fixed. */
     public function locked(Field $field, Model $item): bool
     {

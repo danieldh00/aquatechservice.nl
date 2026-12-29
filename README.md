@@ -39,6 +39,11 @@ outcome is kept in the page cache, so it is measured again after every change of
 goes in `ContentPages`; `SeoTest` fails when the two differ. After a change in `img/`, `pdf/` or `storage/`, update
 `site-files.json` (the app container does not have those files).
 
+AI can write a proposal for the title, the description and alt texts (`SeoSuggester`), with the API of Anthropic and the key and
+model from Instellingen, AI-voorstellen. Only when the user clicks, at most 100 times a day, and kept for the same content. Only
+the stored content of that one page goes to Anthropic, never a contact request. The answer is untrusted text: it is cleaned, a
+proposal with a number that is not on the page is dropped, and nothing is saved until the user saves the form.
+
 ## The contact form
 A sent form is kept in `contact_requests` first and mailed after the answer to the visitor, through Microsoft Graph
 (`GraphMailer`). When that fails the request stays in the admin with the reason, and a button there mails it again. The photo is
@@ -59,7 +64,8 @@ measure, `CookieNotice.vue` asks. A test address shows the notice but never meas
 
 Contactformulier has an import for the requests of the old CMS (`contact-import.ts`): the browser reads the file with all of
 them and sends them one by one. Their old number (`old_id`) stops doubles, nothing is mailed, and a date that the old CMS did
-not have stays unknown.
+not have stays unknown. The list deletes one request or all ticked ones, photos included; the old number of a deleted one is
+kept in `deleted_old_contact_requests`, so that a new import does not bring it back.
 
 ## Page cache
 `PageCache` keeps every finished public page of the sitemap, as a document and as an Inertia visit. A saved or deleted model of
