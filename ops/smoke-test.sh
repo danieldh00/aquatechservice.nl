@@ -106,6 +106,13 @@ attack 'head -c 1000000 /dev/zero > /tmp/slow
   for try in 1 2 3; do curl -sf -m 10 -o /dev/null "http://web:8080/contact?slow=$try" || exit 1; done' \
   || { echo 'WRONG slow uploads stop the site' >&2; exit 1; }
 echo 'ok    slow uploads'
+# One IPv6 network is one visitor, however its addresses are written: with four at once the others are refused.
+answers="$(attack 'head -c 1000000 /dev/zero > /tmp/slow
+  for host in 1 2 3 4 5 6; do
+    curl -s -o /dev/null -m 3 --limit-rate 1k -w "%{http_code}\n" -H "Cf-Connecting-Ip: 2001:db8:1::$host:c:d" -F "photo=@/tmp/slow" http://web:8080/contact/vraag/indienen &
+  done; wait')"
+grep -qx 429 <<< "$answers" || { echo 'WRONG an IPv6 network counts as many visitors' >&2; exit 1; }
+echo 'ok    one IPv6 network is one visitor'
 
 # Many visitors at once on pages that are not in the cache: slower is fine, an error is not.
 answers="$(attack 'curl -s --parallel --parallel-max 40 -m 45 -o /dev/null -w "%{http_code}\n" "http://web:8080/contact?busy=[1-120]" | sort | uniq -c')"
