@@ -46,6 +46,7 @@ expect /login 'LoginPage'
 # before it then fails the test now and then.
 made="$(docker compose exec -T app php artisan cms:gebruiker smoke@example.com)"
 grep -q Wachtwoord <<< "$made" || { echo 'WRONG cms:gebruiker' >&2; exit 1; }
+docker compose exec -T app php artisan search-console:bijwerken
 # An image from the CMS is on the volume of `app`, one of the old site in the image of `web`.
 docker compose exec -T app sh -c 'mkdir -p storage/app/public/images && echo smoke-image > storage/app/public/images/1_smoke.png'
 expect /storage/images/1_smoke.png smoke-image

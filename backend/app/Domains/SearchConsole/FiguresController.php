@@ -2,6 +2,7 @@
 
 namespace App\Domains\SearchConsole;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -21,6 +22,8 @@ final readonly class FiguresController
             'connectPath' => ConnectionController::PATH,
             'indexPath' => self::PATH.'/indexering',
             'connected' => $isConnected,
+            'site' => $this->google->site(),
+            'checked' => $isConnected ? $this->checked(...) : null,
             // After the page itself: Google takes a few seconds.
             'report' => $isConnected ? Inertia::defer($this->report(...)) : null,
             'pages' => $isConnected ? $this->pages(...) : [],
@@ -45,6 +48,14 @@ final readonly class FiguresController
         } catch (SearchConsoleFailed $failed) {
             return ['error' => $failed->getMessage()];
         }
+    }
+
+    /** When the index was last asked for, or null. */
+    private function checked(): ?string
+    {
+        $times = array_column($this->index->known(), 'checkedAt');
+
+        return $times === [] ? null : CarbonImmutable::createFromTimestamp(max($times), 'Europe/Amsterdam')->format('d-m-Y H:i');
     }
 
     /** @return list<array<string, mixed>> */
