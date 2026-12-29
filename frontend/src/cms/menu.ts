@@ -63,6 +63,12 @@ export const CONTENT: MenuItem[] = [
     under: ['/google-cijfers'],
     icon: '<path d="M4 4v16h16"/><path d="m7 15 4-5 3 3 5-7"/>',
   },
+  {
+    label: 'Clarity-cijfers',
+    path: '/clarity-cijfers',
+    under: ['/clarity-cijfers'],
+    icon: '<path d="m5 3 6 17 2.5-7L20 10.5z"/><path d="m14 14 6 6"/>',
+  },
 ]
 
 export const CONTACT: MenuItem[] = [
@@ -71,6 +77,15 @@ export const CONTACT: MenuItem[] = [
     path: '/contact/index',
     under: ['/contact/'],
     icon: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
+  },
+]
+
+export const ADMIN: MenuItem[] = [
+  {
+    label: 'Archief',
+    path: '/archief',
+    under: ['/archief'],
+    icon: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9"/><path d="M10 13h4"/>',
   },
 ]
 
@@ -86,7 +101,7 @@ export const SITE_ICON =
 
 /** The menu item an address belongs to. */
 export function currentItem(url: string): MenuItem | undefined {
-  return [DASHBOARD, ...CONTENT, ...CONTACT, SETTINGS].find((item) =>
+  return [DASHBOARD, ...CONTENT, ...CONTACT, ...ADMIN, SETTINGS].find((item) =>
     item.under.some((start) => url.startsWith(start)),
   )
 }
@@ -114,6 +129,7 @@ export const SETTINGS_MENU: SettingsGroup[] = [
     items: [
       { label: 'Microsoft 365 (mail)', path: '/instellingen/microsoft' },
       { label: 'Google Search Console', path: '/instellingen/search-console' },
+      { label: 'Microsoft Clarity', path: '/instellingen/clarity' },
       { label: 'AI-voorstellen', path: '/instellingen/ai' },
     ],
   },

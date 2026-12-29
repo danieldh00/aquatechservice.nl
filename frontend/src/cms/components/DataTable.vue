@@ -5,15 +5,16 @@ import type { Row } from '../model'
 import UiButton from './ui/UiButton.vue'
 import UiEmpty from './ui/UiEmpty.vue'
 
-/** Rows with a link to their form and a delete button; with `selectable` also a checkbox per row and one for all. */
+/** Rows with a link to their form and a delete button, or what is in the slot `actions`; with `selectable` also a checkbox per row and one for all. */
 const props = defineProps<{
   label: string
-  columns: { key: string; label: string }[]
+  /** `short`: its texts stay on one line. */
+  columns: { key: string; label: string; short?: boolean }[]
   rows: Row[]
   selectable?: boolean
 }>()
 /** The ids of the ticked rows. */
-const selected = defineModel<number[]>('selected', { default: () => [] })
+const selected = defineModel<Row['id'][]>('selected', { default: () => [] })
 defineEmits<{ remove: [path: string] }>()
 
 const all = computed(() => props.rows.length > 0 && selected.value.length === props.rows.length)
@@ -66,7 +67,7 @@ function open(row: Row, event: MouseEvent): void {
                 :aria-label="`Selecteren: ${row.cells.name ?? row.id}`"
             /></label>
           </td>
-          <td v-for="column in columns" :key="column.key">
+          <td v-for="column in columns" :key="column.key" :class="{ short: column.short }">
             <img
               v-if="column.key === 'image' && row.cells.image"
               :src="String(row.cells.image)"
@@ -76,13 +77,15 @@ function open(row: Row, event: MouseEvent): void {
             <template v-else>{{ row.cells[column.key] }}</template>
           </td>
           <td class="actions">
-            <Link v-if="row.editPath" :href="row.editPath">Bewerken</Link>
-            <UiButton
-              v-if="row.destroyPath"
-              variant="danger"
-              @click="$emit('remove', row.destroyPath)"
-              >Verwijderen</UiButton
-            >
+            <slot name="actions" :row="row">
+              <Link v-if="row.editPath" :href="row.editPath">Bewerken</Link>
+              <UiButton
+                v-if="row.destroyPath"
+                variant="danger"
+                @click="$emit('remove', row.destroyPath)"
+                >Verwijderen</UiButton
+              >
+            </slot>
           </td>
         </tr>
       </tbody>
@@ -136,6 +139,10 @@ tr.link {
 
 td {
   overflow-wrap: anywhere;
+}
+
+.short {
+  white-space: nowrap;
 }
 
 img {

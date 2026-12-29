@@ -2,13 +2,13 @@
 import { computed, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import type { Option, Pages, Row } from '../model'
-import { askDelete } from '../components/ui/ask-confirm'
+import { askArchive } from '../components/ui/ask-confirm'
 import DataTable from '../components/DataTable.vue'
+import ListFilters from '../components/ListFilters.vue'
+import SelectionBar from '../components/SelectionBar.vue'
 import TablePager from '../components/TablePager.vue'
 import UiButton from '../components/ui/UiButton.vue'
-import UiInput from '../components/ui/UiInput.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
-import UiSelect from '../components/ui/UiSelect.vue'
 
 /** The list of every kind of content; what is in it comes from its Resource in Laravel. */
 const props = defineProps<{
@@ -29,7 +29,7 @@ const text = ref(props.search ?? '')
 const chosen = ref(props.filter?.value ?? '')
 
 /** Only rows that are on the screen can be ticked: another page or search starts empty. */
-const selected = ref<number[]>([])
+const selected = ref<Row['id'][]>([])
 watch(
   () => props.rows,
   () => {
@@ -56,11 +56,11 @@ function run(action: { path: string; opens?: boolean }): void {
 }
 
 async function remove(path: string): Promise<void> {
-  if (await askDelete(props.singular)) router.delete(path, { preserveScroll: true })
+  if (await askArchive(props.singular)) router.delete(path, { preserveScroll: true })
 }
 
 async function removeSelected(): Promise<void> {
-  if (props.bulkDestroy && (await askDelete(selection.value)))
+  if (props.bulkDestroy && (await askArchive(selection.value)))
     router.post(props.bulkDestroy.path, { ids: selected.value }, { preserveScroll: true })
 }
 </script>
@@ -78,30 +78,21 @@ async function removeSelected(): Promise<void> {
     </template>
   </UiPageHeader>
 
-  <form v-if="search !== null || filter" class="filters" role="search" @submit.prevent="show()">
-    <template v-if="search !== null">
-      <UiInput
-        v-model="text"
-        type="search"
-        placeholder="Zoeken…"
-        :aria-label="`Zoeken: ${title}`"
-      />
-      <UiButton type="submit">Zoeken</UiButton>
-    </template>
-    <UiSelect
-      v-if="filter"
-      v-model="chosen"
-      :options="filter.options"
-      :aria-label="filter.options[0]?.label"
-      @update:model-value="show()"
-    />
-  </form>
+  <ListFilters
+    v-if="search !== null || filter"
+    v-model:text="text"
+    v-model:chosen="chosen"
+    :searchable="search !== null"
+    :options="filter?.options"
+    :title="title"
+    @submit="show()"
+  />
 
-  <div v-if="bulkDestroy" class="selection" :class="{ active: selected.length > 0 }">
+  <SelectionBar v-if="bulkDestroy" :active="selected.length > 0">
     <UiButton variant="danger" :disabled="selected.length === 0" @click="removeSelected">{{
       selected.length === 0 ? 'Selectie verwijderen' : `${selection} verwijderen`
     }}</UiButton>
-  </div>
+  </SelectionBar>
   <DataTable
     v-model:selected="selected"
     :label="title"
@@ -112,27 +103,3 @@ async function removeSelected(): Promise<void> {
   />
   <TablePager :pages="pages" @go="show" />
 </template>
-
-<style scoped>
-.selection {
-  justify-self: start;
-  align-self: start;
-}
-
-/* Stays in sight while ticking down a long page. */
-.selection.active {
-  position: sticky;
-  top: calc(var(--topbar-height) + 8px);
-  z-index: 1;
-}
-
-.filters {
-  display: flex;
-  gap: 8px;
-  max-width: 480px;
-}
-
-.filters > :deep(button) {
-  flex: none;
-}
-</style>

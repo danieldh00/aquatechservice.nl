@@ -53,12 +53,15 @@ final readonly class PageCache
         self::store()->clear();
     }
 
-    /** Changes with the content: put it in the key of everything that is made from the content. */
+    /**
+     * Changes with the content and with the release: put it in the key of everything that is made from the content. During an
+     * update two releases use this cache at the same time.
+     */
     public static function version(): string
     {
         $version = Cache::get('pages.version', '');
 
-        return is_string($version) ? $version : '';
+        return config()->string('app.release').'.'.(is_string($version) ? $version : '');
     }
 
     public static function store(): Repository
@@ -97,6 +100,19 @@ final readonly class PageCache
     public function knownPaths(): array
     {
         return self::store()->remember('known.'.self::version(), self::DAY, fn (): array => $this->known());
+    }
+
+    /** The path as in the sitemap, with a slash in front, or '' for any other address: those are endless. */
+    public function knownPath(string $sent): string
+    {
+        $wanted = mb_strtolower(trim(rawurldecode($sent), '/'));
+        foreach ($this->knownPaths() as $path) {
+            if (mb_strtolower($path) === $wanted) {
+                return "/{$path}";
+            }
+        }
+
+        return '';
     }
 
     /** @return list<string> */

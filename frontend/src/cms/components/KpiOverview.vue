@@ -2,10 +2,12 @@
 import { computed } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import type { Kpis, Row } from '../model'
-import { barName, kpiTiles, periodName, rate } from '../kpi'
+import { barName, kpiTiles, pageName, rate } from '../kpi'
 import { count } from '../search'
 import BarChart from './BarChart.vue'
 import DataTable from './DataTable.vue'
+import KpiTiles from './KpiTiles.vue'
+import PeriodPicker from './PeriodPicker.vue'
 import UiCard from './ui/UiCard.vue'
 
 /** New requests and visits in one period, with where the visitors came from and what they looked at. */
@@ -42,7 +44,7 @@ const days = computed(() =>
 const pages = computed(() =>
   props.kpis.pages.map((page, id) =>
     row(id, {
-      name: page.path === '' ? 'Overige adressen' : page.path === '/' ? 'Homepage' : page.path,
+      name: pageName(page.path),
       views: count(page.views),
       visits: count(page.visits),
     }),
@@ -53,7 +55,8 @@ const sources = computed(() =>
     row(id, {
       name: source.label,
       visits: count(source.visits),
-      share: rate(source.visits / props.kpis.now.visits),
+      share: rate(props.kpis.now.visits > 0 ? source.visits / props.kpis.now.visits : null),
+      requests: count(source.requests),
     }),
   ),
 )
@@ -61,33 +64,10 @@ const sources = computed(() =>
 
 <template>
   <section class="stack" aria-label="Aanvragen en bezoeken">
-    <nav class="periods" aria-label="Periode">
-      <Link
-        v-for="period in periods"
-        :key="period"
-        :href="`/dashboard?periode=${period}`"
-        :only="['kpis']"
-        :aria-current="period === kpis.days ? 'true' : undefined"
-        preserve-scroll
-        preserve-state
-        replace
-        >{{ periodName(period) }}</Link
-      >
-      <span class="hint">{{ kpis.from }} tot en met vandaag</span>
-    </nav>
-    <div class="tiles">
-      <component
-        :is="tile.path ? Link : 'div'"
-        v-for="tile in tiles"
-        :key="tile.label"
-        :href="tile.path"
-        class="tile"
-      >
-        <span>{{ tile.label }}</span>
-        <strong>{{ tile.value }}</strong>
-        <span class="hint">{{ tile.hint }}</span>
-      </component>
-    </div>
+    <PeriodPicker path="/dashboard" :periods="periods" :days="kpis.days" :only="['kpis']"
+      >{{ kpis.from }} tot en met vandaag</PeriodPicker
+    >
+    <KpiTiles :tiles="tiles" />
     <div class="pair">
       <UiCard v-for="chart in charts" :key="chart.title" :title="chart.title">
         <BarChart :label="chart.title" :bars="chart.bars" :color="chart.color" />
@@ -112,12 +92,14 @@ const sources = computed(() =>
             { key: 'name', label: 'Herkomst' },
             { key: 'visits', label: 'Bezoeken' },
             { key: 'share', label: 'Aandeel' },
+            { key: 'requests', label: 'Aanvragen' },
           ]"
           :rows="sources"
         />
         <p class="hint">
           Waarop ze in Google zoeken, staat bij
-          <Link href="/google-cijfers">Google-cijfers</Link>.
+          <Link href="/google-cijfers">Google-cijfers</Link>, en waar ze vastlopen bij
+          <Link href="/clarity-cijfers">Clarity-cijfers</Link>.
         </p>
       </UiCard>
     </div>
@@ -144,66 +126,15 @@ const sources = computed(() =>
       </p>
       <p>
         Bekende zoekrobots tellen niet mee. Een browser waarmee je net in dit beheer was ook niet.
-        Aanvragen uit het oude CMS hebben geen datum en staan hier daarom niet bij.
+        Of een bezoek of aanvraag via een advertentie kwam, ziet de website aan het adres waarop
+        iemand binnenkwam. Aanvragen uit het oude CMS hebben geen datum en staan hier daarom niet
+        bij.
       </p>
     </UiCard>
   </section>
 </template>
 
 <style scoped>
-.periods {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-.periods a {
-  padding: 6px 14px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-size: 14px;
-  text-decoration: none;
-}
-
-.periods a:hover {
-  border-color: var(--at-green);
-}
-
-.periods a[aria-current] {
-  border-color: var(--at-navy);
-  background: var(--at-navy);
-  color: var(--color-inverse-text);
-}
-
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 16px;
-}
-
-.tile {
-  display: flex;
-  flex-direction: column;
-  padding: 14px 16px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-text);
-  text-decoration: none;
-}
-
-a.tile:hover {
-  border-color: var(--at-green);
-}
-
-.tile strong {
-  color: var(--at-navy);
-  font-size: 30px;
-}
-
 .pair {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));

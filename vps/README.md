@@ -25,9 +25,24 @@ Cloudflare DNS -> own tunnel -> apps01: tunnel (cloudflared) -> web (nginx) -> a
   tunnel with other addresses, such as the one of the Hub, is refused. Next to the test address only `aquatechservice.nl` and
   `www.aquatechservice.nl` may be on it.
 - **Updates.** `0008-nieuwe-site-bijwerken.sh` runs on apps01 every 15 minutes: it builds each new commit of the followed branch
-  (`BRANCH` in `/opt/aquatechservice-site/.env`, default `main`), checks the pages and goes back to the previous version when
-  they fail. By hand, on the host: `aquatechservice-site controleren` (only looks) and `aquatechservice-site bijwerken` (at once).
+  (`BRANCH` in `/opt/aquatechservice-site/.env`, default `main`) and starts it as described below. By hand, on the host: `aquatechservice-site controleren` (only looks) and `aquatechservice-site bijwerken` (at once).
   `aquatechservice-site` is the copy of 0007 that it puts in `/usr/local/sbin`; running a newer 0007 replaces it.
+- **Live only updates by itself at night** (Daniël 2026-12-29): between 02:00 and 05:00 Dutch time. The timer keeps looking every 15
+  minutes, so the admin does show what waits. The time is on the screen "Versie en updates" (setting `update_window`); the test
+  site has no window until somebody saves one. `bijwerken` and "Nu bijwerken" work at any time.
+- **The site stays up during an update.** New `app` and `ssr` containers start next to the running ones, a web container that the
+  tunnel cannot find asks for the pages and fills the page cache, and only when they are good the new `web` container starts. Then
+  the old ones stop, after their running requests (at most 60 seconds). A version that does not work never gets a visitor.
+  This needs about 250 MB more memory for a minute. What it depends on:
+  - A migration runs while the previous version still serves visitors, so it has to work with both: add in one version, remove what
+    is no longer used in a later one.
+  - `RELEASE` ties `web`, `app` and `ssr` of one release together (`ops/compose.yaml`); the volume `build` keeps the built files of
+    earlier releases for 30 days, for pages that were open before the update.
+  - The updater comes with the repository, so a change in 0008 itself works from the update after it. 0007 takes the newest 0008.
+  - Measured with real containers and constant requests (2026-12-29): 17 seconds of errors per update before, none after.
+- **What still interrupts.** Other settings or another image of `db` restart PostgreSQL: a second in which pages come from the cache
+  and the contact form gives an error. A new major version of PostgreSQL is refused, it needs a plan of its own. A restart of the
+  server or of Docker, and a new token of the tunnel, take the site down for a moment.
 - **Version numbers** go up by themselves: `VERSION` in the root holds the first two parts (`1.0`) and the last part counts the
   merges to `main` since that file last changed, so 1.0.12 is the twelfth. Put `1.1` or `2.0` in it for a bigger step; the count
   then starts at 0 again. What is from before the file is 0.0.x.
@@ -47,7 +62,7 @@ Cloudflare DNS -> own tunnel -> apps01: tunnel (cloudflared) -> web (nginx) -> a
   They are on the disk of apps01, so keep the back-up of the VM itself. On another server they also need
   `/opt/aquatechservice-site/secrets/app_key`: the secret of the mail settings in the database is encrypted with it.
 - **Putting one back.** `aquatechservice-site terugzetten <name>`: first backs up what is there, then replaces the database in one
-  transaction and restarts the site, which migrates an older database. Files are added back; newer ones stay.
+  transaction and starts new containers, which migrate an older database; the site stays up. Files are added back; newer ones stay.
   Going back to the previous version after a failed update does not touch the database, so a migration has to work with the
   previous version too.
 

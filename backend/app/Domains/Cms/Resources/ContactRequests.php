@@ -115,6 +115,7 @@ final class ContactRequests extends Resource
     {
         return $item instanceof ContactRequest ? ['contact' => [
             'photo' => $item->photo === null ? null : "/contact/photo/{$item->id}",
+            'origin' => $item->origin(),
             'status' => $item->mailStatus(),
             'error' => $item->mail_error,
             'resendPath' => "/contact/mail/{$item->id}",

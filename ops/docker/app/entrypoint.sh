@@ -16,18 +16,23 @@ for var in APP_KEY DB_PASSWORD; do
 done
 
 # Built at start, because they depend on the environment of the container.
+mkdir -p "${VIEW_COMPILED_PATH:-storage/framework/views}"
 php artisan config:cache --quiet
 php artisan route:cache --quiet
 php artisan view:cache --quiet
 
 if [ "${1:-app}" = app ]; then
-  # There is one app container, so nothing else migrates at the same time.
+  # Updates start one new app container, so nothing else migrates at the same time. The one of the previous release still
+  # serves visitors now: a migration has to work with its code too.
   php artisan migrate --force
-  # The pages may look different with this version.
+  # The pages of earlier releases are of no use to this one; the release that still runs makes its own again.
   mkdir -p storage/framework/cache/pages
   php artisan cache:clear pages --quiet
-  # Keeps Google Search Console up to date. What goes wrong is in the log, and the next round tries again.
-  while sleep 900; do php artisan search-console:bijwerken || true; done &
+  # Keeps Google Search Console and the figures of Microsoft Clarity up to date. What goes wrong is in the log, and the next round tries again.
+  while sleep 900; do
+    php artisan search-console:bijwerken || true
+    php artisan clarity:bijwerken || true
+  done &
   exec php-fpm --nodaemonize
 fi
 exec "$@"

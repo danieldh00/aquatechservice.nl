@@ -28,7 +28,7 @@ export interface FormField {
 }
 
 export interface Row {
-  id: number
+  id: number | string
   cells: Record<string, string | number | null>
   editPath: string | null
   destroyPath: string | null
@@ -47,6 +47,8 @@ export interface Connection {
 /** What the CMS shows with a sent contact form. */
 export interface ContactInfo {
   photo: string | null
+  /** Where the visitor came from; null when that is not known. */
+  origin: string | null
   status: string
   error: string | null
   resendPath: string
@@ -216,5 +218,21 @@ export interface Kpis {
   bars: KpiBar[]
   /** `path` is '' for all addresses outside the sitemap; `visits` is how many started there. */
   pages: { path: string; views: number; visits: number }[]
-  sources: { label: string; visits: number }[]
+  sources: { label: string; visits: number; requests: number }[]
+}
+
+/** What Clarity saw on the site or on one page (backend/app/Domains/Clarity/FiguresController.php). */
+export interface ClarityRow {
+  /** '' is all addresses outside the sitemap. */
+  path: string
+  sessions: number
+  /** How far down visitors came, from 0 to 1. */
+  scroll: number | null
+  /** Active time per visit. */
+  seconds: number | null
+  /** Visits in which this happened. */
+  deadClicks: number
+  rageClicks: number
+  quickBacks: number
+  errors: number
 }

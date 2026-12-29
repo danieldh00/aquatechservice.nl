@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { axisTop, barName, kpiTiles } from './kpi'
+import { axisTop, barName, kpiTiles, minutes } from './kpi'
 import type { Kpis } from './model'
 
 const kpis: Kpis = {
@@ -54,4 +54,8 @@ test('with a full period before it, that is next to it', () => {
     '90 in de 4 weken ervoor',
     '4% in de 4 weken ervoor',
   ])
+})
+
+test('a time is in minutes and seconds', () => {
+  expect([null, 0, 65, 600].map(minutes)).toEqual(['–', '0:00', '1:05', '10:00'])
 })

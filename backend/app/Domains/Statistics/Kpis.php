@@ -135,12 +135,31 @@ final class Kpis
         return array_values($rows->map(static fn (PageView $row): array => ['path' => $row->path, 'views' => $row->views, 'visits' => $row->visits])->all());
     }
 
-    /** @return list<array{label: string, visits: int}> */
+    /** @return list<array{label: string, visits: int, requests: int}> */
     private function sources(CarbonImmutable $from): array
     {
-        $rows = $this->sums('source', $from)->where('source', '<>', '')->orderByDesc('views')->orderBy('source')->get();
+        $visits = [];
+        foreach ($this->sums('source', $from)->where('source', '<>', '')->get() as $row) {
+            $visits[$row->source] = $row->visits;
+        }
+        $requests = [];
+        foreach ($this->requestQuery()->where('created_at', '>=', $from->utc())->get(['source']) as $request) {
+            $source = $request->source ?? '';
+            $requests[$source] = ($requests[$source] ?? 0) + 1;
+        }
 
-        return array_values($rows->map(static fn (PageView $row): array => ['label' => Source::from($row->source)->label(), 'visits' => $row->visits])->all());
+        $rows = [];
+        foreach (array_keys($visits + $requests) as $source) {
+            $rows[] = [
+                // From before this was kept, or from a browser that did not tell.
+                'label' => Source::tryFrom($source)?->label() ?? 'Niet bekend',
+                'visits' => $visits[$source] ?? 0,
+                'requests' => $requests[$source] ?? 0,
+            ];
+        }
+        usort($rows, static fn (array $a, array $b): int => [$b['visits'], $b['requests'], $a['label']] <=> [$a['visits'], $a['requests'], $b['label']]);
+
+        return $rows;
     }
 
     /** @return Builder<PageView> */

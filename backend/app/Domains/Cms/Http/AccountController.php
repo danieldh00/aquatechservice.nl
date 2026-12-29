@@ -26,7 +26,7 @@ final class AccountController
         $request->merge(['email' => $request->string('email')->lower()->toString()]);
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users')->withoutTrashed()->ignore($user->id)],
             'current_password' => ['required', new OwnPassword],
             'password' => ['nullable', 'confirmed', Password::min(12)],
         ]);
