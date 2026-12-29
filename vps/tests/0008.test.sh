@@ -96,6 +96,9 @@ echo "ok backs up before an update and by itself, keeps 14 nights, stores an ima
 if run --restore ../../etc; then fail "strange name"; fi; says "$first"; [ ! -e "$WORK/restored-db" ] || fail "restored"
 run --restore "$first" || fail "restore"; says 'staat terug'; [ "$(cat "$WORK/restored-db")" = dump ] && grep -q '1.png' "$WORK/restored" || fail "restore"
 [ -n "$(list herstel)" ] || fail "no back-up before the restore"
+oldest="$(list herstel)"; for day in 1 2 3 4; do cp -r "$backups/$oldest" "$backups/2099010$day-000000-herstel"; done
+echo oldest >"$backups/$oldest/database.dump"; run --restore "$oldest" || fail "restore of the oldest"
+[ "$(cat "$WORK/restored-db")" = oldest ] || fail "the oldest back-up was gone before it was put back"
 if run --user 'x y'; then fail "strange address"; fi; run --user beheer@example.com || fail "user"; says 'geheim123'
 if grep -rqsF geheim123 "$WORK/site"; then fail "the password is stored"; fi
 echo "ok restores, and makes a user"

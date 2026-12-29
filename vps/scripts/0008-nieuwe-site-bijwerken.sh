@@ -168,7 +168,7 @@ back_up_images() { # <folder>
 }
 
 # A back-up only gets its name when it is complete. Before an update only the database: an update does not touch the images.
-back_up() { # <nacht|update|herstel|hand>
+back_up() { # <nacht|update|herstel|hand> [back-up that has to stay]
   local name partial keep old
   name="$(date -u +%Y%m%d-%H%M%S)-$1"; partial="$BACKUPS/.bezig"
   install -d -m 0700 "$BACKUPS"; rm -rf "$partial"; mkdir "$partial"
@@ -178,7 +178,7 @@ back_up() { # <nacht|update|herstel|hand>
   if [ "$1" != update ]; then back_up_images "$partial" || return 1; fi
   mv "$partial" "$BACKUPS/$name" || return 1
   case "$1" in nacht) keep=14 ;; update) keep=10 ;; *) keep=5 ;; esac
-  while read -r old; do rm -rf "${BACKUPS:?}/$old"; done < <(list_back_ups "$1" | head -n "-$keep")
+  while read -r old; do [ "$old" = "${2:-}" ] || rm -rf "${BACKUPS:?}/$old"; done < <(list_back_ups "$1" | head -n "-$keep")
   log "back-up gemaakt: $name ($(du -sh "$BACKUPS/$name" | cut -f1))"
 }
 list_back_ups() { # [kind]: oldest first
@@ -199,7 +199,7 @@ restore() { # <back-up>
   fi
   if [ "$DRY_RUN" = 1 ]; then log "[dry-run] back-up $1 terugzetten, na een back-up van wat er nu staat"; return 0; fi
   take_lock 600
-  back_up herstel || die "back-up van de huidige stand mislukt; er is niets teruggezet"
+  back_up herstel "$1" || die "back-up van de huidige stand mislukt; er is niets teruggezet"
   if [ -d "$from/images" ]; then
     # shellcheck disable=SC2016 # expands in the container
     tar -C "$from/images" -cf - . | in_app 'mkdir -p storage/app/public/images && exec tar -C storage/app/public/images -xof -' \
@@ -210,7 +210,7 @@ restore() { # <back-up>
   compose exec -T db sh -c 'set -o pipefail; { echo "SET client_min_messages = warning; BEGIN; DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION pg_database_owner;"
     pg_restore -f - && echo "COMMIT;"; } | psql -qX -v ON_ERROR_STOP=1 -U app -d aquatechservice >/dev/null' <"$from/database.dump" || back=1
   start_site || die "de site start niet goed na het terugzetten; kijk met --status"
-  [ "$back" = 0 ] || die "terugzetten van de database mislukt; de site draait weer met wat er stond"
+  [ "$back" = 0 ] || die "terugzetten van de database mislukt; de site draait weer met de database die er stond (afbeeldingen uit de back-up zijn wel teruggezet)"
   log "back-up $1 staat terug en de site werkt"
 }
 
