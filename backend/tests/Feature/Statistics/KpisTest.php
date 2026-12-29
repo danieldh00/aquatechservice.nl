@@ -181,6 +181,7 @@ final class KpisTest extends TestCase
         foreach (range(1, 6) as $day) {
             $this->request("2027-03-0{$day} 12:00:00");
         }
+        ContactRequest::query()->update(['mailed_at' => now()]);
         $newest = ContactRequest::query()->latest('id')->firstOrFail();
         $newest->update(['mail_error' => 'Geen verbinding']);
 

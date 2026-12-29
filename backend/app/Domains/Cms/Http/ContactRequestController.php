@@ -30,6 +30,10 @@ final class ContactRequestController
     public function mail(int $id, ContactMails $mails): RedirectResponse
     {
         $request = ContactRequest::query()->findOrFail($id);
+        if ($request->mail_due_at !== null) {
+            // So that the background does not send it at the same time.
+            $request->update(['mail_due_at' => now()->addMinutes(5)]);
+        }
 
         return $mails->send($request)
             ? back()->with('status', 'De mail is verstuurd.')
