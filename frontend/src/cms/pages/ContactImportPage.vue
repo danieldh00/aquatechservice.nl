@@ -14,7 +14,7 @@ import UiField from '../components/ui/UiField.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 
 /** Takes over the sent forms of the old CMS from a file: first shows what is in it, then sends them one by one. */
-const props = defineProps<{ path: string; indexPath: string; known: number[] }>()
+const props = defineProps<{ path: string; indexPath: string; known: number[]; deleted: number[] }>()
 
 const COLUMNS = [
   { key: 'id', label: 'Nummer' },
@@ -27,13 +27,17 @@ const COLUMNS = [
 
 const items = shallowRef<OldRequest[]>([])
 const present = ref(new Set(props.known))
+const deleted = new Set(props.deleted)
 const refused = ref(new Map<number, string>())
 const error = ref('')
 const busy = ref(false)
 const added = ref(0)
 const send = useHttp<Partial<OldRequest>, { added: boolean } | undefined>({})
 
-const waiting = computed(() => items.value.filter((item) => !present.value.has(item.old_id)))
+const waiting = computed(() =>
+  items.value.filter((item) => !present.value.has(item.old_id) && !deleted.has(item.old_id)),
+)
+const gone = computed(() => items.value.filter((item) => deleted.has(item.old_id)).length)
 const photos = computed(() => items.value.filter((item) => item.photo !== null).length)
 const rows = computed<Row[]>(() =>
   items.value.map((item) => ({
@@ -46,7 +50,9 @@ const rows = computed<Row[]>(() =>
       photo: item.photo ? 'Ja' : '',
       state: present.value.has(item.old_id)
         ? 'Staat in het beheer'
-        : (refused.value.get(item.old_id) ?? 'Nog niet geïmporteerd'),
+        : deleted.has(item.old_id)
+          ? 'Eerder verwijderd'
+          : (refused.value.get(item.old_id) ?? 'Nog niet geïmporteerd'),
     },
     editPath: null,
     destroyPath: null,
@@ -130,8 +136,9 @@ async function run(): Promise<void> {
         }}</UiButton>
       </template>
       <p>
-        {{ items.length - waiting.length }} staan al in het beheer. Het oude CMS bewaarde geen
-        datum; alleen bij een inzending met foto is die bekend.
+        {{ items.length - waiting.length - gone }} staan al in het beheer.
+        <template v-if="gone > 0">{{ gone }} eerder verwijderd: die komen niet terug.</template> Het
+        oude CMS bewaarde geen datum; alleen bij een inzending met foto is die bekend.
       </p>
     </UiCard>
     <DataTable label="Inzendingen in het bestand" :columns="COLUMNS" :rows="rows" />

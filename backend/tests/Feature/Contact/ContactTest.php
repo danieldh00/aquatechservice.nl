@@ -159,6 +159,41 @@ final class ContactTest extends TestCase
         $this->get($path)->assertInertia(static fn (AssertableInertia $page) => $page->component('ContactImportPage', false)->where('known', [58, 57]));
     }
 
+    public function test_several_requests_are_deleted_at_once_and_an_import_leaves_them_out(): void
+    {
+        $this->post('/contact/verwijderen', ['ids' => [1]])->assertRedirect('/login');
+        $this->actingAs($this->user());
+        $form = array_diff_key(self::FORM, ['my_name' => '']);
+        $photo = (string) $this->photo()->store('contact', 'local');
+        $old = ContactRequest::query()->create([...$form, 'old_id' => 57, 'photo' => $photo]);
+        $ids = [$old->id];
+        foreach (range(1, 51) as $number) {
+            $ids[] = ContactRequest::query()->create([...$form, 'first_name' => "Test {$number}"])->id;
+        }
+        $keep = array_pop($ids);
+
+        $this->post('/contact/verwijderen', ['ids' => []])->assertSessionHasErrors('ids');
+        $this->post('/contact/verwijderen', ['ids' => ['x']])->assertSessionHasErrors('ids.0');
+        $this->assertSame(52, ContactRequest::query()->count());
+
+        // The second page no longer exists afterwards; the search and the message stay.
+        $list = url('/contact/index?zoek=test&page=2');
+        $this->from($list)->post('/contact/verwijderen', ['ids' => $ids])->assertRedirect($list)
+            ->assertSessionHas('status', '51 inzendingen verwijderd.');
+        $this->get($list)->assertRedirect(url('/contact/index?zoek=test&page=1'));
+        $this->get('/contact/index?zoek=test&page=1')->assertInertia(static fn (AssertableInertia $page) => $page
+            ->where('rows.0.id', $keep)->where('pages.total', 1)->where('flash', '51 inzendingen verwijderd.')
+            ->where('bulkDestroy.path', '/contact/verwijderen'));
+        Storage::disk('local')->assertMissing($photo);
+
+        $this->postJson('/contact/importeren', [...$form, 'old_id' => 57])->assertExactJson(['added' => false]);
+        $this->get('/contact/importeren')->assertInertia(static fn (AssertableInertia $page) => $page
+            ->component('ContactImportPage', false)->where('known', [])->where('deleted', [57]));
+
+        $this->from("/contact/edit/{$keep}")->delete("/contact/{$keep}/destroy")->assertRedirect('/contact/index');
+        $this->post('/page/verwijderen', ['ids' => [1]])->assertNotFound();
+    }
+
     /** Years later a visitor must not get the thanks for sending the form. */
     public function test_an_imported_request_is_only_mailed_to_the_company(): void
     {

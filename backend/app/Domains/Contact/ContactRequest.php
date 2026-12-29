@@ -4,17 +4,24 @@ namespace App\Domains\Contact;
 
 use Illuminate\Database\Eloquent\Attributes\Unguarded;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /** One sent contact or quote form. The photo is on the private disk: only the CMS shows it. */
 #[Unguarded]
 class ContactRequest extends Model
 {
+    /** The numbers in the old CMS of imported requests that were deleted here: a new import leaves them out. */
+    public const string DELETED_OLD = 'deleted_old_contact_requests';
+
     protected $casts = ['mailed_at' => 'datetime'];
 
     protected static function booted(): void
     {
         static::deleted(static function (self $request): void {
+            if ($request->old_id !== null) {
+                DB::table(self::DELETED_OLD)->insertOrIgnore(['old_id' => $request->old_id]);
+            }
             if ($request->photo !== null) {
                 Storage::disk('local')->delete($request->photo);
             }

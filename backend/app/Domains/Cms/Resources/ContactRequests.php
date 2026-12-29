@@ -57,6 +57,16 @@ final class ContactRequests extends Resource
         return "/contact/{$id}/destroy";
     }
 
+    public function bulkDestroy(): array
+    {
+        return ['path' => '/contact/verwijderen', 'one' => 'inzending', 'many' => 'inzendingen'];
+    }
+
+    public function perPage(): int
+    {
+        return 50;
+    }
+
     /** Newest first; those of the old CMS come after the ones of this site, by their old number. */
     public function sort(Builder $query): void
     {

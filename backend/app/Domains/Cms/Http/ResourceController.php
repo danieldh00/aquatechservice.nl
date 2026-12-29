@@ -15,7 +15,7 @@ use Inertia\Response;
 /** The list, the form, saving and deleting for every Resource. Its class comes from the route. */
 final class ResourceController
 {
-    public function index(Request $request): Response
+    public function index(Request $request): Response|RedirectResponse
     {
         $resource = $this->resource($request);
         $search = trim($request->string('zoek')->toString());
@@ -32,6 +32,12 @@ final class ResourceController
         }
         $resource->sort($query);
         $items = $query->paginate($resource->perPage())->withQueryString();
+        if ($items->currentPage() > $items->lastPage()) {
+            // The last page is gone, for example because everything on it was just deleted.
+            $request->session()->reflash();
+
+            return redirect($items->url($items->lastPage()));
+        }
 
         return Inertia::render('ResourceIndex', [
             'title' => $resource->plural(),
@@ -39,6 +45,7 @@ final class ResourceController
             'path' => $resource->indexPath(),
             'createPath' => $resource->createPath(),
             'actions' => $resource->actions(),
+            'bulkDestroy' => $resource->bulkDestroy(),
             'search' => $resource->searchIn() === [] ? null : $search,
             'filter' => $filter === null ? null : [
                 'name' => $filter['name'],
@@ -112,7 +119,30 @@ final class ResourceController
         abort_if($resource->destroyPath($id) === null, 403);
         $item->delete();
 
-        return redirect($resource->indexPath())->with('status', "{$resource->singular()} is verwijderd.");
+        return $this->toList($resource)->with('status', "{$resource->singular()} is verwijderd.");
+    }
+
+    public function destroyMany(Request $request): RedirectResponse
+    {
+        $resource = $this->resource($request);
+        $words = $resource->bulkDestroy();
+        abort_if($words === null, 403);
+        $request->validate([
+            'ids' => ['required', 'array', 'max:100'],
+            'ids.*' => ['integer', 'between:1,999999999'],
+        ]);
+        // One by one, so what belongs to an item (its photo) goes along.
+        $items = $resource->query()->whereKey($request->array('ids'))->get();
+        $items->each(static fn (Model $item): ?bool => $item->delete());
+        $count = $items->count();
+
+        return $this->toList($resource)->with('status', $count.' '.($count === 1 ? $words['one'] : $words['many']).' verwijderd.');
+    }
+
+    /** Back to the list, with the same search and page when that is where the request came from. */
+    private function toList(Resource $resource): RedirectResponse
+    {
+        return url()->previousPath() === $resource->indexPath() ? back() : redirect($resource->indexPath());
     }
 
     private function form(Resource $resource, ?Model $item): Response
