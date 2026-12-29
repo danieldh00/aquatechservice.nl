@@ -23,6 +23,9 @@ php artisan view:cache --quiet
 if [ "${1:-app}" = app ]; then
   # There is one app container, so nothing else migrates at the same time.
   php artisan migrate --force
+  # The pages may look different with this version.
+  mkdir -p storage/framework/cache/pages
+  php artisan cache:clear pages --quiet
   exec php-fpm --nodaemonize
 fi
 exec "$@"

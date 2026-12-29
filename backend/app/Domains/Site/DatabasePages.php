@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Model;
 final readonly class DatabasePages implements PageContent
 {
     /** Pages with an address of their own and the name of their row in `pages`. */
-    private const array FIXED = [
+    public const array FIXED = [
         '' => 'home',
         'over-ons' => 'about',
         'diensten' => 'services',

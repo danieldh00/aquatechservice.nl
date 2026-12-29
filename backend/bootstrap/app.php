@@ -1,24 +1,40 @@
 <?php
 
+use App\Domains\Cms\Http\CmsPage;
+use App\Domains\Cms\MakeUserCommand;
+use App\Domains\Site\PageCache;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RemoveTrailingSlash;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
-        web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        then: static function (): void {
+            // The public site has no session and no cookies, so that every page can come from the cache.
+            Route::middleware([PageCache::class, HandleInertiaRequests::class])->group(__DIR__.'/../routes/site.php');
+            Route::middleware(['web', CmsPage::class])->group(__DIR__.'/../routes/cms.php');
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(RemoveTrailingSlash::class);
+        $middleware->redirectGuestsTo('/login');
+        $middleware->redirectUsersTo('/dashboard');
         $middleware->web(append: [HandleInertiaRequests::class]);
     })
+    ->withCommands([MakeUserCommand::class])
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+        // A form that stood open longer than the session: back to it instead of an error page.
+        $exceptions->respond(static fn (Response $response): Response => $response->getStatusCode() === 419
+            ? back()->withErrors(['session' => 'Je sessie was verlopen. Probeer het nog eens.'])
+            : $response);
     })->create();

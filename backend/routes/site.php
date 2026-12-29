@@ -1,8 +1,11 @@
 <?php
 
+use App\Domains\Cms\Http\ImageController;
 use App\Domains\Site\DatabasePages;
+use App\Domains\Site\PageCache;
 use App\Domains\Site\PageController;
 use App\Domains\Site\SitemapController;
+use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Support\Facades\Route;
 
 // The public addresses of the old site. They must not change: search engines and other sites link to them.
@@ -25,3 +28,7 @@ Route::get('/project/{slug}', PageController::class);
 Route::get('/hvtberegening/{slug}', PageController::class);
 
 Route::get('/sitemap.xml', SitemapController::class);
+
+// Images uploaded in the CMS; the web server serves the ones of the old site itself.
+Route::get('/storage/images/{file}', ImageController::class)->where('file', '[\w.-]+\.(jpg|jpeg|png|webp|gif)')
+    ->withoutMiddleware([PageCache::class, HandleInertiaRequests::class]);

@@ -12,7 +12,7 @@
 All public pages are there, equal to the old ones, and come from PostgreSQL (`DatabasePages`). The migrations make the tables
 and put in the content of the old CMS as it was on 2026-12-29 (`backend/database/content/site.json`).
 
-Not there yet: the admin with its login, and sending the contact and quote forms (they are shown, but there is no route that
+The admin is there too, see below. Not there yet: sending the contact and quote forms (they are shown, but there is no route that
 receives them).
 
 The addresses are those of the old site and must stay that way. The less obvious rules, with tests in `PagesTest`:
@@ -20,6 +20,20 @@ The addresses are those of the old site and must stay that way. The less obvious
   that page has another kind of name. Without a match it goes to the homepage.
 - Capitals and accents do not matter after `/hvtberegening/`, `/diensten/` and `/project/`.
 - An address with a slash at the end goes to the one without (301).
+
+## The admin
+On `/login`, with the screens and the addresses of the old CMS and the look of the Aquatech project. Make a user with
+`php artisan cms:gebruiker <email> --naam=<name>` (in the `app` container); it prints the password once.
+- `backend/app/Domains/Cms/Resources/`: one class per kind of content describes its list and form. `ResourceController` and the
+  pages `ResourceIndex` and `ResourceForm` do the rest, so a new kind of content is one class and a line in the menu.
+- `frontend/src/cms/`: its own Vite entry, so the public site loads nothing of it.
+- Uploaded images are in `backend/storage/app/public/images`, on the volume `app`.
+
+## Page cache
+`PageCache` keeps every finished public page of the sitemap, as a document and as an Inertia visit. A saved or deleted model of
+`App\Domains\Site\Models` clears all of them, and so does a start of the container. A change straight in the database does not:
+run `php artisan cache:clear pages`. The response header `X-Page-Cache` says `hit`, `miss` or `bypass`. The public site has no
+session and no cookies; keep it that way, or the pages cannot be shared between visitors.
 
 ## Development
 Needs PHP 8.5 (with `pdo_pgsql`), Composer, Node 24 and a PostgreSQL server with a role `app` that may make databases
