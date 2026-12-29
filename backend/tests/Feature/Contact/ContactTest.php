@@ -145,7 +145,7 @@ final class ContactTest extends TestCase
         $this->assertSame(['een@example.com', 'twee@example.com'], $settings->recipients());
         $this->assertStringNotContainsString('heel-geheim', Setting::query()->findOrFail(Settings::CLIENT_SECRET)->value);
         $this->get('/instellingen')->assertOk()->assertDontSee('heel-geheim')
-            ->assertDontSee('"name":"graph_', false);
+            ->assertSee('"name":"contact_recipients', false)->assertDontSee('"name":"graph_', false);
 
         $this->post('/instellingen', [...$values, Settings::RECIPIENTS => 'geen-adres', Settings::ANALYTICS_ID => "G-1');"])
             ->assertSessionHasErrors([Settings::RECIPIENTS, Settings::ANALYTICS_ID]);
