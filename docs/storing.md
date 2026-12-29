@@ -4,7 +4,7 @@ Voor wie live (aquatechservice.nl) moet herstellen, ook als Daniël er niet is. 
 gaan daar. Voor de testsite is het `aquatechservice-site` in plaats van `aquatechservice-live`. Hoe alles werkt staat in `vps/README.md`.
 
 ## Eerst kijken
-1. `https://aquatechservice.nl/health` zegt wat er mis is: `database`, `pagina-opbouw`, `achtergrondtaken`, `back-up` of `mail`.
+1. `https://aquatechservice.nl/health` zegt wat er mis is: `database`, `pagina-opbouw`, `achtergrondtaken`, `back-up`, `mail` of `schijf`.
 2. `aquatechservice-live status` toont de versie, de containers, de laatste back-up en de kopieën buiten de VPS.
 
 | Wat je ziet | Wat je doet |

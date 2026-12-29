@@ -188,9 +188,15 @@ runs `cache:opruimen`, that removes the expired files of the file cache; Laravel
 ## Watching the site
 `/health` (`App\Support\Health`) is for a monitor from outside: 200 with `{"status":"ok","problems":[]}`, or 503 with
 `"status":"storing"` and what does not work: `database`, `pagina-opbouw` (the ssr container), `achtergrondtaken` (the rounds of
-`entrypoint.sh`, more than an hour ago), `mail` (a request waits for more than an hour) or `back-up` (the last one is too old, by `backup.json` of the update script). The pages come from a
-cache, so a check of the homepage alone does not notice these. Look at the status or for `"status":"ok"`. The answer is kept for ten
-seconds. `/up` only says that PHP answers; the containers use that one.
+`entrypoint.sh`, more than an hour ago), `mail` (a request waits for more than an hour), `back-up` (the last one is too old, by `backup.json`
+of the update script) or `schijf` (less than 1 GB free). The pages come from a cache, so a check of the homepage alone does not notice
+these. Look at the status or for `"status":"ok"`. The answer is kept for ten seconds. `/up` only says that PHP answers; the containers use that one.
+
+The status monitor in the dashboard of the owner sends a bearer token, made under Instellingen > Statusmonitor (`App\Domains\Monitor`).
+Then `/health` always answers 200, in contract 1 of the Aquatech Hub: `status` (`ok`, `degraded`, or `down` for the database), `version`
+and every part. `/health/logs` gives the last errors of the log, without private data (`UrgentLog`); an error that comes back five times
+in ten minutes is one `critical` line, and the dashboard makes a task of that. The hash of the token and those lines are in
+`storage/app/private/monitor`, not in the database, so that both work without it.
 
 When the ssr container does not answer within four seconds the browser renders the page, with a line in the log, and the next ten
 seconds nobody waits for it (`PageRenderer`). PHP-FPM stops a request after two minutes.

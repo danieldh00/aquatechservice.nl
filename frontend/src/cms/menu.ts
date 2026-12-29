@@ -145,7 +145,10 @@ export const SETTINGS_MENU: SettingsGroup[] = [
   },
   {
     title: 'Systeem',
-    items: [{ label: 'Versie en updates', path: '/updates' }],
+    items: [
+      { label: 'Versie en updates', path: '/updates' },
+      { label: 'Statusmonitor', path: '/instellingen/statusmonitor' },
+    ],
   },
 ]
 
