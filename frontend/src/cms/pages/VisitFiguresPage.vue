@@ -131,10 +131,11 @@ const sources = computed(() =>
         weigert, en wijken de aantallen af van Google Analytics.
       </p>
       <p>
-        Bekende zoekrobots tellen niet mee. Een browser waarmee je net in dit beheer was ook niet.
-        Of een bezoek of aanvraag via een advertentie kwam, ziet de website aan het adres waarop
-        iemand binnenkwam. Aanvragen uit het oude CMS hebben geen datum en staan hier daarom niet
-        bij.
+        Bekende zoekrobots tellen niet mee. Een browser waarmee je net in dit beheer was ook niet,
+        net als bezoek vanaf jullie
+        <Link href="/instellingen/metingen">eigen internetadressen</Link>. Of een bezoek of aanvraag
+        via een advertentie kwam, ziet de website aan het adres waarop iemand binnenkwam. Aanvragen
+        uit het oude CMS hebben geen datum en staan hier daarom niet bij.
       </p>
     </UiCard>
   </section>

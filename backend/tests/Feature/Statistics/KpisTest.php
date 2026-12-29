@@ -4,6 +4,7 @@ namespace Tests\Feature\Statistics;
 
 use App\Domains\Cms\User;
 use App\Domains\Contact\ContactRequest;
+use App\Domains\Settings\Settings;
 use App\Domains\Statistics\PageView;
 use App\Domains\Statistics\Source;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -66,6 +67,39 @@ final class KpisTest extends TestCase
         $this->withUnencryptedCookie(config()->string('session.cookie'), 'x')
             ->post('/bezoek', ['path' => '/', 'from' => ''], self::BROWSER)->assertNoContent();
         $this->assertSame([], $this->counted());
+    }
+
+    /** @return array<string, array{string, string, bool}> */
+    public static function addresses(): array
+    {
+        return [
+            'the address itself' => ["198.51.100.7\n203.0.113.9", '203.0.113.9', false],
+            'its neighbour' => ['203.0.113.9', '203.0.113.10', true],
+            'in the range' => ['203.0.113.8/29', '203.0.113.15', false],
+            'past the range' => ['203.0.113.8/29', '203.0.113.16', true],
+            'another device on the same IPv6 network' => ['2001:db8:1:2::5', '2001:db8:1:2:aaaa:bbbb:cccc:dddd', false],
+            'another IPv6 network' => ['2001:db8:1:2::5', '2001:db8:1:3::5', true],
+            'the IPv6 range of all networks' => ['2001:db8:1::/48', '2001:db8:1:3::5', false],
+            'IPv6 while only IPv4 is set' => ['203.0.113.9', '2001:db8:1:2::5', true],
+            'nothing set' => ['', '203.0.113.9', true],
+        ];
+    }
+
+    #[DataProvider('addresses')]
+    public function test_own_addresses_do_not_count(string $setting, string $visitor, bool $counts): void
+    {
+        $this->measuring($setting)->assertSessionHasNoErrors();
+        $this->withServerVariables(['REMOTE_ADDR' => $visitor])
+            ->post('/bezoek', ['path' => '/', 'from' => ''], self::BROWSER)->assertNoContent();
+        $this->assertCount($counts ? 1 : 0, $this->counted());
+    }
+
+    public function test_only_good_addresses_can_be_set(): void
+    {
+        foreach (['kantoor', '203.0.113.300', '192.168.1.0/24', '203.0.113.0/8', '203.0.113.0/33', '203.0.113.0/', '2001:db8::/16', '2001:db8::/129'] as $line) {
+            $this->measuring("203.0.113.9\n{$line}")->assertSessionHasErrors(Settings::OWN_ADDRESSES);
+        }
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.7'])->get('/instellingen/metingen')->assertOk()->assertSee('Je zit nu op 198.51.100.7');
     }
 
     public function test_one_address_cannot_count_without_end(): void
@@ -159,11 +193,20 @@ final class KpisTest extends TestCase
     }
 
     /** @return TestResponse<Response> */
+    private function measuring(string $addresses): TestResponse
+    {
+        return $this->actingAs($this->user())->post('/instellingen/metingen', [Settings::OWN_ADDRESSES => $addresses]);
+    }
+
+    private function user(): User
+    {
+        return User::query()->firstOrCreate(['email' => 'beheer@example.com'], ['name' => 'Beheer', 'password' => 'geheim-wachtwoord']);
+    }
+
+    /** @return TestResponse<Response> */
     private function figures(string $query, string $path = '/bezoekcijfers'): TestResponse
     {
-        $user = User::query()->firstOrCreate(['email' => 'beheer@example.com'], ['name' => 'Beheer', 'password' => 'geheim-wachtwoord']);
-
-        return $this->actingAs($user)->get($path.$query)->assertOk();
+        return $this->actingAs($this->user())->get($path.$query)->assertOk();
     }
 
     /** @return list<array{string, string, string, int}> */
