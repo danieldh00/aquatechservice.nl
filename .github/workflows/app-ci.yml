@@ -24,6 +24,12 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services: &postgres
+      postgres:
+        image: mirror.gcr.io/library/postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+        env: { POSTGRES_DB: aquatechservice, POSTGRES_USER: app, POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -h 127.0.0.1 -U app" --health-interval 5s --health-timeout 5s --health-retries 10
     defaults: { run: { working-directory: backend } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -57,15 +63,16 @@ jobs:
   compare:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services: *postgres
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
-        with: { php-version: '${{ env.PHP_VERSION }}', coverage: none }
+        with: { php-version: '${{ env.PHP_VERSION }}', extensions: pdo_pgsql, coverage: none }
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm, cache-dependency-path: frontend/package-lock.json }
       - working-directory: backend
-        run: composer install --no-dev --no-interaction --no-progress && cp .env.example .env && php artisan key:generate
+        run: composer install --no-dev --no-interaction --no-progress && cp .env.example .env && php artisan key:generate && php artisan migrate --force
       - working-directory: frontend
         run: npm ci --ignore-scripts && npm run build-only && npx playwright install --with-deps chromium
       - name: Start the site
