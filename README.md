@@ -32,6 +32,34 @@ On `/login`, with the screens and the addresses of the old CMS and the look of t
 - Under Versie en updates (`App\Domains\Updates`) the server can be asked to look for a new version or to install it; how that
   works is in `vps/README.md`. Without `SITE_UPDATE_PATH`, as in development, the screen only says that it is not set up.
 
+## The archive
+What is deleted in the admin goes to `/archief` first (`App\Domains\Cms\Archive`, soft deletes of Laravel): it is off the site at
+once and can be put back with the same address, or be deleted for good. Nothing leaves the archive by itself.
+- An address or e-mail address in the archive can be used again. Then the archived item only comes back once it is free.
+- Photos go and come back with their service or project. The files stay until it is deleted for good, and an uploaded photo keeps
+  working at its own address until then; the photo of a contact request is only for the admin.
+- An archived user loses the password, so putting one back gives no access until somebody sets a new one.
+- Never go back to a version from before the archive while something is in it: that version shows all of it on the site.
+- Pages cannot be deleted. A new kind of content needs `SoftDeletes`, the column `deleted_at` and a line in `Archive::KINDS`.
+
+## Figures on the dashboard
+`App\Domains\Statistics` counts the visits itself, because Google Analytics misses everybody who refuses its cookies. The browser
+tells the server which page it shows (`frontend/src/site/count-visit.ts`, `POST /bezoek`), as pages come from caches. There are no
+cookies and no visitor numbers: `page_views` only has totals per day, page and kind of source, and it must stay that way, or
+visitors have to be asked first. A visit is a page that was opened from outside the site. Left out are known bots, and browsers with
+the session cookie of the admin. `Kpis` puts the visits next to the new requests; imported requests of the old CMS do not count, and
+a period is only compared with the one before when that was counted as a whole.
+
+The kind of source goes along with the contact form too, from the memory of the page, so that a request can come from an
+advertisement. That is seen by the marks that Google and Microsoft put in the address (`gclid`, `gad_source`, `msclkid`) or by
+`utm_medium=cpc`; only the campaign is kept, never the number of the click.
+
+## Microsoft Clarity
+`App\Domains\Clarity` shows on `/clarity-cijfers` where visitors get stuck. Clarity only hands out the last three days, ten times
+a day, so `clarity:bijwerken` keeps the figures of a day in `clarity_days` every night. The token is under Instellingen, Microsoft
+Clarity. Microsoft documents only a part of the answer: a field that is missing is an error, not a zero. Recordings and heatmaps
+are only at Clarity itself. Clarity sees the visitors who agreed, so its numbers are lower than those on the dashboard.
+
 ## SEO tips
 `App\Domains\Seo` measures the stored content and shows on `/seo-tips`, and above the form of a page, service or project, what
 can be better. `Check` has every check with its explanation and the page of Google it comes from; the limits of our own are in
@@ -53,12 +81,14 @@ makes it and takes the key file (kept encrypted). Google has refused the address
 2026 ("email not found"), so the site proves itself: Koppelen asks the Site Verification API for a file name, `/google….html`
 answers with it (`VerificationFileController`), and the account becomes an owner of `https://aquatechservice.nl/`. That works only
 on the real site, and the file has to stay. When the owner did add the account to the domain property, it uses that. The figures are
-kept for six hours; the index is asked per page, in groups and only when the user clicks, within the limit of Google of 2000 a day.
+kept for six hours. Every fifteen minutes the app container runs `search-console:bijwerken` (`UpdateCommand`, only on the real
+site): it submits the sitemap when pages came or went, the only thing the site writes at Google, and asks per page whether it is in
+the index, twice a day and far within the limit of Google of 2000 questions a day. A new property is empty for the first days.
 
 ## The contact form
 A sent form is kept in `contact_requests` first and mailed after the answer to the visitor, through Microsoft Graph
 (`GraphMailer`). When that fails the request stays in the admin with the reason, and a button there mails it again. The photo is
-on the private disk, only the admin shows it, and it goes away with the request.
+on the private disk, only the admin shows it, and it goes away when the request is deleted for good.
 
 Instead of the address field of the old site there are a postcode and house number (`AddressFields.vue`); `/contact/adres` gives the
 street and town from the BAG, through PDOK without a key (`AddressLookup`, kept for a day). It is only a help: the server looks the
@@ -75,8 +105,8 @@ measure, `CookieNotice.vue` asks. A test address shows the notice but never meas
 
 Contactformulier has an import for the requests of the old CMS (`contact-import.ts`): the browser reads the file with all of
 them and sends them one by one. Their old number (`old_id`) stops doubles, nothing is mailed, and a date that the old CMS did
-not have stays unknown. The list deletes one request or all ticked ones, photos included; the old number of a deleted one is
-kept in `deleted_old_contact_requests`, so that a new import does not bring it back.
+not have stays unknown. The list deletes one request or all ticked ones. A new import does not bring a deleted one back, also
+not when it is gone for good: `deleted_old_contact_requests` keeps its old number.
 
 ## Page cache
 `PageCache` keeps every finished public page of the sitemap, as a document and as an Inertia visit. A saved or deleted model of

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import { Link, router, usePage } from '@inertiajs/vue3'
-import { CONTACT, CONTENT, currentItem, DASHBOARD, SETTINGS, SITE_ICON } from '../menu'
+import { ADMIN, CONTACT, CONTENT, currentItem, DASHBOARD, SETTINGS, SITE_ICON } from '../menu'
 import type { CmsProps } from '../model'
 import logoMark from '../styles/logo-icon.png'
 import NavItem from './NavItem.vue'
@@ -15,6 +15,7 @@ const COMPACT_KEY = 'cms_nav_compact'
 const groups = [
   { title: 'Inhoud van de site', items: CONTENT },
   { title: 'Aanvragen', items: CONTACT },
+  { title: 'Beheer', items: ADMIN },
 ]
 
 const page = usePage<CmsProps>()

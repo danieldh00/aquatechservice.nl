@@ -26,6 +26,7 @@ final class LoginTest extends TestCase
             ['GET', '/instellingen'], ['GET', '/instellingen/metingen'], ['POST', '/instellingen/metingen'], ['GET', '/instellingen/microsoft'],
             ['GET', '/updates'], ['GET', '/updates/status'], ['POST', '/updates'],
             ['GET', '/gebruikers'], ['POST', '/gebruikers'], ['POST', '/gebruikers/1'], ['DELETE', '/gebruikers/1'],
+            ['GET', '/archief'], ['POST', '/archief/terugzetten'], ['POST', '/archief/verwijderen'],
         ];
     }
 

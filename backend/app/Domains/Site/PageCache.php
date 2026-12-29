@@ -85,12 +85,34 @@ final readonly class PageCache
 
         $version = self::version();
         $path = trim($request->decodedPath(), '/');
-        $known = self::store()->remember("known.{$version}", self::DAY, fn (): array => $this->known());
-        if (! in_array($path, $known, true)) {
+        if (! in_array($path, $this->knownPaths(), true)) {
             return null;
         }
 
         return hash('xxh128', implode('|', [$version, $build, $isVisit ? 'visit' : 'document', $request->url()]));
+    }
+
+    /**
+     * The paths that are kept, decoded and without slashes at the ends.
+     *
+     * @return list<string>
+     */
+    public function knownPaths(): array
+    {
+        return self::store()->remember('known.'.self::version(), self::DAY, fn (): array => $this->known());
+    }
+
+    /** The path as in the sitemap, with a slash in front, or '' for any other address: those are endless. */
+    public function knownPath(string $sent): string
+    {
+        $wanted = mb_strtolower(trim(rawurldecode($sent), '/'));
+        foreach ($this->knownPaths() as $path) {
+            if (mb_strtolower($path) === $wanted) {
+                return "/{$path}";
+            }
+        }
+
+        return '';
     }
 
     /** @return list<string> */

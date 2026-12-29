@@ -63,10 +63,24 @@ export function askConfirm(question: Question): Promise<boolean> {
   })
 }
 
-/** Asks before something is deleted for good. */
-export function askDelete(what: string, text = 'Weet je het zeker?'): Promise<boolean> {
+/** Asks before something goes to the archive. */
+export function askArchive(what: string): Promise<boolean> {
   return askConfirm({
     title: `${what} verwijderen`,
+    text: 'Dit gaat naar het archief. Daar kun je het terugzetten of definitief verwijderen.',
+    confirm: 'Verwijderen',
+    danger: true,
+  })
+}
+
+/** Asks before something is deleted for good. */
+export function askDelete(
+  what: string,
+  text = 'Weet je het zeker?',
+  verb = 'verwijderen',
+): Promise<boolean> {
+  return askConfirm({
+    title: `${what} ${verb}`,
     text: `${text} Dit is niet terug te draaien.`,
     confirm: 'Verwijderen',
     danger: true,

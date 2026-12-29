@@ -1,0 +1,144 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { Link } from '@inertiajs/vue3'
+import type { Kpis, Row } from '../model'
+import { barName, kpiTiles, pageName, rate } from '../kpi'
+import { count } from '../search'
+import BarChart from './BarChart.vue'
+import DataTable from './DataTable.vue'
+import KpiTiles from './KpiTiles.vue'
+import PeriodPicker from './PeriodPicker.vue'
+import UiCard from './ui/UiCard.vue'
+
+/** New requests and visits in one period, with where the visitors came from and what they looked at. */
+const props = defineProps<{ kpis: Kpis; periods: number[] }>()
+
+const tiles = computed(() => kpiTiles(props.kpis))
+const charts = computed(() => [
+  {
+    title: 'Aanvragen',
+    color: 'var(--at-green)',
+    bars: props.kpis.bars.map((bar) => ({ name: barName(bar), value: bar.requests })),
+  },
+  {
+    title: 'Bezoeken',
+    color: 'var(--at-navy)',
+    bars: props.kpis.bars.map((bar) => ({ name: barName(bar), value: bar.visits })),
+  },
+])
+const row = (id: number, cells: Row['cells']): Row => ({
+  id,
+  cells,
+  editPath: null,
+  destroyPath: null,
+})
+const days = computed(() =>
+  props.kpis.bars.map((bar, id) =>
+    row(id, {
+      name: barName(bar),
+      requests: bar.requests ?? 'Niet geteld',
+      visits: bar.visits ?? 'Niet geteld',
+    }),
+  ),
+)
+const pages = computed(() =>
+  props.kpis.pages.map((page, id) =>
+    row(id, {
+      name: pageName(page.path),
+      views: count(page.views),
+      visits: count(page.visits),
+    }),
+  ),
+)
+const sources = computed(() =>
+  props.kpis.sources.map((source, id) =>
+    row(id, {
+      name: source.label,
+      visits: count(source.visits),
+      share: rate(props.kpis.now.visits > 0 ? source.visits / props.kpis.now.visits : null),
+      requests: count(source.requests),
+    }),
+  ),
+)
+</script>
+
+<template>
+  <section class="stack" aria-label="Aanvragen en bezoeken">
+    <PeriodPicker path="/dashboard" :periods="periods" :days="kpis.days" :only="['kpis']"
+      >{{ kpis.from }} tot en met vandaag</PeriodPicker
+    >
+    <KpiTiles :tiles="tiles" />
+    <div class="pair">
+      <UiCard v-for="chart in charts" :key="chart.title" :title="chart.title">
+        <BarChart :label="chart.title" :bars="chart.bars" :color="chart.color" />
+      </UiCard>
+    </div>
+    <div class="pair">
+      <UiCard title="Best bekeken pagina's">
+        <DataTable
+          label="Best bekeken pagina's"
+          :columns="[
+            { key: 'name', label: 'Pagina' },
+            { key: 'views', label: 'Bekeken' },
+            { key: 'visits', label: 'Hier binnengekomen' },
+          ]"
+          :rows="pages"
+        />
+      </UiCard>
+      <UiCard title="Waar bezoekers vandaan komen">
+        <DataTable
+          label="Waar bezoekers vandaan komen"
+          :columns="[
+            { key: 'name', label: 'Herkomst' },
+            { key: 'visits', label: 'Bezoeken' },
+            { key: 'share', label: 'Aandeel' },
+            { key: 'requests', label: 'Aanvragen' },
+          ]"
+          :rows="sources"
+        />
+        <p class="hint">
+          Waarop ze in Google zoeken, staat bij
+          <Link href="/google-cijfers">Google-cijfers</Link>, en waar ze vastlopen bij
+          <Link href="/clarity-cijfers">Clarity-cijfers</Link>.
+        </p>
+      </UiCard>
+    </div>
+    <UiCard title="Aanvragen en bezoeken als tabel" folds>
+      <DataTable
+        label="Aanvragen en bezoeken per periode"
+        :columns="[
+          { key: 'name', label: 'Datum' },
+          { key: 'requests', label: 'Aanvragen' },
+          { key: 'visits', label: 'Bezoeken' },
+        ]"
+        :rows="days"
+      />
+    </UiCard>
+    <UiCard title="Hoe dit geteld wordt" folds>
+      <p>
+        Een bezoek is één keer binnenkomen op de website, via een link of rechtstreeks. Wie later
+        terugkomt, telt opnieuw. Het zijn dus bezoeken en geen unieke bezoekers.
+      </p>
+      <p>
+        De website telt zelf, zonder cookies, en bewaart alleen aantallen per dag. Van een bezoeker
+        wordt bij de telling niets bewaard, ook geen IP-adres. Daarom telt ook mee wie cookies
+        weigert, en wijken de aantallen af van Google Analytics.
+      </p>
+      <p>
+        Bekende zoekrobots tellen niet mee. Een browser waarmee je net in dit beheer was ook niet.
+        Of een bezoek of aanvraag via een advertentie kwam, ziet de website aan het adres waarop
+        iemand binnenkwam. Aanvragen uit het oude CMS hebben geen datum en staan hier daarom niet
+        bij.
+      </p>
+    </UiCard>
+  </section>
+</template>
+
+<style scoped>
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+</style>

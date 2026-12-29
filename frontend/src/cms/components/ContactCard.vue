@@ -31,6 +31,7 @@ function resend(): void {
     <template #actions>
       <UiButton :busy="busy" @click="resend">Opnieuw mailen</UiButton>
     </template>
+    <p>Herkomst: {{ origin ?? 'niet bekend' }}</p>
     <p v-if="error">{{ error }}</p>
     <a v-if="photo" :href="photo" target="_blank" rel="noopener"
       ><img :src="photo" alt="Foto van de bezoeker"

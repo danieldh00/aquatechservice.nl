@@ -28,7 +28,7 @@ export interface FormField {
 }
 
 export interface Row {
-  id: number
+  id: number | string
   cells: Record<string, string | number | null>
   editPath: string | null
   destroyPath: string | null
@@ -47,6 +47,8 @@ export interface Connection {
 /** What the CMS shows with a sent contact form. */
 export interface ContactInfo {
   photo: string | null
+  /** Where the visitor came from; null when that is not known. */
+  origin: string | null
   status: string
   error: string | null
   resendPath: string
@@ -185,4 +187,52 @@ export interface SearchPage {
   label: string
   editPath: string
   index: { indexed: boolean; state: string; crawled: string | null } | null
+}
+
+export interface KpiTotals {
+  requests: number
+  visits: number
+  views: number
+  /** Requests per visit, from 0 to 1; null without visits. */
+  rate: number | null
+}
+
+/** One or more days, 'd-m'. Null is a time in which nothing was counted yet. */
+export interface KpiBar {
+  from: string
+  until: string
+  requests: number | null
+  visits: number | null
+}
+
+/** The figures on the dashboard (backend/app/Domains/Statistics/Kpis.php). */
+export interface Kpis {
+  days: number
+  from: string
+  until: string
+  /** First day with visits, 'd-m-Y'; null as long as there are none. */
+  since: string | null
+  now: KpiTotals
+  /** `has…`: whether that whole period was counted, so that it can be compared. */
+  before: KpiTotals & { hasRequests: boolean; hasVisits: boolean }
+  bars: KpiBar[]
+  /** `path` is '' for all addresses outside the sitemap; `visits` is how many started there. */
+  pages: { path: string; views: number; visits: number }[]
+  sources: { label: string; visits: number; requests: number }[]
+}
+
+/** What Clarity saw on the site or on one page (backend/app/Domains/Clarity/FiguresController.php). */
+export interface ClarityRow {
+  /** '' is all addresses outside the sitemap. */
+  path: string
+  sessions: number
+  /** How far down visitors came, from 0 to 1. */
+  scroll: number | null
+  /** Active time per visit. */
+  seconds: number | null
+  /** Visits in which this happened. */
+  deadClicks: number
+  rageClicks: number
+  quickBacks: number
+  errors: number
 }

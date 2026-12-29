@@ -5,7 +5,7 @@ import type { ContactInfo, FormField, Photo, SeoFinding, SeoOffer } from '../mod
 import { slugFrom } from '../slug'
 import { showFirstError, valuesOf } from '../values'
 import { useUnsavedGuard } from '../unsaved'
-import { askDelete } from '../components/ui/ask-confirm'
+import { askArchive } from '../components/ui/ask-confirm'
 import ContactCard from '../components/ContactCard.vue'
 import FormSections from '../components/FormSections.vue'
 import ProjectPhotos from '../components/ProjectPhotos.vue'
@@ -64,7 +64,7 @@ function fill(field: string, text: string): void {
 }
 
 async function remove(): Promise<void> {
-  if (props.destroyPath !== null && (await askDelete(props.singular)))
+  if (props.destroyPath !== null && (await askArchive(props.singular)))
     router.delete(props.destroyPath)
 }
 </script>

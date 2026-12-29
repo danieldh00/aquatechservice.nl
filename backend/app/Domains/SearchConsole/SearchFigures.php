@@ -30,7 +30,18 @@ final readonly class SearchFigures
      */
     public function report(): array
     {
-        return Cache::remember('search-console.figures.'.hash('xxh128', $this->google->email().$this->google->site()), self::SECONDS, $this->measure(...));
+        return Cache::remember($this->name(), self::SECONDS, $this->measure(...));
+    }
+
+    /** The next report asks Google again. */
+    public function forget(): void
+    {
+        Cache::forget($this->name());
+    }
+
+    private function name(): string
+    {
+        return 'search-console.figures.'.hash('xxh128', $this->google->email().$this->google->site());
     }
 
     /** @return Report */

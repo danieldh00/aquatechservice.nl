@@ -2,7 +2,7 @@
 import { router, useForm } from '@inertiajs/vue3'
 import type { Photo } from '../model'
 import { useUnsavedGuard } from '../unsaved'
-import { askDelete } from './ui/ask-confirm'
+import { askArchive } from './ui/ask-confirm'
 import HtmlEditor from './HtmlEditor.vue'
 import UiButton from './ui/UiButton.vue'
 import UiCard from './ui/UiCard.vue'
@@ -21,8 +21,7 @@ function save(): void {
 }
 
 async function remove(): Promise<void> {
-  const confirmed = await askDelete('Foto', 'De foto en de tekst erbij verdwijnen van de site.')
-  if (confirmed) router.delete(photo.destroyPath, { preserveScroll: true })
+  if (await askArchive('Foto')) router.delete(photo.destroyPath, { preserveScroll: true })
 }
 </script>
 

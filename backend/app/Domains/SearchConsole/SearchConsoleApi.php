@@ -12,7 +12,7 @@ use SensitiveParameter;
 
 /**
  * Google Search Console as a service account: Google does not allow a sign-in with a code for it, and a key does not
- * expire. Everything only reads, except own(): that makes the account an owner of the site.
+ * expire. Everything only reads, except own(), which makes the account an owner of the site, and submit() for the sitemap.
  */
 final readonly class SearchConsoleApi
 {
@@ -23,8 +23,11 @@ final readonly class SearchConsoleApi
 
     private const string SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
 
+    /** Only for submit(). Google has no smaller one for a sitemap. */
+    private const string WRITE_SCOPE = 'https://www.googleapis.com/auth/webmasters';
+
     /** Only for own(): to prove who has the site and to put it in the list of the account. */
-    private const string OWN_SCOPE = 'https://www.googleapis.com/auth/siteverification.verify_only https://www.googleapis.com/auth/webmasters';
+    private const string OWN_SCOPE = 'https://www.googleapis.com/auth/siteverification.verify_only '.self::WRITE_SCOPE;
 
     private const string VERIFY_URL = 'https://www.googleapis.com/siteVerification/v1/';
 
@@ -95,6 +98,20 @@ final readonly class SearchConsoleApi
         }
 
         $response = $this->change($token, 'PUT', self::URL.'webmasters/v3/sites/'.rawurlencode($url));
+        if (! $response->successful()) {
+            throw $this->failure($response);
+        }
+    }
+
+    /**
+     * Tells Google where the sitemap is, or that it has changed. Safe to repeat.
+     *
+     * @throws SearchConsoleFailed
+     */
+    public function submit(string $sitemap): void
+    {
+        $token = $this->token($this->email(), $this->settings->get(Settings::SEARCH_KEY), self::WRITE_SCOPE);
+        $response = $this->change($token, 'PUT', self::URL.'webmasters/v3/sites/'.rawurlencode($this->site()).'/sitemaps/'.rawurlencode($sitemap));
         if (! $response->successful()) {
             throw $this->failure($response);
         }

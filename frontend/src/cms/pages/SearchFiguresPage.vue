@@ -14,12 +14,20 @@ const props = defineProps<{
   connectPath: string
   indexPath: string
   connected: boolean
+  /** The property at Google, "sc-domain:aquatechservice.nl" for example. */
+  site: string
+  /** When the index was last asked for. */
+  checked: string | null
   report?: SearchReport | { error: string } | null
   pages: SearchPage[]
 }>()
 
 const report = computed(() => (props.report && 'now' in props.report ? props.report : null))
 const error = computed(() => (props.report && 'error' in props.report ? props.report.error : ''))
+/** Nobody saw the site in eight weeks: for this site that means that Google has not filled the property yet. */
+const empty = computed(
+  () => report.value?.now.impressions === 0 && report.value.before.impressions === 0,
+)
 const tiles = computed(() => {
   if (!report.value) return []
   const { now, before } = report.value
@@ -57,7 +65,11 @@ const promising = computed(() => chances(report.value?.queries ?? []))
   <Deferred v-else data="report">
     <template #fallback><p role="status">Cijfers ophalen bij Google…</p></template>
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
-    <template v-if="report">
+    <UiAlert v-if="empty"
+      >Google geeft nog geen cijfers voor {{ site }}. Bij een nieuwe koppeling duurt dat volgens
+      Google een paar dagen. Je hoeft niets te doen: ze komen hier vanzelf.</UiAlert
+    >
+    <template v-if="report && !empty">
       <dl class="tiles">
         <div v-for="tile in tiles" :key="tile.label" class="tile">
           <dt>{{ tile.label }}</dt>
@@ -83,10 +95,14 @@ const promising = computed(() => chances(report.value?.queries ?? []))
       <UiCard title="Pagina's in Google">
         <FiguresTable label="Pagina's" name="Pagina" :rows="report.pages" :pages="pages" />
       </UiCard>
+    </template>
+    <template v-if="report">
       <UiCard title="Sitemap">
+        <p class="hint">
+          De website dient de sitemap zelf in, en opnieuw als er pagina's bijkomen of verdwijnen.
+        </p>
         <p v-if="report.sitemaps.length === 0">
-          Er is geen sitemap ingediend. Doe dat in Search Console onder Sitemaps, met het adres
-          https://aquatechservice.nl/sitemap.xml.
+          Nog niet ingediend. Dat gebeurt vanzelf, meestal binnen een kwartier.
         </p>
         <ul v-else class="sitemaps">
           <li v-for="sitemap in report.sitemaps" :key="sitemap.path">
@@ -101,7 +117,7 @@ const promising = computed(() => chances(report.value?.queries ?? []))
       </UiCard>
     </template>
   </Deferred>
-  <IndexCard v-if="connected" :path="indexPath" :pages="pages" />
+  <IndexCard v-if="connected" :path="indexPath" :pages="pages" :checked="checked" />
 </template>
 
 <style scoped>

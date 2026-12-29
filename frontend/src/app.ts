@@ -1,6 +1,7 @@
 import { createSSRApp, createApp, h } from 'vue'
 import { createInertiaApp } from '@inertiajs/vue3'
 import { resolvePage } from './pages'
+import { countVisits } from './site/count-visit'
 import { handlePageLinks } from './site/navigation'
 // The libraries of the old site in the versions it used, in the order it loaded them.
 import '@fortawesome/fontawesome-free/css/all.min.css'
@@ -21,4 +22,7 @@ void createInertiaApp({
       .use(plugin)
       .mount(el)
   },
-}).then(handlePageLinks)
+}).then(() => {
+  handlePageLinks()
+  countVisits()
+})
