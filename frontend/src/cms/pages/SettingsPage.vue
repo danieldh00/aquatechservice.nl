@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { Head, useForm, usePage } from '@inertiajs/vue3'
-import type { CmsProps, FormField } from '../model'
+import type { CmsProps, Connection, FormField } from '../model'
 import { showFirstError, valuesOf } from '../values'
 import { useUnsavedGuard } from '../unsaved'
 import FormSections from '../components/FormSections.vue'
+import MicrosoftConnect from '../components/MicrosoftConnect.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiCard from '../components/ui/UiCard.vue'
@@ -15,6 +16,7 @@ const props = defineProps<{
   savePath: string
   testPath: string
   canTest: boolean
+  connection: Connection
   fields: FormField[]
 }>()
 
@@ -30,6 +32,13 @@ function save(): void {
     },
     onError: showFirstError,
   })
+}
+
+/** Shows what the connection has saved, and leaves what the user is typing in the other fields. */
+function showConnection(): void {
+  const saved = valuesOf(props.fields.filter((field) => field.name.startsWith('graph_')))
+  form.defaults(saved)
+  Object.assign(form, saved)
 }
 
 function sendTest(): void {
@@ -50,8 +59,13 @@ function sendTest(): void {
     worden nog niet gemaild.</UiAlert
   >
 
+  <MicrosoftConnect :connection="connection" :connected="canTest" @connected="showConnection" />
   <form class="stack" novalidate @submit.prevent="save">
-    <FormSections :form="form" :fields="fields" />
+    <FormSections
+      :form="form"
+      :fields="fields"
+      :closed="['Microsoft 365 met een eigen app-registratie']"
+    />
     <div><UiButton type="submit" variant="primary" :busy="form.processing">Opslaan</UiButton></div>
   </form>
 

@@ -10,6 +10,7 @@ use App\Domains\Settings\Settings;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -27,6 +28,11 @@ final readonly class SettingsController
             'savePath' => self::PATH,
             'testPath' => self::PATH.'/testmail',
             'canTest' => $mailer->isReady(),
+            'connection' => [
+                'path' => GraphSetupController::PATH,
+                'sender' => $this->settings->get(Settings::SENDER),
+                ...$this->secretUntil(),
+            ],
             'fields' => array_map(fn (Field $field): array => [
                 ...$field->toArray(),
                 'value' => in_array($field->name, Settings::SECRETS, true) ? '' : $this->settings->get($field->name),
@@ -66,6 +72,10 @@ final readonly class SettingsController
                 $values[$field->name] = $value;
             }
         }
+        if (isset($values[Settings::CLIENT_SECRET])) {
+            // Typed in by hand: until when it works is only known in Entra ID.
+            $values[Settings::CLIENT_SECRET_UNTIL] = '';
+        }
         $this->settings->save($values);
 
         return back()->with('status', 'De instellingen zijn opgeslagen.');
@@ -88,11 +98,23 @@ final readonly class SettingsController
         return back()->with('status', "De testmail aan {$to} is door Microsoft 365 aangenomen.");
     }
 
+    /** @return array{until: string|null, endsSoon: bool} */
+    private function secretUntil(): array
+    {
+        $saved = $this->settings->get(Settings::CLIENT_SECRET_UNTIL);
+        if ($saved === '') {
+            return ['until' => null, 'endsSoon' => false];
+        }
+        $until = Date::parse($saved);
+
+        return ['until' => $until->format('d-m-Y'), 'endsSoon' => $until->isBefore(now()->addMonth())];
+    }
+
     /** @return list<Field> */
     private function fields(): array
     {
         $contact = 'Contactformulier';
-        $graph = 'Microsoft 365';
+        $graph = 'Microsoft 365 met een eigen app-registratie';
         $measuring = 'Metingen';
 
         return [

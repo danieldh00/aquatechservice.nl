@@ -34,6 +34,14 @@ export interface Row {
   destroyPath: string | null
 }
 
+/** The connection with Microsoft 365: where to make it, and until when it works ('d-m-Y'). */
+export interface Connection {
+  path: string
+  sender: string
+  until: string | null
+  endsSoon: boolean
+}
+
 /** What the CMS shows with a sent contact form. */
 export interface ContactInfo {
   photo: string | null

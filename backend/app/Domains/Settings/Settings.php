@@ -25,6 +25,9 @@ final class Settings
 
     public const string CLIENT_SECRET = 'graph_client_secret';
 
+    /** The last day of the secret, as 2026-12-31; '' when it is not known. */
+    public const string CLIENT_SECRET_UNTIL = 'graph_client_secret_until';
+
     public const string SENDER = 'graph_sender';
 
     public const string ANALYTICS_ID = 'google_analytics_id';

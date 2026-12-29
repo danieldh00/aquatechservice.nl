@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Http;
 
 /**
  * Sends mail through Microsoft Graph, as an app (client credentials) and from one mailbox. The app needs the permission
- * Mail.Send for that mailbox; ops/graph-mail.ps1 sets that up, for that mailbox only.
+ * Mail.Send; GraphSetup makes it.
  */
 final readonly class GraphMailer
 {
