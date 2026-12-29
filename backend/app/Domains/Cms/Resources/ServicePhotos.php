@@ -13,7 +13,8 @@ final class ServicePhotos extends Resource
     /** @return Builder<ServicePhoto> */
     public function query(): Builder
     {
-        return ServicePhoto::query()->with('service');
+        // The photos of an archived service are away with it.
+        return ServicePhoto::query()->with('service')->whereHas('service');
     }
 
     public function singular(): string

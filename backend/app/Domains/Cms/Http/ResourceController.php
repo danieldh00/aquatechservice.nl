@@ -36,14 +36,8 @@ final readonly class ResourceController
         }
         $resource->sort($query);
         $items = $query->paginate($resource->perPage())->withQueryString();
-        if ($items->currentPage() > $items->lastPage()) {
-            // The last page is gone, for example because everything on it was just deleted.
-            $request->session()->reflash();
 
-            return redirect($items->url($items->lastPage()));
-        }
-
-        return Inertia::render('ResourceIndex', [
+        return Pager::lastPage($request, $items) ?? Inertia::render('ResourceIndex', [
             'title' => $resource->plural(),
             'singular' => $resource->singular(),
             'path' => $resource->indexPath(),
@@ -74,13 +68,7 @@ final readonly class ResourceController
                 'editPath' => $resource->editPath($this->id($item)),
                 'destroyPath' => $resource->destroyPath($this->id($item)),
             ], array_values($items->items())),
-            'pages' => [
-                'current' => $items->currentPage(),
-                'last' => $items->lastPage(),
-                'from' => $items->firstItem() ?? 0,
-                'to' => $items->lastItem() ?? 0,
-                'total' => $items->total(),
-            ],
+            'pages' => Pager::props($items),
         ]);
     }
 
@@ -123,7 +111,7 @@ final readonly class ResourceController
         abort_if($resource->destroyPath($id) === null, 403);
         $item->delete();
 
-        return $this->toList($resource)->with('status', "{$resource->singular()} is verwijderd.");
+        return $this->toList($resource)->with('status', "{$resource->singular()} staat nu in het archief.");
     }
 
     public function destroyMany(Request $request): RedirectResponse
@@ -135,12 +123,12 @@ final readonly class ResourceController
             'ids' => ['required', 'array', 'max:100'],
             'ids.*' => ['integer', 'between:1,999999999'],
         ]);
-        // One by one, so what belongs to an item (its photo) goes along.
+        // One by one, for the events of the model.
         $items = $resource->query()->whereKey($request->array('ids'))->get();
         $items->each(static fn (Model $item): ?bool => $item->delete());
         $count = $items->count();
 
-        return $this->toList($resource)->with('status', $count.' '.($count === 1 ? $words['one'] : $words['many']).' verwijderd.');
+        return $this->toList($resource)->with('status', $count.' '.($count === 1 ? $words['one'] : $words['many']).' naar het archief verplaatst.');
     }
 
     /** Back to the list, with the same search and page when that is where the request came from. */

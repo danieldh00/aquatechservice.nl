@@ -97,7 +97,7 @@ final class Users extends Resource
         $request->merge(['email' => $request->string('email')->lower()->toString()]);
 
         return [
-            'email' => ['email:rfc,filter', Rule::unique('users')->ignore($item?->getKey())],
+            'email' => ['email:rfc,filter', Rule::unique('users')->withoutTrashed()->ignore($item?->getKey())],
             'password' => [...($item === null ? ['required'] : []), Password::min(12)],
             self::OWN_PASSWORD => [new OwnPassword],
         ];

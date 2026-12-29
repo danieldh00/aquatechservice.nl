@@ -13,7 +13,8 @@ final class ContactRequestController
 {
     public function photo(int $id): StreamedResponse
     {
-        $path = ContactRequest::query()->findOrFail($id)->photo;
+        // The archive shows it too.
+        $path = ContactRequest::withTrashed()->findOrFail($id)->photo;
         $disk = Storage::disk('local');
         if ($path === null || ! $disk->exists($path)) {
             abort(404);

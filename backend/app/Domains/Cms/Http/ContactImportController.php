@@ -27,7 +27,8 @@ final class ContactImportController
             'path' => ContactRequests::IMPORT,
             'indexPath' => (new ContactRequests)->indexPath(),
             'known' => ContactRequest::query()->whereNotNull('old_id')->pluck('old_id'),
-            'deleted' => DB::table(ContactRequest::DELETED_OLD)->pluck('old_id'),
+            'deleted' => DB::table(ContactRequest::DELETED_OLD)->pluck('old_id')
+                ->merge(ContactRequest::onlyTrashed()->whereNotNull('old_id')->pluck('old_id')),
         ]);
     }
 
@@ -48,7 +49,7 @@ final class ContactImportController
             'phone' => 'telefoon', 'address' => 'adres', 'message' => 'bericht', 'photo' => 'foto', 'sent_at' => 'datum',
         ]);
         $oldId = $request->integer('old_id');
-        if (ContactRequest::query()->where('old_id', $oldId)->exists()
+        if (ContactRequest::withTrashed()->where('old_id', $oldId)->exists()
             || DB::table(ContactRequest::DELETED_OLD)->where('old_id', $oldId)->exists()) {
             return response()->json(['added' => false]);
         }
