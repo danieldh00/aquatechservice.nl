@@ -19,7 +19,7 @@ in the project, and name it here only once the solution is live.
 | Containers | Does each have a limit on memory and log, and does the site survive many visitors at once? | `ops/smoke-test.sh` |
 
 A new kind of abuse gets an automated test, in the same pull request as the solution, that fails without that solution (try it).
-Keep them short: the general ones are in `backend/tests/Feature/Abuse/` (about 12 seconds) and at the end of `ops/smoke-test.sh`
+Keep them short: the general ones are in `backend/tests/Feature/Abuse/` (about 10 seconds) and at the end of `ops/smoke-test.sh`
 (about 10 seconds). What cannot be tested automatically goes in the pull request text: what was tried and what happened.
 
 ## On the test site, before every release

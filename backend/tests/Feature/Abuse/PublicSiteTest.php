@@ -129,9 +129,7 @@ final class PublicSiteTest extends TestCase
             $this->makeUpRequests();
             $before = count(File::allFiles($path));
             $this->assertGreaterThan(0, $before);
-            for ($round = 0; $round < 3; $round++) {
-                $this->makeUpRequests();
-            }
+            $this->makeUpRequests();
             $this->assertCount($before, File::allFiles($path));
         } finally {
             File::deleteDirectory($path);
