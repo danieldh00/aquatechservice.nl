@@ -9,6 +9,8 @@ import UiCard from './ui/UiCard.vue'
 const { fields, form } = defineProps<{
   form: InertiaForm<Record<string, string | File | null>>
   fields: FormField[]
+  /** Without opening and closing the cards that have a title. */
+  flat?: boolean
 }>()
 
 const values = computed(() => form as Record<string, string | File | null>)
@@ -26,7 +28,7 @@ const sections = computed(() =>
     v-for="section in sections"
     :key="section.name"
     :title="section.name || undefined"
-    :folds="section.name !== ''"
+    :folds="!flat && section.name !== ''"
     :start-open="section.name !== 'Zoekmachines'"
   >
     <FieldInput

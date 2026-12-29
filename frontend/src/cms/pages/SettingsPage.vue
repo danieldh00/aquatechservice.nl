@@ -1,27 +1,24 @@
 <script setup lang="ts">
-import { Head, useForm, usePage } from '@inertiajs/vue3'
-import type { CmsProps, Connection, FormField } from '../model'
+import { Head, Link, useForm } from '@inertiajs/vue3'
+import type { FormField } from '../model'
 import { showFirstError, valuesOf } from '../values'
 import { useUnsavedGuard } from '../unsaved'
 import FormSections from '../components/FormSections.vue'
-import MicrosoftConnect from '../components/MicrosoftConnect.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
 import UiButton from '../components/ui/UiButton.vue'
-import UiCard from '../components/ui/UiCard.vue'
-import UiField from '../components/ui/UiField.vue'
-import UiInput from '../components/ui/UiInput.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 
+/** One screen of settings; which fields it has comes from Laravel. */
 const props = defineProps<{
+  title: string
+  subtitle: string
   savePath: string
-  testPath: string
-  canTest: boolean
-  connection: Connection
+  /** Where to connect Microsoft 365, on a screen that needs it while it is not connected. */
+  connectPath: string | null
   fields: FormField[]
 }>()
 
 const form = useForm(valuesOf(props.fields))
-const test = useForm({ to: usePage<CmsProps>().props.user?.email ?? '' })
 useUnsavedGuard(() => form.isDirty)
 
 function save(): void {
@@ -33,50 +30,29 @@ function save(): void {
     onError: showFirstError,
   })
 }
-
-function sendTest(): void {
-  test.post(props.testPath, { preserveScroll: 'errors' })
-}
 </script>
 
 <template>
-  <Head title="Instellingen" />
-  <UiPageHeader title="Instellingen">
-    <template #actions>
-      <UiButton variant="primary" :busy="form.processing" @click="save">Opslaan</UiButton>
-    </template>
-  </UiPageHeader>
-  <UiAlert v-if="form.hasErrors" tone="error">Niet opgeslagen: kijk de rode meldingen na.</UiAlert>
-  <UiAlert v-if="!canTest" tone="warning"
+  <Head :title="title" />
+  <UiPageHeader :title="title" :subtitle="subtitle" />
+  <UiAlert v-if="connectPath" tone="warning"
     >Microsoft 365 is nog niet gekoppeld. Aanvragen komen wel binnen onder Contactformulier, maar
-    worden nog niet gemaild.</UiAlert
+    worden nog niet gemaild. <Link :href="connectPath">Nu koppelen</Link></UiAlert
   >
-
-  <MicrosoftConnect :connection="connection" :connected="canTest" />
   <form class="stack" novalidate @submit.prevent="save">
-    <FormSections :form="form" :fields="fields" />
-    <div><UiButton type="submit" variant="primary" :busy="form.processing">Opslaan</UiButton></div>
-  </form>
-
-  <form novalidate @submit.prevent="sendTest">
-    <UiCard title="Koppeling testen">
-      <UiField
-        v-slot="{ id, describedBy, invalid }"
-        label="Testmail naar"
-        hint="Gebruikt de opgeslagen instellingen."
-        :error="test.errors.to"
-      >
-        <UiInput
-          :id="id"
-          v-model="test.to"
-          type="email"
-          :described-by="describedBy"
-          :invalid="invalid"
-        />
-      </UiField>
-      <UiButton type="submit" :busy="test.processing" :disabled="!canTest"
-        >Testmail sturen</UiButton
-      >
-    </UiCard>
+    <FormSections :form="form" :fields="fields" flat />
+    <UiAlert v-if="form.hasErrors" tone="error"
+      >Niet opgeslagen: kijk de rode meldingen na.</UiAlert
+    >
+    <div class="actions">
+      <UiButton type="submit" variant="primary" :busy="form.processing">Opslaan</UiButton>
+    </div>
   </form>
 </template>
+
+<style scoped>
+.actions {
+  display: flex;
+  justify-content: flex-end;
+}
+</style>

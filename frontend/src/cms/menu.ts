@@ -62,25 +62,11 @@ export const CONTACT: MenuItem[] = [
   },
 ]
 
-export const USERS: MenuItem = {
-  label: 'Gebruikers',
-  path: '/gebruikers',
-  under: ['/gebruikers'],
-  icon: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M16 4.3a4 4 0 0 1 0 7.4"/><path d="M18.5 15.6c2.2.8 3.5 2.6 3.5 5.4"/>',
-}
-
 export const SETTINGS: MenuItem = {
   label: 'Instellingen',
   path: '/instellingen',
-  under: ['/instellingen'],
+  under: ['/instellingen', '/gebruikers', '/updates'],
   icon: '<path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="8" cy="17" r="2"/>',
-}
-
-export const UPDATES: MenuItem = {
-  label: 'Versie en updates',
-  path: '/updates',
-  under: ['/updates'],
-  icon: '<path d="M20 11a8 8 0 0 0-14.3-4L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4L20 15"/><path d="M20 20v-5h-5"/>',
 }
 
 export const SITE_ICON =
@@ -88,7 +74,43 @@ export const SITE_ICON =
 
 /** The menu item an address belongs to. */
 export function currentItem(url: string): MenuItem | undefined {
-  return [DASHBOARD, ...CONTENT, ...CONTACT, USERS, SETTINGS, UPDATES].find((item) =>
+  return [DASHBOARD, ...CONTENT, ...CONTACT, SETTINGS].find((item) =>
     item.under.some((start) => url.startsWith(start)),
   )
+}
+
+export interface SettingsGroup {
+  title: string
+  items: { label: string; path: string }[]
+}
+
+/** The menu inside Instellingen, with the groups and names of the Aquatech Hub. */
+export const SETTINGS_MENU: SettingsGroup[] = [
+  {
+    title: 'Website',
+    items: [
+      { label: 'Contactformulier', path: '/instellingen' },
+      { label: 'Google Analytics', path: '/instellingen/metingen' },
+    ],
+  },
+  {
+    title: 'Organisatie & gebruikers',
+    items: [{ label: 'Gebruikers', path: '/gebruikers' }],
+  },
+  {
+    title: 'Koppelingen',
+    items: [{ label: 'Microsoft 365 (mail)', path: '/instellingen/microsoft' }],
+  },
+  {
+    title: 'Systeem',
+    items: [{ label: 'Versie en updates', path: '/updates' }],
+  },
+]
+
+/** The path in the menu of Instellingen an address belongs to: the longest one that fits. */
+export function currentSetting(url: string): string | undefined {
+  const path = url.replace(/[?#].*$/, '')
+  return SETTINGS_MENU.flatMap((group) => group.items.map((item) => item.path))
+    .filter((start) => path === start || path.startsWith(`${start}/`))
+    .sort((a, b) => b.length - a.length)[0]
 }

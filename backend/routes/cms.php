@@ -26,8 +26,11 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::get('/profiel', [AccountController::class, 'edit']);
     Route::post('/profiel', [AccountController::class, 'update']);
-    Route::get(SettingsController::PATH, [SettingsController::class, 'edit']);
-    Route::post(SettingsController::PATH, [SettingsController::class, 'update']);
+    Route::get(SettingsController::PATH, [SettingsController::class, 'contact']);
+    Route::post(SettingsController::PATH, [SettingsController::class, 'saveContact']);
+    Route::get(SettingsController::MEASURING, [SettingsController::class, 'measuring']);
+    Route::post(SettingsController::MEASURING, [SettingsController::class, 'saveMeasuring']);
+    Route::get(GraphSetupController::PATH, [SettingsController::class, 'microsoft']);
     Route::post(SettingsController::PATH.'/testmail', [SettingsController::class, 'test']);
     Route::post(GraphSetupController::PATH, [GraphSetupController::class, 'start'])->middleware('throttle:10,10');
     Route::post(GraphSetupController::PATH.'/afronden', [GraphSetupController::class, 'finish']);

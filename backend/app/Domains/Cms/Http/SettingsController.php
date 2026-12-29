@@ -16,17 +16,46 @@ use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** The screen Instellingen: the contact form, the connection with Microsoft 365 and the measuring. */
+/** The screens under Instellingen: the contact form, the measuring and the connection with Microsoft 365. */
 final readonly class SettingsController
 {
     public const string PATH = '/instellingen';
 
+    public const string MEASURING = self::PATH.'/metingen';
+
     public function __construct(private Settings $settings) {}
 
-    public function edit(GraphMailer $mailer, GraphSetup $setup): Response
+    public function contact(GraphMailer $mailer): Response
     {
-        return Inertia::render('SettingsPage', [
-            'savePath' => self::PATH,
+        return $this->screen('Contactformulier', 'Wie een aanvraag krijgt en wat de bezoeker terugkrijgt.', self::PATH, $this->contactFields(), $mailer->isReady() ? null : GraphSetupController::PATH);
+    }
+
+    public function saveContact(Request $request): RedirectResponse
+    {
+        return $this->save($request, $this->contactFields(), [Settings::RECIPIENTS => [
+            static function (string $name, string $value, Closure $fail): void {
+                foreach (Settings::addresses($value) as $address) {
+                    if (filter_var($address, FILTER_VALIDATE_EMAIL) === false) {
+                        $fail("{$address} is geen geldig e-mailadres.");
+                    }
+                }
+            },
+        ]]);
+    }
+
+    public function measuring(): Response
+    {
+        return $this->screen('Google Analytics', 'Meet het bezoek aan de site.', self::MEASURING, $this->measuringFields());
+    }
+
+    public function saveMeasuring(Request $request): RedirectResponse
+    {
+        return $this->save($request, $this->measuringFields(), [Settings::ANALYTICS_ID => ['regex:/^G-[A-Z0-9]+$/']]);
+    }
+
+    public function microsoft(GraphMailer $mailer, GraphSetup $setup): Response
+    {
+        return Inertia::render('MicrosoftPage', [
             'testPath' => self::PATH.'/testmail',
             'canTest' => $mailer->isReady(),
             'connection' => [
@@ -35,39 +64,7 @@ final readonly class SettingsController
                 'commands' => $setup->commands(),
                 ...$this->secretUntil(),
             ],
-            'fields' => array_map(fn (Field $field): array => [
-                ...$field->toArray(),
-                'value' => $this->settings->get($field->name),
-                'locked' => false,
-            ], $this->fields()),
         ]);
-    }
-
-    public function update(Request $request): RedirectResponse
-    {
-        $rules = [];
-        $labels = [];
-        foreach ($this->fields() as $field) {
-            $rules[$field->name] = ['nullable', ...$field->rules];
-            $labels[$field->name] = $field->label;
-        }
-        $rules[Settings::RECIPIENTS][] = static function (string $name, string $value, Closure $fail): void {
-            foreach (Settings::addresses($value) as $address) {
-                if (filter_var($address, FILTER_VALIDATE_EMAIL) === false) {
-                    $fail("{$address} is geen geldig e-mailadres.");
-                }
-            }
-        };
-        array_push($rules[Settings::ANALYTICS_ID], 'regex:/^G-[A-Z0-9]+$/');
-        $request->validate($rules, attributes: $labels);
-
-        $values = [];
-        foreach ($this->fields() as $field) {
-            $values[$field->name] = trim($request->string($field->name)->toString());
-        }
-        $this->settings->save($values);
-
-        return back()->with('status', 'De instellingen zijn opgeslagen.');
     }
 
     /** With the saved settings, to one address, with the answer of Microsoft on the screen. */
@@ -99,23 +96,67 @@ final readonly class SettingsController
         return ['until' => $until->format('d-m-Y'), 'endsSoon' => $until->isBefore(now()->addMonth())];
     }
 
-    /**
-     * Without the connection with Microsoft 365: only signing in fills that.
-     *
-     * @return list<Field>
-     */
-    private function fields(): array
+    /** @param  list<Field>  $fields */
+    private function screen(string $title, string $subtitle, string $path, array $fields, ?string $connectPath = null): Response
     {
-        $contact = 'Contactformulier';
-        $measuring = 'Metingen';
+        return Inertia::render('SettingsPage', [
+            'title' => $title,
+            'subtitle' => $subtitle,
+            'savePath' => $path,
+            'connectPath' => $connectPath,
+            'fields' => array_map(fn (Field $field): array => [
+                ...$field->toArray(),
+                'value' => $this->settings->get($field->name),
+                'locked' => false,
+            ], $fields),
+        ]);
+    }
+
+    /**
+     * Saves only the fields of one screen; the others stay as they are.
+     *
+     * @param  list<Field>  $fields
+     * @param  array<string, list<mixed>>  $extraRules
+     */
+    private function save(Request $request, array $fields, array $extraRules): RedirectResponse
+    {
+        $rules = [];
+        $labels = [];
+        foreach ($fields as $field) {
+            $rules[$field->name] = ['nullable', ...$field->rules, ...($extraRules[$field->name] ?? [])];
+            $labels[$field->name] = $field->label;
+        }
+        $request->validate($rules, attributes: $labels);
+
+        $values = [];
+        foreach ($fields as $field) {
+            $values[$field->name] = trim($request->string($field->name)->toString());
+        }
+        $this->settings->save($values);
+
+        return back()->with('status', 'De instellingen zijn opgeslagen.');
+    }
+
+    /** @return list<Field> */
+    private function contactFields(): array
+    {
+        $request = 'Aanvraag';
+        $copy = 'Kopie voor de bezoeker';
 
         return [
-            Field::textarea(Settings::RECIPIENTS, 'Aanvragen mailen naar', section: $contact, hint: 'Een of meer e-mailadressen, elk op een eigen regel.'),
-            Field::text(Settings::SUBJECT, 'Onderwerp', section: $contact, hint: 'De naam van de bezoeker komt erachter.'),
-            Field::checkbox(Settings::SEND_COPY, 'De bezoeker krijgt een kopie', section: $contact),
-            Field::text(Settings::COPY_SUBJECT, 'Onderwerp van de kopie', section: $contact),
-            Field::textarea(Settings::COPY_TEXT, 'Tekst boven de kopie', section: $contact),
-            Field::text(Settings::ANALYTICS_ID, 'Google Analytics', section: $measuring, hint: 'Begint met G-. Leeg is uit. Meet alleen op aquatechservice.nl, niet op een testadres.'),
+            Field::textarea(Settings::RECIPIENTS, 'Aanvragen mailen naar', section: $request, hint: 'Een of meer e-mailadressen, elk op een eigen regel.'),
+            Field::text(Settings::SUBJECT, 'Onderwerp', section: $request, hint: 'De naam van de bezoeker komt erachter.'),
+            Field::checkbox(Settings::SEND_COPY, 'De bezoeker krijgt een kopie', section: $copy),
+            Field::text(Settings::COPY_SUBJECT, 'Onderwerp van de kopie', section: $copy),
+            Field::textarea(Settings::COPY_TEXT, 'Tekst boven de kopie', section: $copy),
+        ];
+    }
+
+    /** @return list<Field> */
+    private function measuringFields(): array
+    {
+        return [
+            Field::text(Settings::ANALYTICS_ID, 'Meet-ID', hint: 'Begint met G-. Leeg is uit. Meet alleen op aquatechservice.nl, niet op een testadres.'),
         ];
     }
 }
