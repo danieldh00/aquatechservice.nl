@@ -60,7 +60,9 @@ async function copy(): Promise<void> {
       </ul>
       <div class="buttons">
         <UiButton @click="copy">Kopiëren</UiButton>
-        <UiButton variant="primary" @click="router.visit('/dashboard')">Ik heb ze bewaard</UiButton>
+        <UiButton variant="primary" @click="router.visit('/dashboard', { replace: true })"
+          >Ik heb ze bewaard</UiButton
+        >
         <span role="status">{{ copied }}</span>
       </div>
     </template>

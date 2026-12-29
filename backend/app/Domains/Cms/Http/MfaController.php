@@ -2,6 +2,7 @@
 
 namespace App\Domains\Cms\Http;
 
+use App\Domains\Cms\AccountMails;
 use App\Domains\Cms\Mfa;
 use App\Domains\Cms\OwnPassword;
 use App\Domains\Cms\User;
@@ -24,7 +25,7 @@ final readonly class MfaController
     /** Shows the recovery codes on the next screen, and only there. */
     private const string SHOW_CODES = 'mfa_show_codes';
 
-    public function __construct(private Mfa $mfa) {}
+    public function __construct(private Mfa $mfa, private AccountMails $mails) {}
 
     /** @return array{enabled: bool, recoveryLeft: int, setup: array{qr: string, key: string}|null, codes: list<string>|null} */
     public function props(Request $request, User $user): array
@@ -62,6 +63,7 @@ final readonly class MfaController
         if ($secret === null) {
             return redirect(AccountController::PATH)->withErrors(['session' => 'Het instellen was verlopen. Begin opnieuw.']);
         }
+        $what = $user->hasMfa() ? 'De telefoon voor MFA is gewijzigd.' : 'MFA is ingesteld.';
         $this->mfa->turnOn($user, $secret, $request->string('code')->toString());
         $request->session()->forget(self::SETUP);
         // Browsers that were remembered with only a password have to sign in again; this one goes on.
@@ -70,6 +72,8 @@ final readonly class MfaController
         $user->save();
         Auth::login($user, $remembered);
         $request->session()->regenerate();
+
+        $this->mails->changed($user, $what);
 
         return redirect(AccountController::PATH)->with(self::SHOW_CODES, true);
     }
@@ -87,18 +91,20 @@ final readonly class MfaController
     {
         abort_if($id === $user->id, 403);
         $colleague = User::query()->findOrFail($id);
-        $request->validate(['own_password' => ['required', new OwnPassword]]);
+        $this->confirmUser($request, $user, 'own_password');
         $colleague->removeMfa();
+        $colleague->unlinkMicrosoft();
         $colleague->save();
+        $this->mails->changed($colleague, "{$user->name} heeft MFA van je account uitgezet. Een gekoppeld Microsoft-account is ontkoppeld.");
 
-        return back()->with('status', "MFA van {$colleague->name} is uitgezet. Bij de volgende keer inloggen wordt het opnieuw ingesteld.");
+        return back()->with('status', "MFA van {$colleague->name} is uitgezet en een Microsoft-account is ontkoppeld. Bij de volgende keer inloggen wordt het opnieuw ingesteld.");
     }
 
     /** An open session is not enough to change how somebody signs in: that takes the password and, when there is one, a code. */
-    public function confirmUser(Request $request, User $user): void
+    public function confirmUser(Request $request, User $user, string $password = 'current_password'): void
     {
         $request->validate([
-            'current_password' => ['required', new OwnPassword],
+            $password => ['required', new OwnPassword],
             'code' => [$user->hasMfa() ? 'required' : 'nullable', 'string', 'max:50'],
         ]);
         if ($user->hasMfa()) {

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Cms\Resources;
 
+use App\Domains\Cms\Mfa;
 use App\Domains\Cms\OwnPassword;
 use App\Domains\Cms\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -70,7 +71,7 @@ final class Users extends Resource
 
     public function columns(): array
     {
-        return ['name' => 'Naam', 'email' => 'E-mailadres', 'mfa' => 'MFA', 'since' => 'Toegevoegd'];
+        return ['name' => 'Naam', 'email' => 'E-mailadres', 'mfa' => 'MFA', 'microsoft' => 'Microsoft', 'since' => 'Toegevoegd'];
     }
 
     public function row(Model $item): array
@@ -79,6 +80,7 @@ final class Users extends Resource
             'name' => $item->name.($item->id === Auth::id() ? ' (jij)' : ''),
             'email' => $item->email,
             'mfa' => $item->hasMfa() ? 'Aan' : 'Nog niet ingesteld',
+            'microsoft' => $item->microsoft_id === null ? 'Niet gekoppeld' : (string) $item->microsoft_name,
             'since' => $item->created_at?->timezone('Europe/Amsterdam')->format('d-m-Y'),
         ] : [];
     }
@@ -90,7 +92,24 @@ final class Users extends Resource
             Field::text('email', 'E-mailadres', required: true, hint: 'Hiermee logt de gebruiker in.'),
             Field::password('password', 'Wachtwoord', hint: 'Minstens 12 tekens. Bij een bestaande gebruiker: leeg laten om het wachtwoord te houden.'),
             Field::password(self::OWN_PASSWORD, 'Je eigen wachtwoord', hint: 'Ter controle, omdat je iemand toegang geeft.', required: true, saved: false),
+            ...($this->me()?->hasMfa() === true ? [Field::code('code', 'Je eigen code uit de app of herstelcode')] : []),
         ];
+    }
+
+    /** Last, as a code works only once. */
+    public function confirm(Request $request): void
+    {
+        $user = $this->me();
+        if ($user !== null && $user->hasMfa()) {
+            app(Mfa::class)->check($user, $request->string('code')->toString());
+        }
+    }
+
+    private function me(): ?User
+    {
+        $user = Auth::user();
+
+        return $user instanceof User ? $user : null;
     }
 
     public function extraProps(Model $item): array

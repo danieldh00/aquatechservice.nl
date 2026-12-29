@@ -102,6 +102,9 @@ abstract class Resource
         return [];
     }
 
+    /** Runs once everything that was filled in is right, just before it is saved. */
+    public function confirm(Request $request): void {}
+
     /** @return array<string, mixed> Extra data for the form of an existing item. */
     public function extraProps(Model $item): array
     {

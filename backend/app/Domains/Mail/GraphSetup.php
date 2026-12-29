@@ -128,7 +128,7 @@ final readonly class GraphSetup
         if (preg_match(self::GUID, $app) !== 1 || preg_match(self::GUID, $client) !== 1 || preg_match(self::PLAIN_ADDRESS, $sender) !== 1) {
             return null;
         }
-        $name = self::APP_NAME;
+        $name = $this->appName();
         $scope = "{$name} - {$sender}";
 
         return implode("\n", [
@@ -138,6 +138,17 @@ final readonly class GraphSetup
             "New-ManagementRoleAssignment -App '{$app}' -Role 'Application Mail.Send' -CustomResourceScope '{$scope}'",
             "Test-ServicePrincipalAuthorization -Identity '{$app}' -Resource '{$sender}'",
         ]);
+    }
+
+    /** The test site has an app of its own, so that connecting it never touches the permission that live mails with. */
+    private function appName(): string
+    {
+        $host = parse_url(config()->string('app.url'), PHP_URL_HOST);
+        if (! is_string($host) || in_array($host, config()->array('site.hosts'), true) || preg_match('/^[a-z0-9.-]+$/iD', $host) !== 1) {
+            return self::APP_NAME;
+        }
+
+        return self::APP_NAME." ({$host})";
     }
 
     public function cancel(int $user): void
@@ -171,7 +182,7 @@ final readonly class GraphSetup
 
     /**
      * Makes what is needed in the tenant of the administrator. An app that was made here before is used again, with a new
-     * secret; its other secrets stay, as another copy of the site can use them.
+     * secret; its other secrets stay, as a copy of the site can use them.
      *
      * @return array<string, string> Settings
      */
@@ -189,16 +200,16 @@ final readonly class GraphSetup
         }
 
         $doing = 'het zoeken naar de app';
-        $found = $this->graph($token, $doing, "/applications?\$filter=displayName eq '".self::APP_NAME."'&\$select=id,appId,tags,web");
+        $found = $this->graph($token, $doing, "/applications?\$filter=displayName eq '".$this->appName()."'&\$select=id,appId,tags,web");
         $apps = $found->collect('value');
         if ($apps->count() > 1 || ($apps->count() === 1 && ! in_array(self::APP_TAG, (array) $found->json('value.0.tags'), true))) {
-            throw new MailFailed('In deze Microsoft-omgeving staat al een app met de naam "'.self::APP_NAME.'" die niet door deze website is gemaakt. Hernoem of verwijder die in Entra ID en probeer het opnieuw.');
+            throw new MailFailed('In deze Microsoft-omgeving staat al een app met de naam "'.$this->appName().'" die niet door deze website is gemaakt. Hernoem of verwijder die in Entra ID en probeer het opnieuw.');
         }
         $at = 'value.0.';
         if ($apps->isEmpty()) {
             $at = '';
             $found = $this->graph($token, 'het aanmaken van de app', '/applications', [
-                'displayName' => self::APP_NAME,
+                'displayName' => $this->appName(),
                 'signInAudience' => 'AzureADMyOrg',
                 'tags' => [self::APP_TAG],
                 'requiredResourceAccess' => $limited ? [] : [['resourceAppId' => self::GRAPH_APP_ID, 'resourceAccess' => [['id' => $roleId, 'type' => 'Role']]]],
@@ -207,7 +218,7 @@ final readonly class GraphSetup
         $application = $this->id($found, "{$at}id");
         $client = $this->id($found, "{$at}appId");
 
-        // Another copy of the site can use the same app, so its addresses stay.
+        // Addresses that somebody added by hand stay.
         $callbacks = MicrosoftLogin::callbacks();
         if ($callbacks !== []) {
             $known = array_filter((array) $found->json("{$at}web.redirectUris"), is_string(...));

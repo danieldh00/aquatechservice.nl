@@ -4,12 +4,16 @@ namespace Tests\Feature\Cms;
 
 use App\Domains\Cms\Http\RequireMfa;
 use App\Domains\Cms\User;
+use App\Domains\Settings\Settings;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use PragmaRX\Google2FA\Google2FA;
@@ -111,7 +115,7 @@ final class MfaTest extends TestCase
         for ($i = 0; $i < 5; $i++) {
             // Giving the password again does not give new tries.
             $this->login();
-            $this->post('/login/code', ['code' => 'fout'])->assertSessionHasErrors(['code' => 'Deze code klopt niet of is al gebruikt.']);
+            $this->post('/login/code', ['code' => '000000'])->assertSessionHasErrors(['code' => 'Deze code klopt niet of is al gebruikt.']);
         }
         $this->post('/login/code', ['code' => $this->code((string) $user->mfa_secret)])
             ->assertSessionHasErrors(['code' => 'Te veel pogingen. Probeer het over 5 minuten opnieuw.']);
@@ -157,7 +161,9 @@ final class MfaTest extends TestCase
     public function test_the_way_back_in_without_phone_and_codes(): void
     {
         $user = $this->withMfa();
+        $user->update(['microsoft_tenant_id' => Str::uuid()->toString(), 'microsoft_id' => Str::uuid()->toString(), 'microsoft_name' => 'naam']);
         $this->assertSame(0, Artisan::call('cms:gebruiker', ['email' => $user->email]));
+        $this->assertNull($user->refresh()->microsoft_id);
         $output = Artisan::output();
         $this->assertStringContainsString('MFA is uitgezet', $output);
         $this->assertSame(1, preg_match('/^Wachtwoord: (\S+)/m', $output, $match));
@@ -217,10 +223,60 @@ final class MfaTest extends TestCase
         $this->get("/gebruikers/{$colleague->id}")->assertInertia(static fn (AssertableInertia $page) => $page->where('mfaPath', "/gebruikers/{$colleague->id}/mfa"));
         $this->delete("/gebruikers/{$colleague->id}/mfa", ['own_password' => 'fout'])->assertSessionHasErrors('own_password');
         $this->assertTrue($colleague->refresh()->hasMfa());
-        $this->delete("/gebruikers/{$colleague->id}/mfa", ['own_password' => self::PASSWORD])->assertSessionHasNoErrors();
+        $this->delete("/gebruikers/{$colleague->id}/mfa", ['own_password' => self::PASSWORD])->assertSessionHasErrors('code');
+        $this->assertTrue($colleague->refresh()->hasMfa());
+        $colleague->update(['microsoft_tenant_id' => Str::uuid()->toString(), 'microsoft_id' => Str::uuid()->toString(), 'microsoft_name' => 'collega@aquatech.example']);
+        $this->get('/gebruikers')->assertSee('collega@aquatech.example');
+        $this->delete("/gebruikers/{$colleague->id}/mfa", ['own_password' => self::PASSWORD, 'code' => 'abcde-23456'])->assertSessionHasNoErrors();
         $this->assertFalse($colleague->refresh()->hasMfa());
+        $this->assertNull($colleague->microsoft_id);
         $this->delete("/gebruikers/{$me->id}/mfa", ['own_password' => self::PASSWORD])->assertForbidden();
         $this->get('/gebruikers')->assertInertia(static fn (AssertableInertia $page) => $page->has('rows', 2)->has('rows.0.cells.mfa'));
+    }
+
+    public function test_giving_somebody_access_takes_a_code(): void
+    {
+        $me = $this->withMfa();
+        $this->actingAs($me);
+        $data = ['name' => 'Nieuw', 'email' => 'nieuw@example.com', 'password' => 'een-lang-wachtwoord', 'own_password' => self::PASSWORD];
+        $this->post('/gebruikers', $data)->assertSessionHasErrors('code');
+        $this->post('/gebruikers', [...$data, 'code' => '000000'])->assertSessionHasErrors('code');
+        // Another mistake does not use up the code.
+        $code = $this->code((string) $me->mfa_secret);
+        $this->post('/gebruikers', [...$data, 'code' => $code, 'email' => 'geen'])->assertSessionHasErrors('email');
+        $this->assertSame(1, User::query()->count());
+        $this->post('/gebruikers', [...$data, 'code' => $code])->assertSessionHasNoErrors();
+        $this->assertSame(2, User::query()->count());
+    }
+
+    public function test_wrong_codes_do_not_keep_the_owner_out_and_give_one_mail_a_day(): void
+    {
+        app(Settings::class)->save([Settings::TENANT_ID => 'tenant', Settings::CLIENT_ID => 'client', Settings::CLIENT_SECRET => 'geheim', Settings::SENDER => 'info@example.com']);
+        Http::fake(['login.microsoftonline.com/*' => Http::response(['access_token' => 'token']), 'graph.microsoft.com/*' => Http::response(null, 202)]);
+        $user = $this->withMfa();
+        $this->login();
+        for ($round = 0; $round < 6; $round++) {
+            for ($i = 0; $i < 5; $i++) {
+                $this->post('/login/code', ['code' => '000000'])->assertSessionHasErrors(['code' => 'Deze code klopt niet of is al gebruikt.']);
+            }
+            $this->travel(301)->seconds();
+            $this->login();
+        }
+        $mails = Http::recorded(static fn (HttpRequest $sent): bool => str_ends_with($sent->url(), '/sendMail'));
+        $this->assertCount(1, $mails);
+        Http::assertSent(static fn (HttpRequest $sent): bool => data_get($sent->data(), 'message.toRecipients.0.emailAddress.address') === $user->email);
+
+        // Thirty wrong codes in a day: only a recovery code works, or a new password.
+        $code = fn (): string => $this->code((string) $user->mfa_secret);
+        $this->post('/login/code', ['code' => $code()])->assertSessionHasErrors(['code' => 'Er zijn vandaag te veel foute codes ingevuld. Gebruik een herstelcode.']);
+        for ($i = 0; $i < 6; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.1'])->post('/login/code', ['code' => 'fout'])->assertSessionHasErrors('code');
+        }
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.2'])->post('/login/code', ['code' => 'abcde-23456'])->assertRedirect('/dashboard');
+        $this->post('/logout');
+        $user->refresh()->update(['password' => self::PASSWORD.'-2']);
+        $this->login(['password' => self::PASSWORD.'-2']);
+        $this->post('/login/code', ['code' => $code()])->assertRedirect('/dashboard');
     }
 
     /**

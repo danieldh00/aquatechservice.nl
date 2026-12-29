@@ -37,9 +37,11 @@ Everybody needs MFA (Daniël 2026-12-29): an authenticator app and eight recover
 - A user without it signs in with the password and then only gets to Mijn profiel, to set it up (`RequireMfa`). So nobody is
   locked out by an update, and a new user or a user from before MFA needs nothing else.
 - Phone gone: a recovery code, each of them works once. Those gone too: a colleague takes MFA off under Gebruikers, or
-  `cms:gebruiker <email>` on the server gives a new password and takes MFA off.
+  `cms:gebruiker <email>` on the server gives a new password and takes MFA off. Both also unlink a Microsoft account.
 - Turning MFA on or changing the phone ends the other sessions and remembered browsers of that user (`RequireMfa`).
-- A code works once, and after five wrong ones that account waits five minutes. Changing the phone or the codes takes the password and a code.
+- A code works once, and after five wrong ones that account waits five minutes and its user gets a mail (once a day). After 30 wrong
+  codes of the app in a day only a recovery code works; those count per address, so nobody can keep the owner out. A new password clears it. Changing the phone or the codes, and changing
+  another user, takes the password and a code.
 - The secret is encrypted with the key of the app. With another key no code is right any more; use the command then.
 - A version from before MFA asks only for the password.
 
@@ -49,8 +51,8 @@ A user links an account of our own Microsoft 365 under Mijn profiel, with the pa
 - The link is the fixed ID of the account in our tenant (Daniël 2026-12-29: no other tenants). Never link by e-mail address: that can
   change hands, and it may differ from the address here.
 - It uses the app registration of the mail. `GraphSetup` adds the addresses of this site and the claim `amr`, so a connection from before
-  this needs "Opnieuw koppelen" once under Instellingen, Microsoft 365. Until then there is no button. The test site and live share
-  the app, so the addresses of the other one stay.
+  this needs "Opnieuw koppelen" once under Instellingen, Microsoft 365. Until then there is no button. The test
+  site makes an app of its own, with its address in the name; until it is connected again it still uses the one of live.
 - The token says whether somebody did MFA at Microsoft. If not, the site asks for its own code.
 - An archived user loses the link.
 
