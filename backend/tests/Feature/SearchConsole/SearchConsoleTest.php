@@ -27,6 +27,8 @@ final class SearchConsoleTest extends TestCase
 
     private const string DOMAIN = 'sc-domain:aquatechservice.nl';
 
+    private const string CONNECT = 'https://aquatechservice.nl'.ConnectionController::PATH.'/controleren';
+
     private const string API = 'https://searchconsole.googleapis.com/';
 
     private static string $key = '';
@@ -120,11 +122,81 @@ final class SearchConsoleTest extends TestCase
         $this->assertSame('', app(Settings::class)->get(Settings::SEARCH_KEY));
     }
 
-    public function test_without_access_it_says_so(): void
+    public function test_without_access_the_site_proves_itself_with_a_file(): void
     {
         $this->connected('');
-        $this->fakeGoogle(['webmasters/v3/sites' => ['siteEntry' => [['siteUrl' => self::DOMAIN, 'permissionLevel' => 'siteUnverifiedUser']]]]);
-        $this->post(ConnectionController::PATH.'/controleren')->assertSessionHasErrors('site');
+        $file = 'google12cfc68677988bb4.html';
+        $steps = [];
+        Http::fake(function (Request $request) use ($file, &$steps) {
+            if ($request->url() === 'https://oauth2.googleapis.com/token') {
+                $claim = (array) json_decode((string) base64_decode(strtr(explode('.', self::text($request['assertion']))[1], '-_', '+/'), true), true);
+
+                return Http::response(['access_token' => str_contains(self::text($claim['scope']), 'verify_only') ? 'owner' : 'token']);
+            }
+            $step = $request->method().' '.$request->url();
+            $steps[] = $step;
+            self::assertSame([$request->method() === 'GET' ? 'Bearer token' : 'Bearer owner'], $request->header('Authorization'));
+            $site = ['type' => 'SITE', 'identifier' => 'https://aquatechservice.nl/'];
+            if (str_ends_with($step, '/token')) {
+                self::assertSame(['site' => $site, 'verificationMethod' => 'FILE'], $request->data());
+
+                return Http::response(['method' => 'FILE', 'token' => $file]);
+            }
+            if (str_contains($step, 'webResource')) {
+                // At this moment Google reads the file.
+                self::assertSame($file, app(Settings::class)->get(Settings::SEARCH_FILE));
+                self::assertSame(['site' => $site], $request->data());
+
+                return Http::response(['id' => 'https%3A%2F%2Faquatechservice.nl%2F']);
+            }
+
+            return $request->method() === 'PUT' ? Http::response('', 204) : Http::response(['siteEntry' => [['siteUrl' => self::DOMAIN, 'permissionLevel' => 'siteUnverifiedUser']]]);
+        });
+
+        $this->post(self::CONNECT)->assertSessionHasNoErrors();
+
+        $this->assertSame([
+            'GET '.self::API.'webmasters/v3/sites',
+            'POST https://www.googleapis.com/siteVerification/v1/token',
+            'POST https://www.googleapis.com/siteVerification/v1/webResource?verificationMethod=FILE',
+            'PUT '.self::API.'webmasters/v3/sites/https%3A%2F%2Faquatechservice.nl%2F',
+        ], $steps);
+        $this->assertSame('https://aquatechservice.nl/', app(Settings::class)->get(Settings::SEARCH_SITE));
+        auth()->logout();
+        $this->get('/'.$file)->assertOk()->assertContent("google-site-verification: {$file}")->assertCookieMissing('laravel_session');
+        $this->get('/google00000.html')->assertNotFound();
+
+        // A new key of the same account keeps the proof, without the connection it is gone.
+        $this->actingAs(User::query()->firstOrFail());
+        $this->upload(['client_email' => self::EMAIL, 'private_key' => self::$key]);
+        $this->get('/'.$file)->assertOk();
+        $this->delete(ConnectionController::PATH);
+        $this->get('/'.$file)->assertNotFound();
+    }
+
+    public function test_another_server_does_not_try_to_prove_the_site(): void
+    {
+        $this->connected('');
+        $this->fakeGoogle(['webmasters/v3/sites' => []]);
+        $this->post('https://test.example'.ConnectionController::PATH.'/controleren')->assertSessionHasErrors('site');
+        $this->assertSame('', app(Settings::class)->get(Settings::SEARCH_FILE));
+    }
+
+    /** @param  array<string, mixed>  $answer */
+    #[TestWith([403, ['error' => ['errors' => [['reason' => 'accessNotConfigured']]]], 'De Site Verification API staat uit in het project bij Google Cloud. Net aangezet? Wacht dan een paar minuten.'])]
+    #[TestWith([200, ['token' => '../login'], 'Google gaf een fout (200). Probeer het later opnieuw.'])]
+    #[TestWith([200, ['token' => 'google12.html'], 'Google kon https://aquatechservice.nl/google12.html niet controleren. Probeer het over een paar minuten opnieuw.'])]
+    public function test_a_proof_that_fails_is_explained(int $status, array $answer, string $text): void
+    {
+        $this->connected('');
+        Http::fake([
+            'oauth2.googleapis.com/*' => Http::response(['access_token' => 'token']),
+            self::API.'*' => Http::response([]),
+            '*/siteVerification/v1/token' => Http::response($answer, $status),
+            '*/siteVerification/v1/webResource*' => Http::response(['error' => ['message' => 'The necessary verification token could not be found on your site.']], 400),
+        ]);
+        $this->post(self::CONNECT)->assertSessionHasErrors(['site' => $text]);
+        $this->assertSame('', app(Settings::class)->get(Settings::SEARCH_SITE));
     }
 
     public function test_the_figures_come_after_the_page_and_are_kept(): void

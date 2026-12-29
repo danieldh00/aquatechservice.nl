@@ -13,6 +13,8 @@ const props = defineProps<{
   path: string
   figuresPath: string
   commands: string
+  /** Page at Google that switches on what the last step needs. */
+  enablePath: string
   /** Address of the account of the website at Google, '' without a key. */
   email: string
   /** The property it reads, '' until that works. */
@@ -36,7 +38,7 @@ async function remove(): Promise<void> {
   <Head title="Google Search Console" />
   <UiPageHeader
     title="Google Search Console"
-    subtitle="Toont in het beheer hoe de site het doet in Google. De website kan daar alleen lezen."
+    subtitle="Toont in het beheer hoe de site het doet in Google. De website leest daar alleen."
   />
   <UiAlert v-if="site" tone="success"
     >Gekoppeld met {{ site }}. <Link :href="figuresPath">Bekijk de cijfers</Link></UiAlert
@@ -82,22 +84,17 @@ async function remove(): Promise<void> {
       />
     </UiField>
   </UiCard>
-  <UiCard title="3. Toegang geven in Search Console">
+  <UiCard title="3. Koppelen">
     <p v-if="!email">Kan zodra de sleutel is ingelezen.</p>
     <template v-else>
       <p>
-        Open
-        <a
-          href="https://search.google.com/search-console/users"
-          target="_blank"
-          rel="noopener noreferrer"
-          >Gebruikers en machtigingen</a
-        >, kies aquatechservice.nl en voeg deze gebruiker toe met de machtiging Volledig:
+        De website bewijst zelf bij Google dat aquatechservice.nl van jullie is. In Search Console
+        hoef je niets toe te voegen. Eigenaren kunnen er een mail van Google over krijgen.
       </p>
-      <pre class="commands">{{ email }}</pre>
       <p class="hint">
-        Alleen een eigenaar kan gebruikers toevoegen. Ben je dat niet, vraag het dan aan de eigenaar
-        of voeg de site in Search Console toe op je eigen account.
+        Meldt Google dat de Site Verification API uit staat? Zet hem
+        <a :href="enablePath" target="_blank" rel="noopener noreferrer">bij Google</a> aan en
+        probeer het na een paar minuten opnieuw.
       </p>
       <UiAlert v-if="connect.errors.site" tone="error">{{ connect.errors.site }}</UiAlert>
       <UiButton

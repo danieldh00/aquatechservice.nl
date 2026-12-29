@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\Log;
 use SensitiveParameter;
 
 /**
- * Google Search Console, read only, as a service account: Google does not allow a sign-in with a code for it, and a key
- * does not expire. The account sees a property once its owner added the address of the account as a user.
+ * Google Search Console as a service account: Google does not allow a sign-in with a code for it, and a key does not
+ * expire. Everything only reads, except own(): that makes the account an owner of the site.
  */
 final readonly class SearchConsoleApi
 {
@@ -22,6 +22,11 @@ final readonly class SearchConsoleApi
     private const string TOKEN_URL = 'https://oauth2.googleapis.com/token';
 
     private const string SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
+
+    /** Only for own(): to prove who has the site and to put it in the list of the account. */
+    private const string OWN_SCOPE = 'https://www.googleapis.com/auth/siteverification.verify_only https://www.googleapis.com/auth/webmasters';
+
+    private const string VERIFY_URL = 'https://www.googleapis.com/siteVerification/v1/';
 
     public function __construct(private Settings $settings) {}
 
@@ -58,6 +63,41 @@ final readonly class SearchConsoleApi
         }
 
         return $sites;
+    }
+
+    /**
+     * Makes the account an owner of the site and adds the site to its list. Google refuses the address of a new service
+     * account as a user ("email not found", a fault of theirs since April 2026), and this does not need that. Google
+     * reads the file (VerificationFileController) now and again later, so it has to stay. Safe to repeat.
+     *
+     * @throws SearchConsoleFailed
+     */
+    public function own(string $url): void
+    {
+        $token = $this->token($this->email(), $this->settings->get(Settings::SEARCH_KEY), self::OWN_SCOPE);
+        $site = ['type' => 'SITE', 'identifier' => $url];
+
+        $response = $this->change($token, 'post', self::VERIFY_URL.'token', ['site' => $site, 'verificationMethod' => 'FILE']);
+        $file = $response->json('token');
+        if (! $response->successful() || ! is_string($file) || preg_match('/^google[\w-]+\.html$/D', $file) !== 1) {
+            throw $this->failure($response, 'Site Verification API');
+        }
+        $this->settings->save([Settings::SEARCH_FILE => $file]);
+
+        $response = $this->change($token, 'post', self::VERIFY_URL.'webResource?verificationMethod=FILE', ['site' => $site]);
+        if ($response->status() === 400) {
+            Log::warning('Google did not verify the site.', ['message' => $response->json('error.message')]);
+
+            throw new SearchConsoleFailed("Google kon {$url}{$file} niet controleren. Probeer het over een paar minuten opnieuw.");
+        }
+        if (! $response->successful()) {
+            throw $this->failure($response, 'Site Verification API');
+        }
+
+        $response = $this->change($token, 'put', self::URL.'webmasters/v3/sites/'.rawurlencode($url), []);
+        if (! $response->successful()) {
+            throw $this->failure($response);
+        }
     }
 
     /**
@@ -128,8 +168,23 @@ final readonly class SearchConsoleApi
         return $answers;
     }
 
+    /**
+     * @param  'post'|'put'  $method
+     * @param  array<string, mixed>  $body
+     *
+     * @throws SearchConsoleFailed when Google cannot be reached
+     */
+    private function change(#[SensitiveParameter] string $token, string $method, string $url, array $body): Response
+    {
+        try {
+            return Http::withToken($token)->acceptJson()->asJson()->connectTimeout(5)->timeout(30)->withoutRedirecting()->{$method}($url, $body);
+        } catch (ConnectionException) {
+            throw $this->failure(null);
+        }
+    }
+
     /** @throws SearchConsoleFailed */
-    private function token(string $email, #[SensitiveParameter] string $key): string
+    private function token(string $email, #[SensitiveParameter] string $key, string $scope = self::SCOPE): string
     {
         if ($email === '' || $key === '') {
             throw new SearchConsoleFailed('Search Console is nog niet gekoppeld.');
@@ -137,7 +192,7 @@ final readonly class SearchConsoleApi
         $encode = static fn (string $part): string => rtrim(strtr(base64_encode($part), '+/', '-_'), '=');
         $now = time();
         $claim = $encode('{"alg":"RS256","typ":"JWT"}').'.'.$encode(json_encode([
-            'iss' => $email, 'scope' => self::SCOPE, 'aud' => self::TOKEN_URL, 'iat' => $now, 'exp' => $now + 3600,
+            'iss' => $email, 'scope' => $scope, 'aud' => self::TOKEN_URL, 'iat' => $now, 'exp' => $now + 3600,
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
         $private = openssl_pkey_get_private($key);
         $signature = '';
@@ -164,7 +219,7 @@ final readonly class SearchConsoleApi
         throw $this->failure($response);
     }
 
-    private function failure(?Response $response): SearchConsoleFailed
+    private function failure(?Response $response, string $api = 'Search Console API'): SearchConsoleFailed
     {
         if ($response === null) {
             return new SearchConsoleFailed('Google is niet bereikbaar. Probeer het later opnieuw.');
@@ -174,7 +229,7 @@ final readonly class SearchConsoleApi
         Log::warning('Search Console refused a request.', ['status' => $status, 'reasons' => $reasons]);
 
         return new SearchConsoleFailed(match (true) {
-            array_intersect(['accessNotConfigured', 'SERVICE_DISABLED'], $reasons) !== [] => 'De Search Console API staat uit in het project bij Google Cloud. Net aangezet? Wacht dan een paar minuten.',
+            array_intersect(['accessNotConfigured', 'SERVICE_DISABLED'], $reasons) !== [] => "De {$api} staat uit in het project bij Google Cloud. Net aangezet? Wacht dan een paar minuten.",
             $status === 429, array_intersect(['quotaExceeded', 'rateLimitExceeded', 'userRateLimitExceeded'], $reasons) !== [] => 'Google neemt nu even geen vragen meer aan. Probeer het later opnieuw.',
             $status === 403 => 'Het account van de website mag dit niet zien. Controleer de machtiging in Search Console.',
             default => "Google gaf een fout ({$status}). Probeer het later opnieuw.",
