@@ -16,11 +16,9 @@ use Inertia\Response;
 /** Name, e-mail address and password of the user who is signed in. */
 final class AccountController
 {
-    public const string PATH = '/profiel';
-
-    public function edit(Request $request, MfaController $mfa, MicrosoftLoginController $microsoft, #[CurrentUser] User $user): Response
+    public function edit(): Response
     {
-        return Inertia::render('AccountPage', ['mfa' => $mfa->props($request, $user), 'microsoft' => $microsoft->props($request, $user)]);
+        return Inertia::render('AccountPage');
     }
 
     public function update(Request $request, #[CurrentUser] User $user): RedirectResponse

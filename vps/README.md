@@ -55,7 +55,7 @@ Cloudflare DNS -> own tunnel -> apps01: tunnel (cloudflared) -> web (nginx) -> a
   Mounted by `ops/compose.update.yaml`. When a request stays: `systemctl status aquatechservice-site-request.path`.
 - **Search engines.** nginx sends `X-Robots-Tag: noindex, nofollow` for every address except `aquatechservice.nl`.
 - **Users of the admin.** `aquatechservice-site gebruiker <e-mail>` on the host makes a user or gives an existing one a new
-  password and takes MFA off: the way back in without phone and recovery codes. It shows the password once, on that terminal only.
+  password. It shows the password once, on that terminal only.
 - **Back-ups.** Every night at 02:40 the database and the uploaded files (images of the admin, photos of visitors), before every
   update the database, and by hand with `aquatechservice-site back-up`. They are in
   `/opt/aquatechservice-site/back-ups/<time>-<kind>`, which only root can read: they hold personal data. A file that did not change

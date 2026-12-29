@@ -1,15 +1,11 @@
 <script setup lang="ts">
 import { Head, useForm, usePage } from '@inertiajs/vue3'
-import type { CmsProps, MfaState } from '../model'
-import MfaCard from '../components/MfaCard.vue'
-import MicrosoftAccount from '../components/MicrosoftAccount.vue'
+import type { CmsProps } from '../model'
 import UiButton from '../components/ui/UiButton.vue'
 import UiCard from '../components/ui/UiCard.vue'
 import UiField from '../components/ui/UiField.vue'
 import UiInput from '../components/ui/UiInput.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
-
-defineProps<{ mfa: MfaState; microsoft: { ready: boolean; name: string | null } }>()
 
 const user = usePage<CmsProps>().props.user
 const form = useForm({
@@ -58,8 +54,6 @@ function save(): void {
 <template>
   <Head title="Mijn profiel" />
   <UiPageHeader title="Mijn profiel" />
-  <MfaCard v-bind="mfa" />
-  <MicrosoftAccount v-if="mfa.enabled && !mfa.setup && !mfa.codes" v-bind="microsoft" />
   <form novalidate @submit.prevent="save">
     <UiCard>
       <UiField

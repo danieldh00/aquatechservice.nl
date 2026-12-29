@@ -7,16 +7,6 @@ export type CmsProps = PageProps & {
   flash: string | null
 }
 
-/** MFA of who is signed in (backend/app/Domains/Cms/Http/MfaController.php). */
-export interface MfaState {
-  enabled: boolean
-  recoveryLeft: number
-  /** While setting up: the QR code as an image, and the same key as text. */
-  setup: { qr: string; key: string } | null
-  /** Only right after they were made. */
-  codes: string[] | null
-}
-
 export interface Option {
   value: string
   label: string

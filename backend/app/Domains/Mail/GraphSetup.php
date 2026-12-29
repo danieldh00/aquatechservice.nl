@@ -2,7 +2,6 @@
 
 namespace App\Domains\Mail;
 
-use App\Domains\Cms\MicrosoftLogin;
 use App\Domains\Settings\Settings;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Client\ConnectionException;
@@ -16,7 +15,7 @@ use Throwable;
 /**
  * Connects Microsoft 365 with one sign-in, as the Aquatech Hub does. The administrator signs in at Microsoft with a code
  * (device code flow); this class then makes the app registration, its permission Mail.Send and a client secret, and
- * saves them in the settings. The same app lets users of the CMS sign in with Microsoft (MicrosoftLogin).
+ * saves them in the settings.
  *
  * Mail.Send in Entra ID is for every mailbox. An app that may only mail from the mailbox of the sender gets nothing there:
  * its permission is in Exchange Online, which has no API for it, so the administrator runs commands() there.
@@ -189,7 +188,7 @@ final readonly class GraphSetup
         }
 
         $doing = 'het zoeken naar de app';
-        $found = $this->graph($token, $doing, "/applications?\$filter=displayName eq '".self::APP_NAME."'&\$select=id,appId,tags,web");
+        $found = $this->graph($token, $doing, "/applications?\$filter=displayName eq '".self::APP_NAME."'&\$select=id,appId,tags");
         $apps = $found->collect('value');
         if ($apps->count() > 1 || ($apps->count() === 1 && ! in_array(self::APP_TAG, (array) $found->json('value.0.tags'), true))) {
             throw new MailFailed('In deze Microsoft-omgeving staat al een app met de naam "'.self::APP_NAME.'" die niet door deze website is gemaakt. Hernoem of verwijder die in Entra ID en probeer het opnieuw.');
@@ -206,17 +205,6 @@ final readonly class GraphSetup
         }
         $application = $this->id($found, "{$at}id");
         $client = $this->id($found, "{$at}appId");
-
-        // Another copy of the site can use the same app, so its addresses stay.
-        $callbacks = MicrosoftLogin::callbacks();
-        if ($callbacks !== []) {
-            $known = array_filter((array) $found->json("{$at}web.redirectUris"), is_string(...));
-            $this->graph($token, 'het instellen van het inloggen', "/applications/{$application}", [
-                'web' => ['redirectUris' => array_values(array_unique([...$known, ...$callbacks]))],
-                // Tells whether somebody did MFA at Microsoft.
-                'optionalClaims' => ['idToken' => [['name' => 'amr', 'essential' => false]]],
-            ], 'PATCH');
-        }
 
         $principals = $this->graph($token, 'het opvragen van de app', "/servicePrincipals?\$filter=appId eq '{$client}'&\$select=id");
         $principal = $principals->collect('value')->isEmpty()
@@ -246,7 +234,6 @@ final readonly class GraphSetup
             Settings::CLIENT_ID => $client,
             Settings::CLIENT_SECRET => $secret,
             Settings::CLIENT_SECRET_UNTIL => $until->toDateString(),
-            Settings::LOGIN_CALLBACKS => implode("\n", $callbacks),
             Settings::LIMITED_APP => $limited ? $principal : '',
         ];
     }
@@ -261,7 +248,7 @@ final readonly class GraphSetup
         // What was made a second ago is not known everywhere at Microsoft yet: a few tries before it is an error.
         $request = Http::withToken($token)->acceptJson()->connectTimeout(5)->timeout(20)->withoutRedirecting()
             ->retry(4, 2000, static fn (Throwable $failed): bool => $failed instanceof RequestException && in_array($failed->response->status(), [400, 404], true), throw: false);
-        $response = $this->send(static fn (): Response => $payload === null ? $request->send($method, self::GRAPH.$path) : $request->send($method === 'GET' ? 'POST' : $method, self::GRAPH.$path, ['json' => $payload]));
+        $response = $this->send(static fn (): Response => $payload === null ? $request->send($method, self::GRAPH.$path) : $request->post(self::GRAPH.$path, $payload));
         if ($response->successful()) {
             return $response;
         }

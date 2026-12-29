@@ -8,7 +8,6 @@ import { useUnsavedGuard } from '../unsaved'
 import { askArchive } from '../components/ui/ask-confirm'
 import ContactCard from '../components/ContactCard.vue'
 import FormSections from '../components/FormSections.vue'
-import ColleagueMfa from '../components/ColleagueMfa.vue'
 import ProjectPhotos from '../components/ProjectPhotos.vue'
 import SeoCard from '../components/SeoCard.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
@@ -30,8 +29,6 @@ const props = defineProps<{
   /** Null when AI has nothing to add to the tips. */
   seoAi: SeoOffer | null
   contact?: ContactInfo
-  /** For a colleague who has MFA: where to take it off. */
-  mfaPath?: string
   photos?: { storePath: string; items: Photo[] }
 }>()
 
@@ -90,6 +87,5 @@ async function remove(): Promise<void> {
     <div><UiButton type="submit" variant="primary" :busy="form.processing">Opslaan</UiButton></div>
   </form>
 
-  <ColleagueMfa v-if="mfaPath" :path="mfaPath" />
   <ProjectPhotos v-if="photos" v-bind="photos" />
 </template>
