@@ -4,7 +4,6 @@ import { Head, Link, useForm, usePage } from '@inertiajs/vue3'
 import type { CmsProps } from '../model'
 import UiAlert from '../components/ui/UiAlert.vue'
 import UiButton from '../components/ui/UiButton.vue'
-import UiCard from '../components/ui/UiCard.vue'
 import UiField from '../components/ui/UiField.vue'
 import UiInput from '../components/ui/UiInput.vue'
 
@@ -46,13 +45,13 @@ function toggleRecovery(): void {
 
 <template>
   <Head title="Inloggen" />
-  <header class="topbar">
-    <img class="brand-logo" src="/img/Logo-white.png" alt="AquaTech Service" />
-  </header>
-  <main class="login">
-    <form v-if="step === 'code'" novalidate @submit.prevent="submitCode">
-      <UiCard>
-        <h1>Code invullen</h1>
+  <div class="login">
+    <header class="login__photo">
+      <img src="/img/Logo-white.png" alt="AquaTech Service" width="321" height="66" />
+    </header>
+    <main class="login__main">
+      <form v-if="step === 'code'" class="login__form" novalidate @submit.prevent="submitCode">
+        <h1>{{ recovery ? 'Herstelcode invullen' : 'Code invullen' }}</h1>
         <UiAlert v-if="sessionError" tone="warning">{{ sessionError }}</UiAlert>
         <UiField
           v-slot="field"
@@ -68,6 +67,7 @@ function toggleRecovery(): void {
             :id="field.id"
             :key="String(recovery)"
             v-model="codeForm.code"
+            class="code"
             autofocus
             :inputmode="recovery ? 'text' : 'numeric'"
             :autocomplete="recovery ? 'off' : 'one-time-code'"
@@ -76,18 +76,26 @@ function toggleRecovery(): void {
           />
         </UiField>
         <UiButton type="submit" variant="primary" :busy="codeForm.processing">Inloggen</UiButton>
-        <div class="other">
-          <UiButton variant="ghost" @click="toggleRecovery">{{
-            recovery ? 'Code uit de app gebruiken' : 'Herstelcode gebruiken'
-          }}</UiButton>
-          <Link href="/login">Terug</Link>
-        </div>
-      </UiCard>
-    </form>
-    <form v-else novalidate @submit.prevent="submit">
-      <UiCard>
+        <UiButton @click="toggleRecovery">{{
+          recovery ? 'Code uit de app gebruiken' : 'Herstelcode gebruiken'
+        }}</UiButton>
+        <Link class="back" href="/login">Terug naar inloggen</Link>
+      </form>
+      <form v-else class="login__form" novalidate @submit.prevent="submit">
         <h1>Inloggen</h1>
         <UiAlert v-if="sessionError" tone="warning">{{ sessionError }}</UiAlert>
+        <template v-if="microsoft">
+          <a class="microsoft" href="/login/microsoft">
+            <svg viewBox="0 0 21 21" width="20" height="20" aria-hidden="true">
+              <path fill="#f25022" d="M0 0h10v10H0z" />
+              <path fill="#7fba00" d="M11 0h10v10H11z" />
+              <path fill="#00a4ef" d="M0 11h10v10H0z" />
+              <path fill="#ffb900" d="M11 11h10v10H11z" />
+            </svg>
+            Inloggen met Microsoft
+          </a>
+          <p class="or"><span>of met je wachtwoord</span></p>
+        </template>
         <UiField v-slot="field" label="E-mailadres" :error="form.errors.email">
           <UiInput
             :id="field.id"
@@ -113,53 +121,159 @@ function toggleRecovery(): void {
           Ingelogd blijven
         </label>
         <UiButton type="submit" variant="primary" :busy="form.processing">Inloggen</UiButton>
-        <a v-if="microsoft" class="microsoft" href="/login/microsoft">
-          <svg viewBox="0 0 21 21" width="18" height="18" aria-hidden="true">
-            <path fill="#f25022" d="M0 0h10v10H0z" />
-            <path fill="#7fba00" d="M11 0h10v10H11z" />
-            <path fill="#00a4ef" d="M0 11h10v10H0z" />
-            <path fill="#ffb900" d="M11 11h10v10H11z" />
-          </svg>
-          Inloggen met Microsoft
-        </a>
-      </UiCard>
-    </form>
-  </main>
+      </form>
+    </main>
+  </div>
 </template>
 
 <style scoped>
+/* The photo of the site with the logo on it: a band above the form, and half of a wide screen. */
 .login {
-  max-width: 432px;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--color-surface);
+}
+
+.login__photo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 44px 24px 68px;
+  background:
+    linear-gradient(rgb(23 47 94 / 0.72), rgb(23 47 94 / 0.5)),
+    url('../styles/login.webp') center / cover var(--at-navy);
+}
+
+.login__photo img {
+  width: min(250px, 80%);
+  height: auto;
+}
+
+.login__main {
+  margin-top: -24px;
+  padding: 32px 24px 40px;
+  border-radius: 24px 24px 0 0;
+  background: var(--color-surface);
+}
+
+.login__form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 380px;
   margin: 0 auto;
-  padding: 72px 16px;
+}
+
+.login__form > * {
+  margin-block: 0;
+}
+
+.login__form > h1 {
+  margin-bottom: 4px;
+}
+
+/* Larger than in the admin: easy to hit, and from 16px an iPhone does not zoom in on a field. */
+.login__form :deep(.ui-input),
+.login__form > .ui-button,
+.microsoft {
+  min-height: 48px;
+  border-radius: var(--radius-sm);
+  font-size: 16px;
+}
+
+.login__form :deep(.ui-input) {
+  border-color: var(--color-border-strong);
+}
+
+.login__form :deep(.ui-input[aria-invalid='true']) {
+  border-color: var(--color-danger);
+}
+
+.login__form > .ui-button,
+.microsoft {
+  font-weight: 600;
+}
+
+.login__form :deep(.ui-input.code) {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.16em;
+  text-align: center;
 }
 
 .microsoft {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 9px 12px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 6px;
-  color: var(--color-text);
+  gap: 12px;
+  padding: 7px 12px;
+  background: var(--at-navy);
+  color: var(--color-inverse-text);
   text-decoration: none;
 }
 
 .microsoft:hover {
-  background: var(--color-popup-hover);
+  background: color-mix(in srgb, var(--at-navy) 88%, white);
 }
 
-.other {
+.or {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 12px;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.or::before,
+.or::after {
+  flex: 1;
+  height: 1px;
+  background: var(--color-border);
+  content: '';
+}
+
+.back {
+  align-self: center;
+  padding: 10px;
 }
 
 .remember {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-height: var(--target-min);
+}
+
+.remember input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--at-green);
+}
+
+@media (width >= 900px) {
+  .login {
+    grid-template-rows: none;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .login__photo {
+    padding: 48px;
+  }
+
+  .login__photo img {
+    width: min(320px, 80%);
+  }
+
+  .login__main {
+    display: grid;
+    align-items: center;
+    margin-top: 0;
+    padding: 48px;
+    border-radius: 0;
+  }
 }
 </style>
