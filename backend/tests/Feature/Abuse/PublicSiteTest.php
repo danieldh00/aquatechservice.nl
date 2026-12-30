@@ -6,6 +6,7 @@ use App\Domains\Cms\Http\CmsPage;
 use App\Domains\Contact\ContactRequest;
 use App\Domains\Settings\Settings;
 use App\Domains\Site\PageCache;
+use App\Domains\Statistics\ContactClick;
 use App\Domains\Statistics\CookieAnswer;
 use App\Domains\Statistics\PageView;
 use App\Domains\Statistics\Source;
@@ -40,6 +41,7 @@ final class PublicSiteTest extends TestCase
         'contact/adres' => 'test_the_address_lookup_has_a_limit_for_all_visitors_together',
         'bezoek' => 'test_the_visit_count_does_not_grow_with_made_up_visits',
         'keuze' => 'test_the_cookie_count_does_not_grow_with_made_up_answers',
+        'contactwijze' => 'test_the_count_of_calls_does_not_grow_with_made_up_clicks',
         'health' => 'test_the_health_check_does_its_work_once',
         'health/logs' => 'test_guessing_the_token_of_the_monitor_has_a_limit',
         'storage/images/{file}' => 'test_made_up_requests_leave_nothing_in_the_cache',
@@ -138,6 +140,17 @@ final class PublicSiteTest extends TestCase
             $this->withServerVariables(['REMOTE_ADDR' => '2001:db8:0:1::'.dechex($i + 1)])->post('/keuze', ['event' => 'agreed'], $browser)->assertNoContent();
         }
         $this->assertSame([20], CookieAnswer::query()->pluck('times')->all());
+    }
+
+    public function test_the_count_of_calls_does_not_grow_with_made_up_clicks(): void
+    {
+        $browser = ['User-Agent' => 'Mozilla/5.0 Chrome/140.0'];
+        for ($i = 0; $i < 50; $i++) {
+            $this->visitor($i)->post('/contactwijze', ['event' => Str::random(), 'day' => Str::random()], $browser)->assertNoContent();
+            // One IPv6 network is one visitor.
+            $this->withServerVariables(['REMOTE_ADDR' => '2001:db8:0:1::'.dechex($i + 1)])->post('/contactwijze', ['event' => 'phone'], $browser)->assertNoContent();
+        }
+        $this->assertSame([10], ContactClick::query()->pluck('times')->all());
     }
 
     /** Whoever fills in the form chooses the address, so that mail may not carry anything else that was typed. */

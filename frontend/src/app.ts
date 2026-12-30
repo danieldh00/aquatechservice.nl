@@ -1,6 +1,7 @@
 import { createSSRApp, createApp, h } from 'vue'
 import { createInertiaApp } from '@inertiajs/vue3'
 import { resolvePage } from './pages'
+import { countContact } from './site/count-contact'
 import { countVisits } from './site/count-visit'
 import { handlePageLinks } from './site/navigation'
 // The libraries of the old site in the versions it used, in the order it loaded them.
@@ -25,4 +26,5 @@ void createInertiaApp({
 }).then(() => {
   handlePageLinks()
   countVisits()
+  countContact()
 })
