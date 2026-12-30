@@ -14,8 +14,10 @@ use App\Domains\Cms\Resources\Projects;
 use App\Domains\Cms\Resources\ServicePhotos;
 use App\Domains\Cms\Resources\Services;
 use App\Domains\Cms\TextPhotos;
+use App\Domains\Seo\AiFailed;
 use App\Domains\Seo\ContentPages;
 use App\Domains\Seo\Rules;
+use App\Domains\Seo\SeoSuggester;
 use App\Domains\Seo\SiteFiles;
 use App\Domains\Site\Models\Page;
 use App\Domains\Site\Models\Project;
@@ -44,7 +46,9 @@ final readonly class ImagesController
     /** As in the page builder, see Html. */
     private const int MAX_ALT = 300;
 
-    public function __construct(private ContentPages $content, private ImageLibrary $library, private SiteFiles $files) {}
+    private const array KEY = ['required', 'string', 'regex:/^(pages|services|projects):[0-9]{1,9}$/D'];
+
+    public function __construct(private ContentPages $content, private ImageLibrary $library, private SiteFiles $files, private SeoSuggester $suggester) {}
 
     public function index(): Response
     {
@@ -69,6 +73,7 @@ final readonly class ImagesController
             }, $paths),
             'createPath' => (new ServicePhotos)->createPath(),
             'altPath' => self::PATH.'/alt',
+            'ai' => ['path' => self::PATH.'/voorstel', 'ready' => $this->suggester->isReady()],
             'lighterPath' => self::PATH.'/lichter',
             'originalPath' => self::PATH.'/origineel',
         ]);
@@ -84,7 +89,7 @@ final readonly class ImagesController
     public function describe(Request $request): RedirectResponse
     {
         $request->validate([
-            'key' => ['required', 'string', 'regex:/^(pages|services|projects):[0-9]{1,9}$/D'],
+            'key' => self::KEY,
             'path' => ['required', 'string', 'regex:'.Blocks::IMAGE],
             'alt' => ['nullable', 'string', 'max:'.self::MAX_ALT],
         ], attributes: ['alt' => 'alt-tekst']);
@@ -110,6 +115,17 @@ final readonly class ImagesController
         });
 
         return back()->with('status', 'De alt-tekst is opgeslagen.');
+    }
+
+    /** A proposal of AI for an alt text, only when the user asks for it. The user reads it and saves it, or not. */
+    public function suggest(Request $request): JsonResponse
+    {
+        $request->validate(['key' => self::KEY, 'path' => ['required', 'string', 'regex:'.Blocks::IMAGE]]);
+        try {
+            return new JsonResponse(['alt' => $this->suggester->alt($request->string('key')->toString(), $request->string('path')->toString(), $request->boolean('again'))]);
+        } catch (AiFailed $failed) {
+            return new JsonResponse(['error' => $failed->getMessage()]);
+        }
     }
 
     /** Takes the lighter version that the browser made of a photo, and shows it everywhere. */

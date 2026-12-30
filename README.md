@@ -141,8 +141,9 @@ A page whose name does not start with `beregening_` is on no list. The tip "Geen
 the sitemap, at the address that already shows it, or to ignore it (`SitemapChoiceController`, `pages.on_sitemap`).
 
 AI can write a proposal for the title, the description and alt texts (`SeoSuggester`), with the API of Anthropic and the key and
-model from Instellingen, AI-voorstellen. Only when the user clicks, at most 100 times a day, and kept for the same content. Only
-the stored content of that one page goes to Anthropic, never a contact request. The answer is untrusted text: it is cleaned, a
+model from Instellingen, AI-voorstellen. At Afbeeldingen it does so for
+one photo. Only when the user clicks, one at a time, at most 100 times a day, and kept for the same content. Only the stored content of
+that one page goes to Anthropic, with its photos that need an alt text, never a contact request. The answer is untrusted text: it is cleaned, a
 proposal with a number that is not on the page is dropped, and nothing is saved until the user saves the form.
 
 ## Google Search Console

@@ -14,6 +14,8 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
@@ -166,6 +168,64 @@ final class SeoSuggestTest extends TestCase
         $this->useKey();
         $this->answer(['title' => 'Nieuwe titel', 'description' => 'Een omschrijving.', 'alts' => [], 'questions' => []]);
         $this->post($this->path($service))->assertJsonPath('suggestion.title', '')->assertJsonPath('suggestion.description', 'Een omschrijving.');
+    }
+
+    public function test_a_proposal_for_the_alt_text_of_one_photo(): void
+    {
+        Storage::fake('public');
+        $path = 'images/1767100000_pomp.png';
+        $photo = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+        Storage::disk('public')->put($path, (string) base64_decode($photo, true));
+        $page = $this->page(['text1' => '<p>Wij boren bronnen.</p>', 'text2' => '<img src="/storage/images/ander.png"><img src="/storage/'.$path.'">']);
+        $ask = fn (string $photo, bool $again = false): TestResponse => $this->postJson('/project/cms/images/voorstel', ['key' => ContentPages::key($page), 'path' => $photo, 'again' => $again])->assertOk();
+        $this->get('/project/cms/images')->assertInertia(static fn (AssertableInertia $inertia) => $inertia->where('ai.ready', false));
+        $ask($path)->assertExactJson(['error' => 'Er is nog geen API-sleutel ingevuld.']);
+
+        $this->useKey();
+        $this->get('/project/cms/images')->assertInertia(static fn (AssertableInertia $inertia) => $inertia->where('ai', ['path' => '/project/cms/images/voorstel', 'ready' => true]));
+        $this->answer(['title' => 'Niet gevraagd', 'description' => '', 'alts' => [" Een <b>pomp</b>\n in een put "], 'questions' => []]);
+        $ask($path)->assertExactJson(['alt' => 'Een pomp in een put']);
+        $ask($path);
+        Http::assertSentCount(1);
+        $ask($path, true);
+        Http::assertSentCount(2);
+        Http::assertSent(static fn (Request $request): bool => substr_count($request->body(), '"type":"image"') === 1
+            && str_contains($request->body(), 'Wij boren bronnen.') && ! str_contains($request->body(), 'beheer@example.com'));
+        // Nothing is saved.
+        $this->assertStringNotContainsString('alt=', $page->refresh()->text2 ?? '');
+
+        // Not there, not in a text of this page, and wrong input.
+        $ask('images/ander.png')->assertJsonMissingPath('alt');
+        $ask('images/elders.png')->assertJsonMissingPath('alt');
+        $this->postJson('/project/cms/images/voorstel', ['key' => 'users:1', 'path' => '../.env'])->assertJsonValidationErrors(['key', 'path']);
+        Http::assertSentCount(2);
+    }
+
+    public function test_a_kept_proposal_for_a_photo_cannot_be_asked_without_end_either(): void
+    {
+        foreach (range(1, 20) as $ignored) {
+            $this->postJson('/project/cms/images/voorstel')->assertUnprocessable();
+        }
+        $this->postJson('/project/cms/images/voorstel')->assertTooManyRequests();
+    }
+
+    public function test_one_question_at_a_time_so_that_the_site_keeps_its_workers(): void
+    {
+        $this->useKey();
+        $page = $this->page();
+        $inside = null;
+        Http::fake(['api.anthropic.com/v1/messages' => function () use ($page, &$inside) {
+            // Somebody else asks while the first answer is being written.
+            $inside ??= $this->post($this->path($page), ['again' => true])->json('error');
+
+            return Http::response(['stop_reason' => 'refusal', 'content' => []]);
+        }]);
+        $this->post($this->path($page))->assertJsonPath('error', 'De AI gaf geen bruikbaar voorstel. Probeer het opnieuw.');
+        $this->assertSame('Er wordt al een voorstel geschreven. Probeer het zo nog eens.', $inside);
+        Http::assertSentCount(1);
+        // Also after a failure the next one can start.
+        $this->post($this->path($page));
+        Http::assertSentCount(2);
     }
 
     private function useKey(): void
