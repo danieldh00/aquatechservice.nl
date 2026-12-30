@@ -139,6 +139,7 @@ Route::middleware(['auth', RequireMfa::class])->group(function (): void {
     Route::get(ImagesController::PATH, [ImagesController::class, 'index']);
     Route::get(ImagesController::PATH.'/lijst', [ImagesController::class, 'paths']);
     Route::post(ImagesController::PATH.'/alt', [ImagesController::class, 'describe'])->middleware('throttle:60,1,afbeelding-alt');
+    Route::post(ImagesController::PATH.'/voorstel', [ImagesController::class, 'suggest']);
     // All heavy photos at once are as many requests.
     Route::middleware('throttle:60,1,afbeelding-lichter')->group(static function (): void {
         Route::post(ImagesController::PATH.'/lichter', [ImagesController::class, 'lighten']);

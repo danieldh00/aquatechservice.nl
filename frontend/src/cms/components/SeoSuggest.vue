@@ -58,8 +58,8 @@ function fill(field: string, text: string): void {
     </p>
     <template v-else>
       <p class="hint">
-        Stuurt de opgeslagen tekst van deze pagina naar Anthropic. Controleer een voorstel altijd:
-        AI kan fouten maken.
+        Stuurt de opgeslagen tekst van deze pagina, en de foto's zonder alt-tekst, naar Anthropic.
+        Controleer een voorstel altijd: AI kan fouten maken.
       </p>
       <dl v-if="suggestion">
         <template v-for="{ field, label, text } in texts" :key="field">

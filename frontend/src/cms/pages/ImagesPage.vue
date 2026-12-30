@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { Head, Link, router, usePage } from '@inertiajs/vue3'
 import { ApiError, lightenPhoto } from '../builder/api'
 import { nameOf } from '../builder/shown'
-import type { SitePhoto } from '../model'
+import type { SeoOffer, SitePhoto } from '../model'
 import {
   canBeLighter,
   filterIn,
@@ -26,6 +26,7 @@ const props = defineProps<{
   photos: SitePhoto[]
   createPath: string
   altPath: string
+  ai: SeoOffer
   lighterPath: string
   originalPath: string
 }>()
@@ -40,6 +41,7 @@ const options = computed(() =>
 )
 const found = computed(() => findPhotos(props.photos, filter.value, search.value))
 
+const writing = ref(false)
 const unsaved = new Set<string>()
 useUnsavedGuard(() => unsaved.size > 0)
 function mark(key: string, dirty: boolean): void {
@@ -113,6 +115,14 @@ async function remove(path: string): Promise<void> {
   <p v-if="filter === 'zonder-alt'" class="hint">
     Beschrijf wat er op de foto staat. Google en schermlezers gebruiken die tekst. Een foto die
     alleen versiering is, mag zonder.
+    <template v-if="ai.ready"
+      >Met AI-voorstel gaan de foto en de tekst van die pagina naar Anthropic. Controleer het
+      voorstel en sla het zelf op.</template
+    >
+    <template v-else
+      >AI kan een voorstel schrijven.
+      <Link href="/instellingen/ai">Vul eerst een API-sleutel in</Link>.</template
+    >
   </p>
   <div v-if="filter === 'zwaar'" class="lighter">
     <p class="hint">
@@ -164,6 +174,8 @@ async function remove(path: string): Promise<void> {
           :path="photo.path"
           :page="page"
           :save-path="altPath"
+          v-model:writing="writing"
+          :ai="ai"
           @dirty="mark(`${photo.path} ${page.key}`, $event)"
         />
         <UiButton
