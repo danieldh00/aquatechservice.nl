@@ -83,7 +83,7 @@ enum Check: string
             self::MissingDescription => 'Google kiest dan zelf een stuk tekst van de pagina. Dat mag, maar met een eigen omschrijving van één of twee zinnen heb je er meer invloed op.',
             self::DuplicateDescription => 'Google raadt een eigen omschrijving per pagina aan: dezelfde of bijna dezelfde helpt niemand kiezen. Begin met de belangrijkste pagina\'s.',
             self::MissingHeading => 'Google gebruikt de grote titel op de pagina ook om de titel in de zoekresultaten te maken.',
-            self::NoLinks => 'Google vindt pagina\'s via links en raadt voor elke pagina die ertoe doet minstens één link aan. Deze staat niet op de sitemap en geen tekst verwijst ernaar. Is de pagina belangrijk, zet er dan een link naar in een tekst die erbij past.',
+            self::NoLinks => 'Google vindt pagina\'s via links en raadt voor elke pagina die ertoe doet minstens één link aan. Kies bij SEO-tips "Op de sitemap", dan komt de link er vanzelf; het adres blijft gelijk. Hoeft niemand de pagina te vinden, of is hij dubbel, kies dan "Negeren".',
             self::MissingAlt => 'Google gebruikt de alt-tekst om te begrijpen wat er op een foto staat, en een schermlezer leest hem voor. Klik in de tekst op de foto, kies Afbeelding en beschrijf kort wat je ziet. Is de foto alleen versiering, dan mag het leeg blijven.',
             self::VagueLink => 'Aan de linktekst zien bezoekers en Google waar de link over gaat. Gebruik woorden die de andere pagina beschrijven, zoals "bronpomp laten aanleggen" in plaats van "klik hier".',
             self::InlineImage => 'De foto is in de tekst geplakt en gaat daardoor bij elk bezoek mee in de pagina zelf, vóór de rest te zien is. Haal hem uit de tekst, of maak hem eerst veel kleiner.',

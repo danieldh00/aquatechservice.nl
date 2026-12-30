@@ -163,6 +163,8 @@ export interface SeoGroup extends SeoCheck {
     path: string | null
     editPath: string
     tips: { place: string; detail: string }[]
+    /** Only for a page without links: it can go on the sitemap, or be left out. */
+    choice: { id: number; canShow: boolean } | null
   }[]
 }
 

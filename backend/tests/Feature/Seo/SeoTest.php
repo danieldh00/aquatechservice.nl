@@ -95,6 +95,24 @@ final class SeoTest extends TestCase
         $this->assertNull(app(Links::class)->target($href, '/'));
     }
 
+    #[TestWith(['/diensten/aanleg-onderhoud-&amp;amp;-service', ' Bedoeld is waarschijnlijk /diensten/aanleg-onderhoud-&-service.'])]
+    #[TestWith(['/over-on', ' Bedoeld is waarschijnlijk /over-ons.'])]
+    #[TestWith(['/x', ''])]
+    public function test_a_broken_link_names_the_page_it_was_meant_for(string $href, string $meant): void
+    {
+        $page = Page::query()->where('name', 'about')->firstOrFail();
+        $page->update(['text1' => "<p><a href=\"{$href}\">onderhoud</a></p>"]);
+
+        $tip = array_find(app(SeoTips::class)->for($page) ?? [], static fn (array $tip): bool => $tip['check'] === 'broken-link');
+        $this->assertNotNull($tip);
+        $this->assertStringEndsWith("en dat bestaat niet.{$meant}", $tip['detail']);
+    }
+
+    public function test_no_text_of_the_site_has_a_broken_link(): void
+    {
+        $this->assertNotContains('broken-link', array_column(array_merge(...array_column(app(SeoTips::class)->all(), 'tips')), 'check'));
+    }
+
     public function test_tips_follow_the_content(): void
     {
         $page = Page::query()->where('name', 'about')->firstOrFail();
@@ -138,6 +156,37 @@ final class SeoTest extends TestCase
         $this->assertSame(['no-links'], $this->checks($alone));
         Page::query()->where('name', 'about')->firstOrFail()->update(['text1' => '<a href="/hvtberegening/maarsbergen">beregening in Maarsbergen</a>']);
         $this->assertSame([], $this->checks($alone));
+    }
+
+    public function test_a_page_without_links_goes_on_the_sitemap_or_is_ignored(): void
+    {
+        $page = Page::query()->where('name', 'hvtberegening-maarsbergen')->firstOrFail();
+        $choose = fn (Page $page, string $choice) => $this->from('/seo-tips')->post('/seo-tips/sitemap', ['id' => $page->id, 'choice' => $choice]);
+        $choose($page, 'show')->assertRedirect('/login');
+        $this->actingAs(User::query()->create(['name' => 'Beheer', 'email' => 'beheer@example.com', 'password' => 'geheim-wachtwoord']));
+
+        $this->get('/sitemap.xml')->assertDontSee('maarsbergen');
+        $choose($page, 'show')->assertRedirect('/seo-tips')->assertSessionHasNoErrors();
+        $this->assertNotContains('no-links', $this->checks($page));
+        $this->get('/sitemap.xml')->assertSee('/hvtberegening/maarsbergen<', false);
+        $this->get('/sitemap')->assertSee('Beregening Maarsbergen');
+        $this->get('/hvtberegening/maarsbergen')->assertOk()->assertSee('Beregening Maarsbergen');
+        $this->get('/seo-tips')->assertInertia(static fn (AssertableInertia $screen) => $screen->where('chosen.0.id', $page->id)->where('chosen.0.shown', true));
+
+        $choose($page, 'ignore')->assertSessionHasNoErrors();
+        $this->assertSame([], $this->checks($page));
+        $this->get('/sitemap.xml')->assertDontSee('maarsbergen');
+        $choose($page, 'undo')->assertSessionHasNoErrors();
+        $this->assertSame(['no-links'], $this->checks($page));
+
+        // The address of this one shows hvtberegening_waterbron-laten-maken-nunspeet.
+        $double = Page::query()->where('name', 'waterbron-laten-maken-nunspeet')->firstOrFail();
+        $choose($double, 'show')->assertSessionHasErrors('id');
+        $choose($double, 'ignore')->assertSessionHasNoErrors();
+        $this->assertSame([], $this->checks($double));
+
+        $choose(Page::query()->where('name', 'contact')->firstOrFail(), 'ignore')->assertSessionHasErrors('id');
+        $choose($page, 'weg')->assertSessionHasErrors('choice');
     }
 
     public function test_a_heavy_upload(): void

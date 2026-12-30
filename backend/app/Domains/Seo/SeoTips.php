@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
  * The outcome is kept until the content changes.
  *
  * @phpstan-type Tip array{check: string, place: string, detail: string}
- * @phpstan-type Report list<array{key: string, label: string, path: string|null, editPath: string, tips: list<Tip>}>
+ * @phpstan-type Report list<array{key: string, label: string, path: string|null, editPath: string, ownAddress: string|null, tips: list<Tip>}>
  */
 final readonly class SeoTips
 {
@@ -83,14 +83,17 @@ final readonly class SeoTips
         }
 
         $report = $inTexts = [];
+        $paths = array_values(array_filter(array_column($shown, 'path')));
         foreach ($pages as $page) {
-            $inTexts[$page->key] = $page->shows === null ? $this->checkTexts($page, $linked) : [];
+            $inTexts[$page->key] = $page->shows === null ? $this->checkTexts($page, $linked, $paths) : [];
         }
         foreach ($pages as $page) {
             $tips = match (true) {
                 $page->shows !== null => [$this->tip(Check::OtherPage, '', "{$page->path} toont de pagina \"{$page->shows}\".")],
                 $page->path === null => [
-                    ...(isset($linked[$page->key]) ? [] : [$this->tip(Check::NoLinks, '', 'Gevonden links: 0.')]),
+                    ...(isset($linked[$page->key]) || $page->onSitemap === false ? [] : [$this->tip(Check::NoLinks, '', $page->ownAddress === null
+                        ? 'Bezoekers zien deze pagina nergens: het adres toont een andere pagina.'
+                        : "Staat op {$page->ownAddress}, maar geen enkele link gaat erheen.")]),
                     ...$inTexts[$page->key],
                     ...$this->checkImages($page),
                 ],
@@ -104,7 +107,7 @@ final readonly class SeoTips
             };
             $order = array_flip(array_column(Check::cases(), 'value'));
             usort($tips, static fn (array $a, array $b): int => $order[$a['check']] <=> $order[$b['check']]);
-            $report[] = ['key' => $page->key, 'label' => $page->label, 'path' => $page->path, 'editPath' => $page->editPath, 'tips' => $tips];
+            $report[] = ['key' => $page->key, 'label' => $page->label, 'path' => $page->path, 'editPath' => $page->editPath, 'ownAddress' => $page->ownAddress, 'tips' => $tips];
         }
 
         return $report;
@@ -194,9 +197,10 @@ final readonly class SeoTips
 
     /**
      * @param  array<string, true>  $linked  Gets the key of every page that a text links to
+     * @param  list<string>  $paths  Addresses of the pages
      * @return list<Tip>
      */
-    private function checkTexts(ContentPage $page, array &$linked): array
+    private function checkTexts(ContentPage $page, array &$linked, array $paths): array
     {
         $tips = [];
         $hasText = false;
@@ -220,7 +224,7 @@ final readonly class SeoTips
                 }
                 if ($target !== null && $target['state'] !== 'ok') {
                     $tips[] = $target['state'] === 'broken'
-                        ? $this->tip(Check::BrokenLink, $place, "{$name} gaat naar {$target['to']}, en dat bestaat niet.")
+                        ? $this->tip(Check::BrokenLink, $place, "{$name} gaat naar {$target['to']}, en dat bestaat niet.{$this->meant($target['to'], $paths)}")
                         : $this->tip(Check::RedirectedLink, $place, "{$name} komt na een omweg uit op {$target['to']}.");
                 }
                 $isImage = $link->querySelector('img') !== null;
@@ -250,6 +254,22 @@ final readonly class SeoTips
         }
 
         return $tips;
+    }
+
+    /**
+     * Names the page that a wrong address was meant for, when only one is that close: "&amp;" for "&", or one wrong character.
+     *
+     * @param  list<string>  $paths
+     */
+    private function meant(string $address, array $paths): string
+    {
+        $address = html_entity_decode($address, ENT_QUOTES | ENT_HTML5);
+        $close = in_array($address, $paths, true) ? [$address] : array_values(array_filter(
+            $paths,
+            static fn (string $path): bool => $path !== '/' && levenshtein($address, $path) === 1,
+        ));
+
+        return count($close) === 1 ? " Bedoeld is waarschijnlijk {$close[0]}." : '';
     }
 
     /** @return list<Tip> */

@@ -104,6 +104,9 @@ outcome is kept in the page cache, so it is measured again after every change of
 goes in `ContentPages`; `SeoTest` fails when the two differ. After a change in `img/`, `pdf/` or `storage/`, update
 `site-files.json` (the app container does not have those files).
 
+A page whose name does not start with `hvtberegening_` is on no list. The tip "Geen link naar deze pagina" has the buttons to put it on
+the sitemap, at the address that already shows it, or to ignore it (`SitemapChoiceController`, `pages.on_sitemap`).
+
 AI can write a proposal for the title, the description and alt texts (`SeoSuggester`), with the API of Anthropic and the key and
 model from Instellingen, AI-voorstellen. Only when the user clicks, at most 100 times a day, and kept for the same content. Only
 the stored content of that one page goes to Anthropic, never a contact request. The answer is untrusted text: it is cleaned, a
