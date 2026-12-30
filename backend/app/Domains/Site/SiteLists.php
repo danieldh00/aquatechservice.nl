@@ -42,8 +42,8 @@ final class SiteLists
     public static function locations(): array
     {
         return array_values(self::locationPages()->get(['name', 'title', 'title2'])->map(static fn (Page $location): array => [
-            'path' => '/hvtberegening/'.rawurlencode(self::locationSlug($location)),
-            'title' => $location->title ?? $location->name,
+            'path' => LocationAddress::of($location->name),
+            'title' => $location->title ?? $location->shownName(),
             'text' => $location->title2 ?? '',
         ])->all());
     }
@@ -52,12 +52,6 @@ final class SiteLists
     public static function locationPages(): Builder
     {
         return Page::query()->whereRaw('(starts_with(name, ?) OR on_sitemap)', [Page::LOCATION])->orderBy('id');
-    }
-
-    public static function locationSlug(Page $page): string
-    {
-        // Some names have a dash instead of "_", or nothing in front.
-        return preg_replace('~^hvtberegening[_-]~', '', $page->name) ?? $page->name;
     }
 
     /** An image column holds the path inside /storage/. */

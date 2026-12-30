@@ -149,6 +149,21 @@ final class KpisTest extends TestCase
             ]));
     }
 
+    /** The pages under /hvtberegening/ went to /beregening/. */
+    public function test_a_page_keeps_the_visits_to_its_old_address(): void
+    {
+        $this->views('2027-03-09', "/hvtberegening/'t harde", 'google', 8);
+        $this->views('2027-03-10', '/beregening/t-harde', 'google', 5);
+        $this->views('2027-03-10', '/contact', 'direct', 10);
+        $this->post('/bezoek', ['path' => '/hvtberegening/Zwolle', 'from' => ''], self::BROWSER);
+
+        $this->figures('?periode=7')->assertInertia(static fn (AssertableInertia $page) => $page->where('kpis.pages', [
+            ['path' => '/beregening/t-harde', 'views' => 13, 'visits' => 13],
+            ['path' => '/contact', 'views' => 10, 'visits' => 10],
+            ['path' => '/beregening/zwolle', 'views' => 1, 'visits' => 1],
+        ]));
+    }
+
     public function test_a_time_that_was_not_counted_is_unknown(): void
     {
         $this->views('2027-03-09', '/', 'direct', 4);

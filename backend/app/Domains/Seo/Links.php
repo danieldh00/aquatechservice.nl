@@ -62,8 +62,9 @@ final class Links
         }
 
         $item = $this->site->item($path);
-        // These addresses answer only for content that is there; an unknown location goes to the homepage.
-        if ($item === null && preg_match('~^(diensten|project|hvtberegening)/~', $path) === 1) {
+        // These addresses answer only for content that is there; an unknown old location goes to the homepage.
+        // An old address that does have a page is fine: visitors get the new one, see OldLinks.
+        if ($item === null && preg_match('~^(diensten|project|(hvt)?beregening)/~', $path) === 1) {
             return ['state' => 'broken', 'to' => $to, 'key' => null];
         }
 

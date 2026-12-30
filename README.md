@@ -15,11 +15,18 @@ and put in the content of the old CMS as it was on 2026-12-29 (`backend/database
 
 The admin and the contact and quote forms are there too, see below.
 
-The addresses are those of the old site and must stay that way. The less obvious rules, with tests in `PagesTest`:
-- `/hvtberegening/<text>` shows the first page that has the text in its name, so `/hvtberegening/maarsbergen` works although
-  that page has another kind of name. A page with exactly that name goes first, unlike on the old site, where
-  `/hvtberegening/doorn` showed Apeldoorn. Without a match it goes to the homepage.
-- Capitals and accents do not matter after `/hvtberegening/`, `/diensten/` and `/project/`.
+The addresses are those of the old site and must stay that way, except that `/hvtberegening/` became `/beregening/` on 2026-12-30
+(Daniël: HVT Beregening is called Aquatech Service now). The less obvious rules, with tests in `PagesTest` and `OldAddressTest`:
+- The address of a location page follows from its name (`LocationAddress`): `hvtberegening_'t harde` is at `/beregening/t-harde`, with
+  only small letters, digits and dashes. The names in the table keep `hvtberegening_`, because the previous version must work with the
+  same table; the admin shows and takes `beregening_`. Do not rename them before the version from before the change cannot come back.
+- `/hvtberegening/<text>` goes to the new address in one step (301, with everything after the `?`). It finds the first page that has the
+  text in its name, as on the old site, and a page with exactly that name goes first. Without a match it goes to the homepage.
+  These redirects stay: Google, advertisements and other sites link to them.
+- Texts that still link to `/hvtberegening/` are shown with the new address (`OldLinks`); figures that were kept with an old address
+  count for the new one.
+- Capitals and accents do not matter after `/diensten/` and `/project/`. After `/beregening/` another spelling redirects to the address
+  itself, and an unknown name is not found.
 - An address with a slash at the end goes to the one without (301).
 
 ## The admin
@@ -111,7 +118,7 @@ outcome is kept in the page cache, so it is measured again after every change of
 goes in `ContentPages`; `SeoTest` fails when the two differ. After a change in `img/`, `pdf/` or `storage/`, update
 `site-files.json` (the app container does not have those files).
 
-A page whose name does not start with `hvtberegening_` is on no list. The tip "Geen link naar deze pagina" has the buttons to put it on
+A page whose name does not start with `beregening_` is on no list. The tip "Geen link naar deze pagina" has the buttons to put it on
 the sitemap, at the address that already shows it, or to ignore it (`SitemapChoiceController`, `pages.on_sitemap`).
 
 AI can write a proposal for the title, the description and alt texts (`SeoSuggester`), with the API of Anthropic and the key and

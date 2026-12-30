@@ -73,9 +73,11 @@ final class SeoTest extends TestCase
     #[TestWith(['/diensten/water-&-pomptechniek', 'ok', '/diensten/water-&-pomptechniek'])]
     #[TestWith(['/diensten/bestaat-niet', 'broken', '/diensten/bestaat-niet'])]
     #[TestWith(['/hvtberegening/bestaat-niet', 'broken', '/hvtberegening/bestaat-niet'])]
+    #[TestWith(['/beregening/bestaat-niet', 'broken', '/beregening/bestaat-niet'])]
+    #[TestWith(['/beregening/elburg', 'ok', '/beregening/elburg'])]
     #[TestWith(["/hvtberegening/'t%20harde", 'ok', "/hvtberegening/'t harde"])]
     #[TestWith(['/bestaat-niet', 'broken', '/bestaat-niet'])]
-    #[TestWith(['/pdf/Privacyverklaring HVT Beregening.pdf', 'ok', '/pdf/Privacyverklaring HVT Beregening.pdf'])]
+    #[TestWith(['/pdf/privacyverklaring-aquatech-service.pdf', 'ok', '/pdf/privacyverklaring-aquatech-service.pdf'])]
     #[TestWith(['/storage/images/../../.env', 'broken', '/.env'])]
     #[TestWith(['/diensten/%00', 'broken', "/diensten/\0"])]
     public function test_where_a_link_goes(string $href, string $state, string $to): void
@@ -168,9 +170,9 @@ final class SeoTest extends TestCase
         $this->get('/sitemap.xml')->assertDontSee('maarsbergen');
         $choose($page, 'show')->assertRedirect('/seo-tips')->assertSessionHasNoErrors();
         $this->assertNotContains('no-links', $this->checks($page));
-        $this->get('/sitemap.xml')->assertSee('/hvtberegening/maarsbergen<', false);
+        $this->get('/sitemap.xml')->assertSee('/beregening/maarsbergen<', false);
         $this->get('/sitemap')->assertSee('Beregening Maarsbergen');
-        $this->get('/hvtberegening/maarsbergen')->assertOk()->assertSee('Beregening Maarsbergen');
+        $this->get('/beregening/maarsbergen')->assertOk()->assertSee('Beregening Maarsbergen');
         $this->get('/seo-tips')->assertInertia(static fn (AssertableInertia $screen) => $screen->where('chosen.0.id', $page->id)->where('chosen.0.shown', true));
 
         $choose($page, 'ignore')->assertSessionHasNoErrors();
@@ -179,7 +181,7 @@ final class SeoTest extends TestCase
         $choose($page, 'undo')->assertSessionHasNoErrors();
         $this->assertSame(['no-links'], $this->checks($page));
 
-        // The address of this one shows hvtberegening_waterbron-laten-maken-nunspeet.
+        // The address of this one shows the location page with that name.
         $double = Page::query()->where('name', 'waterbron-laten-maken-nunspeet')->firstOrFail();
         $choose($double, 'show')->assertSessionHasErrors('id');
         $choose($double, 'ignore')->assertSessionHasNoErrors();

@@ -3,6 +3,7 @@
 namespace App\Domains\SearchConsole;
 
 use App\Domains\Seo\ContentPages;
+use App\Domains\Site\LocationAddress;
 use App\Domains\Site\PageContent;
 
 /** Brings the addresses that Google knows and the pages of the CMS together. */
@@ -32,9 +33,9 @@ final readonly class SearchPages
         return $pages;
     }
 
-    /** The same for every way to write the address of one page: capitals, encoding and a slash at the end do not matter. */
+    /** The same for every way to write the address of one page: capitals, encoding, a slash at the end and the old folder do not matter. */
     public static function key(string $path): string
     {
-        return '/'.trim(mb_strtolower(mb_scrub(rawurldecode($path))), '/');
+        return '/'.trim(mb_strtolower(LocationAddress::current(mb_scrub(rawurldecode($path)))), '/');
     }
 }

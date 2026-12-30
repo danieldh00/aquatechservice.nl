@@ -10,6 +10,9 @@ interface PageContent
      */
     public function find(string $path): ?SitePage;
 
+    /** The address with a slash in front of the page that somebody means with an old address or another spelling. */
+    public function movedTo(string $path): ?string;
+
     /**
      * The paths for sitemap.xml, not encoded; '' is the homepage.
      *

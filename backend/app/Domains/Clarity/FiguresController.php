@@ -3,9 +3,11 @@
 namespace App\Domains\Clarity;
 
 use App\Domains\Settings\Settings;
+use App\Domains\Site\LocationAddress;
 use App\Domains\Statistics\Kpis;
 use App\Domains\Statistics\PageView;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Inertia\Inertia;
@@ -27,8 +29,8 @@ final readonly class FiguresController
         $rows = ClarityDay::query()->where('day', '>=', $from)->groupBy('path')->select('path')->selectRaw(
             'sum(sessions)::int as sessions, sum(scroll) as scroll, sum(seconds)::int as seconds, sum(dead_clicks)::int as dead_clicks,
             sum(rage_clicks)::int as rage_clicks, sum(quick_backs)::int as quick_backs, sum(errors)::int as errors',
-        )->orderByDesc('sessions')->orderBy('path')->get();
-        $all = array_values($rows->map(static fn (ClarityDay $row): array => [
+        )->orderBy('path')->get();
+        $all = array_values($this->perPage($rows)->map(static fn (ClarityDay $row): array => [
             'path' => $row->path,
             'sessions' => $row->sessions,
             'scroll' => $row->sessions > 0 ? $row->scroll / $row->sessions / 100 : null,
@@ -52,5 +54,27 @@ final readonly class FiguresController
             'site' => array_values(array_filter($all, static fn (array $row): bool => $row['path'] === ClarityDay::SITE))[0] ?? null,
             'pages' => array_values(array_filter($all, static fn (array $row): bool => $row['path'] !== ClarityDay::SITE)),
         ]);
+    }
+
+    /**
+     * A page keeps the figures of its address from before the change.
+     *
+     * @param  Collection<int, ClarityDay>  $rows
+     * @return Collection<int, ClarityDay>
+     */
+    private function perPage(Collection $rows): Collection
+    {
+        $pages = [];
+        foreach ($rows as $row) {
+            $row->path = LocationAddress::current($row->path);
+            $page = $pages[$row->path] ??= $row;
+            if ($page !== $row) {
+                foreach (['sessions', 'scroll', 'seconds', 'dead_clicks', 'rage_clicks', 'quick_backs', 'errors'] as $figure) {
+                    $page->{$figure} += $row->{$figure};
+                }
+            }
+        }
+
+        return collect(array_values($pages))->sortBy([['sessions', 'desc'], ['path', 'asc']])->values();
     }
 }

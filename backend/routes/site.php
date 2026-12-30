@@ -6,6 +6,8 @@ use App\Domains\Contact\ContactController;
 use App\Domains\Monitor\LogController;
 use App\Domains\SearchConsole\VerificationFileController;
 use App\Domains\Site\DatabasePages;
+use App\Domains\Site\LocationAddress;
+use App\Domains\Site\OldAddressController;
 use App\Domains\Site\PageCache;
 use App\Domains\Site\PageController;
 use App\Domains\Site\SitemapController;
@@ -14,7 +16,8 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Support\HealthController;
 use Illuminate\Support\Facades\Route;
 
-// The public addresses of the old site. They must not change: search engines and other sites link to them.
+// The public addresses. They must not change: search engines and other sites link to them. Those under /beregening/ were under
+// /hvtberegening/ until 2026-12-30.
 Route::get('/', PageController::class);
 Route::get('/over-ons', PageController::class);
 Route::get('/diensten', PageController::class);
@@ -31,7 +34,9 @@ Route::redirect('/levering/producten', '/levering-producten');
 
 Route::get('/diensten/{slug}', PageController::class);
 Route::get('/project/{slug}', PageController::class);
-Route::get('/hvtberegening/{slug}', PageController::class);
+Route::get('/'.LocationAddress::FOLDER.'/{slug}', PageController::class);
+// Nothing of a page is needed for these, and a redirect is not kept: the addresses are endless.
+Route::get('/'.LocationAddress::OLD_FOLDER.'/{slug}', OldAddressController::class)->withoutMiddleware([PageCache::class, HandleInertiaRequests::class]);
 
 Route::get('/sitemap.xml', SitemapController::class);
 

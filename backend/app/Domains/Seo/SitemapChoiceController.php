@@ -29,9 +29,9 @@ final class SitemapChoiceController
         $page->update(['on_sitemap' => self::CHOICES[$choice]]);
 
         return back()->with('status', match ($choice) {
-            'show' => "\"{$page->name}\" staat nu op de sitemap.",
-            'ignore' => "De tip over \"{$page->name}\" is weg. De pagina zelf is niet veranderd.",
-            default => "De keuze voor \"{$page->name}\" is ongedaan gemaakt.",
+            'show' => "\"{$page->shownName()}\" staat nu op de sitemap.",
+            'ignore' => "De tip over \"{$page->shownName()}\" is weg. De pagina zelf is niet veranderd.",
+            default => "De keuze voor \"{$page->shownName()}\" is ongedaan gemaakt.",
         });
     }
 }

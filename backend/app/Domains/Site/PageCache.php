@@ -135,7 +135,7 @@ final readonly class PageCache
     /** The path as in the sitemap, with a slash in front, or '' for any other address: those are endless. */
     public function knownPath(string $sent): string
     {
-        $wanted = mb_strtolower(trim(rawurldecode($sent), '/'));
+        $wanted = mb_strtolower(trim(LocationAddress::current(rawurldecode($sent)), '/'));
         foreach ($this->knownPaths() as $path) {
             if (mb_strtolower($path) === $wanted) {
                 return "/{$path}";

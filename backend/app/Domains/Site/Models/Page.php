@@ -3,8 +3,10 @@
 namespace App\Domains\Site\Models;
 
 use App\Domains\Builder\PageLayout;
+use App\Domains\Site\LocationAddress;
 use Illuminate\Database\Eloquent\Attributes\Unguarded;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -26,7 +28,7 @@ class Page extends Model
 
     public const string HOME = 'home';
 
-    /** Names of pages under /hvtberegening/ that are always linked on the sitemap start with this. */
+    /** Names of location pages that are always linked on the sitemap start with this. The admin shows it as LocationAddress::SHOWN. */
     public const string LOCATION = 'hvtberegening_';
 
     /** The scope that leaves out the drafts. */
@@ -44,6 +46,18 @@ class Page extends Model
     protected function casts(): array
     {
         return ['is_draft' => 'boolean', 'on_sitemap' => 'boolean'];
+    }
+
+    /** @return Attribute<string, string|null> */
+    protected function name(): Attribute
+    {
+        return Attribute::set(static fn (?string $name): ?string => $name === null ? null : LocationAddress::stored($name));
+    }
+
+    /** The name as the admin shows it. */
+    public function shownName(): string
+    {
+        return LocationAddress::shown($this->name);
     }
 
     /** @return Builder<self> */

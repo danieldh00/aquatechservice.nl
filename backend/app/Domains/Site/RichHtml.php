@@ -41,6 +41,12 @@ final readonly class RichHtml implements JsonSerializable
         return new self($body->innerHTML, $body->childNodes->length);
     }
 
+    /** The same elements with other values in their attributes. */
+    public function with(string $html): self
+    {
+        return new self($html, $this->nodes);
+    }
+
     /**
      * @return array{html: string, nodes: int}
      */

@@ -34,7 +34,7 @@ final class SeoController
             'groups' => $groups,
             'choicePath' => SitemapChoiceController::PATH,
             'chosen' => Page::query()->whereNotNull('on_sitemap')->orderBy('id')->get(['id', 'name', 'on_sitemap'])
-                ->map(static fn (Page $page): array => ['id' => $page->id, 'label' => $page->name, 'shown' => $page->on_sitemap]),
+                ->map(static fn (Page $page): array => ['id' => $page->id, 'label' => $page->shownName(), 'shown' => $page->on_sitemap]),
             'total' => count($report),
             'withoutTips' => count(array_filter($report, static fn (array $page): bool => $page['tips'] === [])),
         ]);

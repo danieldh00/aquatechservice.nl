@@ -45,9 +45,9 @@ class StructuredDataTest extends TestCase
         $this->assertSame(self::SITE.'/diensten/water-&-pomptechniek', $service['url']);
         $this->assertSame(['@id' => self::SITE.'/#bedrijf'], $service['provider']);
 
-        $this->assertSame("'t Harde", data_get($this->graph("/hvtberegening/'t%20harde"), '1.areaServed.name'));
-        $this->assertSame('Epe', data_get($this->graph('/hvtberegening/waterbron-laten-maken-epe'), '1.areaServed.name'));
-        $this->assertArrayNotHasKey('areaServed', $this->graph('/hvtberegening/druppelirrigatie')[1]);
+        $this->assertSame("'t Harde", data_get($this->graph('/beregening/t-harde'), '1.areaServed.name'));
+        $this->assertSame('Epe', data_get($this->graph('/beregening/waterbron-laten-maken-epe'), '1.areaServed.name'));
+        $this->assertArrayNotHasKey('areaServed', $this->graph('/beregening/druppelirrigatie')[1]);
     }
 
     public function test_the_overview_of_locations_gives_every_place_once(): void

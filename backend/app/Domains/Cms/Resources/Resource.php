@@ -102,6 +102,12 @@ abstract class Resource
         return [];
     }
 
+    /** What the form shows in a field of an existing item. */
+    public function shown(Field $field, Model $item): mixed
+    {
+        return $item->getAttribute($field->name);
+    }
+
     /** Runs once everything that was filled in is right, just before it is saved. */
     public function confirm(Request $request): void {}
 
