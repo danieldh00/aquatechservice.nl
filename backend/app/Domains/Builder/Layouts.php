@@ -93,20 +93,33 @@ final class Layouts
         return $layout;
     }
 
-    /**
-     * Gives a photo in the texts its alt text, in every version that is kept. An editor that has the page open hears of it as
-     * of a change by somebody else.
-     */
+    /** Gives a photo in the texts its alt text, in every version that is kept. */
     public static function describePhoto(Page $page, string $path, string $alt): void
+    {
+        self::changeTexts($page, static fn (string $text): string => TextPhotos::describe($text, $path, $alt));
+    }
+
+    /** Shows another photo in place of this one, in every version that is kept. */
+    public static function replacePhoto(Page $page, string $from, string $to): void
+    {
+        self::changeTexts($page, static fn (string $text): string => TextPhotos::replace($text, $from, $to));
+    }
+
+    /**
+     * An editor that has the page open hears of it as of a change by somebody else.
+     *
+     * @param  Closure(string): string  $change  Gets every text and every path of an image
+     */
+    private static function changeTexts(Page $page, Closure $change): void
     {
         /**
          * @param  list<array<string, mixed>>|null  $blocks
          * @return list<array<string, mixed>>|null
          */
-        $describe = static function (?array $blocks) use ($path, $alt): ?array {
+        $changed = static function (?array $blocks) use ($change): ?array {
             if ($blocks !== null) {
-                array_walk_recursive($blocks, static function (mixed &$value) use ($path, $alt): void {
-                    $value = is_string($value) ? TextPhotos::describe($value, $path, $alt) : $value;
+                array_walk_recursive($blocks, static function (mixed &$value) use ($change): void {
+                    $value = is_string($value) ? $change($value) : $value;
                 });
             }
 
@@ -114,13 +127,13 @@ final class Layouts
             return $blocks;
         };
         $layout = self::of($page->id);
-        if ($layout === null || array_filter(self::VERSIONS, static fn (string $name): bool => $describe($layout->$name) !== $layout->$name) === []) {
+        if ($layout === null || array_filter(self::VERSIONS, static fn (string $name): bool => $changed($layout->$name) !== $layout->$name) === []) {
             return;
         }
-        self::change($page, false, static function (?PageLayout $layout) use ($describe): PageLayout {
+        self::change($page, false, static function (?PageLayout $layout) use ($changed): PageLayout {
             $layout ?? throw self::nothing();
             foreach (self::VERSIONS as $name) {
-                $layout->$name = $describe($layout->$name);
+                $layout->$name = $changed($layout->$name);
             }
 
             return $layout;

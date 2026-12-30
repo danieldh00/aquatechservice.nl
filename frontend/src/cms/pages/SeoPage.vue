@@ -64,6 +64,9 @@ const subtitle = computed(
             >Alt-teksten invullen bij Afbeeldingen</Link
           >
         </p>
+        <p v-if="group.check === 'large-image'">
+          <Link href="/project/cms/images?toon=zwaar">Lichter maken bij Afbeeldingen</Link>
+        </p>
         <details :open="group.pages.length <= 5">
           <summary>
             {{ group.pages.length }} {{ group.pages.length === 1 ? 'pagina' : "pagina's" }}

@@ -89,7 +89,7 @@ enum Check: string
             self::InlineImage => 'De foto is in de tekst geplakt en gaat daardoor bij elk bezoek mee in de pagina zelf, vóór de rest te zien is. Haal hem uit de tekst en voeg hem opnieuw toe met de knop Afbeelding; dan wordt hij een los bestand.',
             self::FixedTitle => 'Google raadt lange titels af waarin alleen één gegeven verschilt, zoals de plaats. Zet vooraan wat deze pagina anders maakt en laat vaste woorden weg.',
             self::RedirectedLink => 'De link werkt, maar stuurt de bezoeker eerst door. Verwijs liever meteen naar het goede adres.',
-            self::LargeImage => 'Foto\'s zijn vaak het zwaarste deel van een pagina en maken hem traag op een telefoon. Google noemt geen grens; vanaf '.Rules::LARGE_IMAGE_KB.' kB loont verkleinen meestal. Sla de foto kleiner op, liefst als WebP, en kies hem opnieuw.',
+            self::LargeImage => 'Foto\'s zijn vaak het zwaarste deel van een pagina en maken hem traag op een telefoon. Google noemt geen grens; vanaf '.Rules::LARGE_IMAGE_KB.' kB loont verkleinen meestal. Bij Afbeeldingen maak je hem met een knop lichter.',
             self::LongTitle => 'Google kent geen maximum, maar breekt af wat niet op het scherm past. Boven ongeveer '.Rules::LONG_TITLE.' tekens is die kans groot. Zet het belangrijkste vooraan.',
             self::LongDescription => 'Google kent geen maximum, maar breekt af wat niet past. Boven ongeveer '.Rules::LONG_DESCRIPTION.' tekens is die kans groot. Zet het belangrijkste vooraan.',
             self::ShortDescription => 'Google noemt een te korte omschrijving een slecht voorbeeld, zonder een getal te geven. Onder '.Rules::SHORT_DESCRIPTION.' tekens is er meestal nog ruimte voor wat je doet, waar en voor wie.',

@@ -28,6 +28,9 @@ const groups = computed(() => byCheck(tips))
           >Alt-teksten invullen bij Afbeeldingen</Link
         >
       </p>
+      <p v-if="group[0].check === 'large-image'">
+        <Link href="/project/cms/images?toon=zwaar">Lichter maken bij Afbeeldingen</Link>
+      </p>
     </SeoTip>
     <SeoSuggest v-if="ai" :offer="ai" @fill="(field, text) => emit('fill', field, text)" />
   </UiCard>

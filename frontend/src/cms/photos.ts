@@ -5,6 +5,7 @@ export const PHOTO_FILTERS = {
   alles: "Alle foto's",
   tekst: "Foto's in een tekst",
   'zonder-alt': 'Zonder alt-tekst',
+  zwaar: "Zware foto's",
   ongebruikt: 'Op geen pagina',
 } as const
 export type PhotoFilter = keyof typeof PHOTO_FILTERS
@@ -13,6 +14,7 @@ const FITS: Record<PhotoFilter, (photo: SitePhoto) => boolean> = {
   alles: () => true,
   tekst: (photo) => photo.pages.some((page) => page.alt !== null),
   'zonder-alt': (photo) => photo.pages.some((page) => page.noAlt),
+  zwaar: (photo) => photo.heavy && photo.pages.length > 0,
   ongebruikt: (photo) => photo.pages.length === 0,
 }
 
@@ -34,8 +36,14 @@ export function findPhotos(photos: SitePhoto[], filter: PhotoFilter, search: str
   })
 }
 
+/** Whether the button can do something: not twice for one photo, and a GIF can move. */
+export const canBeLighter = (photo: SitePhoto): boolean =>
+  photo.heavy && photo.originalSize === null && !/\.gif$/i.test(photo.path)
+
+const kilobytes = (size: number): string => `${String(Math.max(1, Math.round(size / 1000)))} kB`
+
 export function sizeOf(photo: SitePhoto): string {
-  return photo.size === null
-    ? 'Bestand ontbreekt'
-    : `${String(Math.max(1, Math.round(photo.size / 1000)))} kB`
+  if (photo.size === null) return 'Bestand ontbreekt'
+  const was = photo.originalSize === null ? '' : `, was ${kilobytes(photo.originalSize)}`
+  return kilobytes(photo.size) + was
 }
