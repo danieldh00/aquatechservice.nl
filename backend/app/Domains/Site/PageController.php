@@ -25,7 +25,10 @@ final class PageController
             ...$page->props,
             'seo' => [...$page->seo, 'canonical' => $canonical],
             'footer' => $page->footer,
-        ])->withViewData('structuredData', StructuredData::json($page, $origin, $canonical));
+        ])->withViewData([
+            'photo' => $page->photo(),
+            'structuredData' => StructuredData::json($page, $origin, $canonical),
+        ]);
     }
 
     private function origin(Request $request): string

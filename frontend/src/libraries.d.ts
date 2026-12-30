@@ -1,3 +1,7 @@
-// Both only add something to jQuery or the page; nothing is imported from them.
+// It only adds something to jQuery.
 declare module 'slick-carousel/slick/slick.min.js'
-declare module 'lightbox2'
+
+declare module 'lightbox2' {
+  const viewer: { end(): void }
+  export default viewer
+}

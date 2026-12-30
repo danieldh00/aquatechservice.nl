@@ -4,6 +4,27 @@ body {
   overflow-x: clip;
 }
 
+/* A title with a word that is wider than a phone breaks that word, instead of ending beside the screen. With a hyphen where the
+   browser knows Dutch, and only in long words. */
+@media (max-width: 480px) {
+  h1 {
+    overflow-wrap: anywhere;
+    hyphens: auto;
+    hyphenate-limit-chars: 16 6 6;
+  }
+}
+
+/* The minifier drops what stands before a hack for old Internet Explorer in lightbox.css. Without this the area for the next
+   photo lies over the button that closes the viewer. */
+.lb-outerContainer {
+  position: relative;
+}
+
+.lb-dataContainer {
+  margin: 0 auto;
+  padding-top: 5px;
+}
+
 /* Until the slider starts, only its first slide shows. Otherwise the page jumps while loading. */
 .right_slider:not(.slick-initialized) > .right ~ .right,
 .reviews_inner:not(.slick-initialized) > .review ~ .review,

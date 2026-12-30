@@ -24,4 +24,12 @@ final readonly class SitePage
         /** @var array<string, mixed>|null What search engines may know of it, in the shape of the $props of $kind; null: $props */
         public ?array $facts = null,
     ) {}
+
+    /** The large photo at the top. */
+    public function photo(): ?string
+    {
+        $photo = data_get($this->props, 'hero.image') ?? data_get($this->props, 'banner.image') ?? data_get($this->props, 'blocks.0.image');
+
+        return is_string($photo) && $photo !== '' ? $photo : null;
+    }
 }
