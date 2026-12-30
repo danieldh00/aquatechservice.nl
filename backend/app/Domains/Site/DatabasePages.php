@@ -329,6 +329,7 @@ final readonly class DatabasePages implements PageContent
             $props,
             ['description' => null, 'keywords' => null, 'author' => null, ...$seo],
             [
+                'company' => CompanyDetails::shown(),
                 'services' => array_values(Service::query()->orderBy('id')->get(['slug', 'title'])
                     ->map(static fn (Service $service): array => ['path' => "/diensten/{$service->slug}", 'label' => $service->title])
                     ->all()),

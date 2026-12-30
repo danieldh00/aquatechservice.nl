@@ -1,4 +1,4 @@
-import type { Link, Review, Step, Tile } from '../../site/model'
+import type { Review, SharedProps, Step, Tile } from '../../site/model'
 import type { LocationLink } from '../../site/blocks'
 
 export type Loose = Record<string, unknown>
@@ -46,6 +46,6 @@ export interface BuilderProps {
   pages: PageChoice[]
   images: string[]
   lists: SiteLists
-  footer: { services: Link[]; locations: Link[] }
+  footer: SharedProps['footer']
   styles: string[]
 }

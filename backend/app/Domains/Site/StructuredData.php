@@ -7,28 +7,14 @@ namespace App\Domains\Site;
  * only, visitors see nothing of it.
  *
  * Google wants only what a visitor can read on the same page, so nothing here may come from anywhere else. The company
- * facts are those of the footer (frontend/src/components/SiteFooter.vue and site/company.ts); keep them the same.
+ * facts are those of the footer (CompanyDetails).
  * The reviews stay out: Google does not accept reviews of a company on its own site.
  */
 final class StructuredData
 {
-    private const array COMPANY = [
-        // An installer of irrigation has no type of its own.
-        '@type' => 'HomeAndConstructionBusiness',
-        'name' => 'Aquatech Service',
-        'alternateName' => 'Aqua Tech Service',
-        'telephone' => '+31647212019',
-        'email' => 'info@aquatechservice.nl',
-        'address' => [
-            '@type' => 'PostalAddress',
-            'streetAddress' => 'Oenenburgweg 218',
-            'postalCode' => '8072 GP',
-            'addressLocality' => 'Nunspeet',
-            'addressCountry' => 'NL',
-        ],
-        'identifier' => ['@type' => 'PropertyValue', 'propertyID' => 'KvK', 'value' => '88438252'],
-        'sameAs' => ['https://www.instagram.com/hvtberegening/'],
-    ];
+    private const string NAME = 'Aquatech Service';
+
+    private const string OTHER_NAME = 'Aqua Tech Service';
 
     private const array DAYS = [
         'ma' => 'Monday',
@@ -58,7 +44,7 @@ final class StructuredData
     {
         $company = [
             '@id' => "{$origin}/#bedrijf",
-            ...self::COMPANY,
+            ...self::company($page),
             'url' => $origin,
             'logo' => "{$origin}/img/logo.png",
             'makesOffer' => array_map(static fn (array $service): array => [
@@ -81,8 +67,8 @@ final class StructuredData
                 return [$company, [
                     '@type' => 'WebSite',
                     '@id' => "{$origin}/#website",
-                    'name' => self::COMPANY['name'],
-                    'alternateName' => self::COMPANY['alternateName'],
+                    'name' => self::NAME,
+                    'alternateName' => self::OTHER_NAME,
                     'url' => $origin,
                     'inLanguage' => 'nl',
                     'publisher' => $provider,
@@ -107,6 +93,32 @@ final class StructuredData
             default:
                 return [$company];
         }
+    }
+
+    /** @return array<string, mixed> */
+    private static function company(SitePage $page): array
+    {
+        $company = $page->footer['company'];
+        // WhatsApp is a phone number, not a page about the company.
+        $accounts = array_filter($company['social'], static fn (array $account): bool => $account['name'] !== 'WhatsApp');
+
+        return array_filter([
+            // An installer of irrigation has no type of its own.
+            '@type' => 'HomeAndConstructionBusiness',
+            'name' => self::NAME,
+            'alternateName' => self::OTHER_NAME,
+            'telephone' => CompanyDetails::international($company['phone']),
+            'email' => $company['email'],
+            'address' => [
+                '@type' => 'PostalAddress',
+                'streetAddress' => $company['street'],
+                'postalCode' => $company['postcode'],
+                'addressLocality' => $company['city'],
+                'addressCountry' => 'NL',
+            ],
+            'identifier' => ['@type' => 'PropertyValue', 'propertyID' => 'KvK', 'value' => $company['kvk']],
+            'sameAs' => array_column($accounts, 'url'),
+        ]);
     }
 
     private static function text(SitePage $page, string $key): string

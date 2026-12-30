@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { EMAIL, PHONE, PHONE_DISPLAY } from '../site/company'
+import { useCompany } from '../site/company'
 import { useEdit } from '../site/edit-context'
 import ContactBlock from './ContactBlock.vue'
 import ContactForm from './ContactForm.vue'
@@ -10,6 +10,7 @@ const {
   image = '/img/about.jpg',
 } = defineProps<{ subtitle?: string; title?: string; image?: string }>()
 const edit = useEdit()
+const company = useCompany()
 </script>
 
 <template>
@@ -25,16 +26,16 @@ const edit = useEdit()
         <div class="contact_blocks">
           <div class="contact_blocks_inner">
             <ContactBlock
-              :to="`tel:${PHONE}`"
+              :to="`tel:${company.tel}`"
               icon="fa-solid fa-phone"
               label="Bel naar:"
-              :value="PHONE_DISPLAY"
+              :value="company.phone"
             />
             <ContactBlock
-              :to="`mailto:${EMAIL}`"
+              :to="`mailto:${company.email}`"
               icon="fa-regular fa-envelope"
               label="Mail naar:"
-              :value="EMAIL"
+              :value="company.email"
             />
           </div>
         </div>

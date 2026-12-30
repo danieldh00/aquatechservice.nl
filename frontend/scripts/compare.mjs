@@ -100,6 +100,8 @@ const readOldPage = async (path) => {
     )
     .replaceAll('@hvtberegening.nl', '@aquatechservice.nl')
     .replaceAll('tel:+310647212019', 'tel:+31647212019')
+    // Icons without an address led nowhere; they show once somebody fills one in.
+    .replace(/<div class="icon">\s*<a href=""><i class="fa-brands [^<]*<\/i><\/a>\s*<\/div>/g, '')
     .replace(/ - Realisatie door <a [^>]*>V&G Online Marketing<\/a>/, '')
     .replaceAll(
       'pdf/Algemene voorwaarden HVT Beregening.pdf',
@@ -167,6 +169,9 @@ function outline({ html, origins }) {
   for (const fields of page.querySelectorAll('.contact_form .address_fields')) {
     fields.replaceWith(page.createElement('address-fields'))
   }
+
+  // The icons say where they go to who cannot see them.
+  for (const link of page.querySelectorAll('.social_icons a')) link.removeAttribute('aria-label')
 
   // The new form links a field to its label and says what it is for. Nobody sees that; the old form did not have it.
   for (const field of page.querySelectorAll('.contact_form input, .contact_form textarea')) {
