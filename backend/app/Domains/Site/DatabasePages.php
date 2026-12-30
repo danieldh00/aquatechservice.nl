@@ -2,13 +2,13 @@
 
 namespace App\Domains\Site;
 
+use App\Domains\Builder\BuiltPage;
+use App\Domains\Builder\PageLayout;
 use App\Domains\Site\Models\Page;
 use App\Domains\Site\Models\Project;
 use App\Domains\Site\Models\ProjectPhoto;
-use App\Domains\Site\Models\Review;
 use App\Domains\Site\Models\Service;
 use App\Domains\Site\Models\ServicePhoto;
-use App\Domains\Site\Models\Step;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -44,7 +44,7 @@ final readonly class DatabasePages implements PageContent
         return match (true) {
             $item instanceof Service => $this->service($item),
             $item instanceof Project => $this->project($item),
-            $item instanceof Page => isset(self::FIXED[$path]) ? $this->fixed($path, $item) : $this->location($item),
+            $item instanceof Page => $this->builtOr(isset(self::FIXED[$path]) ? $this->fixed($path, $item) : $this->location($item), $path, $item),
             default => null,
         };
     }
@@ -77,10 +77,10 @@ final readonly class DatabasePages implements PageContent
      */
     public function locationAddresses(): array
     {
-        return array_values($this->locations()->get(['id', 'name'])->map(fn (Page $page): array => [
+        return array_values(SiteLists::locationPages()->get(['id', 'name'])->map(fn (Page $page): array => [
             'id' => $page->id,
             'path' => $this->locationPath($page),
-            'shows' => $this->byPartOfName($this->locationSlug($page))->id ?? $page->id,
+            'shows' => $this->byPartOfName(SiteLists::locationSlug($page))->id ?? $page->id,
         ])->all());
     }
 
@@ -92,9 +92,19 @@ final readonly class DatabasePages implements PageContent
             ...['/contact', '/offerte-aanvragen', '/quotation', '/sitemap', '/'.self::THANKS],
             ...Service::query()->orderBy('id')->get(['slug'])->map(static fn (Service $service): string => "/diensten/{$service->slug}"),
             // Without capitals, as in the old sitemap; the links on the site do have them.
-            ...$this->locations()->get(['name'])->map(fn (Page $page): string => mb_strtolower($this->locationPath($page))),
+            ...SiteLists::locationPages()->get(['name'])->map(fn (Page $page): string => mb_strtolower($this->locationPath($page))),
             ...Project::query()->orderBy('id')->get(['slug'])->map(static fn (Project $project): string => "/project/{$project->slug}"),
         ];
+    }
+
+    /** The page as made in the page builder when that one is live, otherwise the page of its own texts. */
+    private function builtOr(SitePage $page, string $path, Page $item): SitePage
+    {
+        // A part of a name can also find one of the other pages; that address is a location page.
+        $isOwnAddress = isset(self::FIXED[$path]) || ! in_array($item->name, self::FIXED, true);
+        $blocks = $isOwnAddress ? PageLayout::liveBlocks($item)?->published : null;
+
+        return $blocks === null ? $page : BuiltPage::make($page, $blocks);
     }
 
     private function fixed(string $path, Page $page): SitePage
@@ -105,7 +115,7 @@ final readonly class DatabasePages implements PageContent
         return match ($path) {
             '' => $this->page('HomePage', [
                 ...$this->landing($page, $page),
-                'projects' => $this->tiles(Project::query(), 'project'),
+                'projects' => SiteLists::projects(),
             ], $this->pageSeo($page)),
             'over-ons' => $this->page('AboutPage', [
                 ...$banner,
@@ -113,21 +123,21 @@ final readonly class DatabasePages implements PageContent
                     'subtitle' => $page->title2 ?? '',
                     'title' => $page->title3 ?? '',
                     'text' => RichHtml::inParagraph($page->text1 ?? ''),
-                    'image' => $this->image($page->image2),
+                    'image' => SiteLists::image($page->image2),
                 ],
                 ...$this->intro($page->text2 ?? '', $page->text3),
-                'image' => $this->image($page->image3),
+                'image' => SiteLists::image($page->image3),
             ], $this->pageSeo($page)),
             'diensten' => $this->page('ServicesPage', [
                 ...$banner,
                 ...$intro,
-                'services' => $this->tiles(Service::query(), 'diensten'),
-                'steps' => $this->steps(),
+                'services' => SiteLists::services(),
+                'steps' => SiteLists::steps(),
             ], $this->pageSeo($page)),
             'projecten' => $this->page('ProjectsPage', [
                 ...$banner,
                 ...$intro,
-                'projects' => $this->tiles(Project::query(), 'project'),
+                'projects' => SiteLists::projects(),
             ], $this->pageSeo($page)),
             'levering-producten' => $this->page('ProductsPage', [
                 ...$banner,
@@ -137,11 +147,7 @@ final readonly class DatabasePages implements PageContent
             ], $this->pageSeo($page)),
             'sitemap' => $this->page('SitemapPage', [
                 ...$banner,
-                'pages' => $this->locations()->get(['name', 'title', 'title2'])->map(fn (Page $location): array => [
-                    'path' => '/hvtberegening/'.rawurlencode($this->locationSlug($location)),
-                    'title' => $location->title ?? '',
-                    'text' => $location->title2 ?? '',
-                ])->all(),
+                'pages' => SiteLists::locations(),
             ], $this->pageSeo($page)),
             default => $this->page('ContactPage', [
                 ...$banner,
@@ -162,7 +168,7 @@ final readonly class DatabasePages implements PageContent
         return $this->page('ServicePage', [
             ...$this->banner($service->title, $service->image),
             ...$this->intro(e($service->intro), $service->text1),
-            'photos' => $service->photos->map(fn (ServicePhoto $photo): string => $this->image($photo->image))->all(),
+            'photos' => $service->photos->map(fn (ServicePhoto $photo): string => SiteLists::image($photo->image))->all(),
             'blocksTitle' => $service->text2 ?? '',
             'blocks' => $this->blocks(
                 [$service->image2, $service->text3],
@@ -215,23 +221,22 @@ final readonly class DatabasePages implements PageContent
             'hero' => [
                 'title' => $page->title ?? '',
                 'text' => RichHtml::inParagraph($page->text1 ?? ''),
-                'image' => $this->image($home->image1),
-                'slides' => array_map($this->image(...), [$home->image2, $home->image3, $home->image4]),
+                'image' => SiteLists::image($home->image1),
+                'slides' => array_map(SiteLists::image(...), [$home->image2, $home->image3, $home->image4]),
             ],
             ...$this->intro(e($page->title2), $page->text2),
             'between' => [
                 'title' => $page->title3 ?? '',
                 'text' => RichHtml::block(trim($page->text3 ?? '')),
-                'image' => $this->image($home->image5),
+                'image' => SiteLists::image($home->image5),
             ],
             'specialities' => [
                 'title' => 'Waar wij gespecialiseerd in zijn',
                 'text' => RichHtml::block(trim($page->text4 ?? '')),
             ],
-            'services' => $this->tiles(Service::query(), 'diensten'),
-            'reviews' => Review::query()->orderBy('id')->get()
-                ->map(static fn (Review $review): array => ['text' => $review->text, 'author' => $review->name])->all(),
-            'steps' => $this->steps(),
+            'services' => SiteLists::services(),
+            'reviews' => SiteLists::reviews(),
+            'steps' => SiteLists::steps(),
         ];
     }
 
@@ -249,7 +254,7 @@ final readonly class DatabasePages implements PageContent
                 'services' => array_values(Service::query()->orderBy('id')->get(['slug', 'title'])
                     ->map(static fn (Service $service): array => ['path' => "/diensten/{$service->slug}", 'label' => $service->title])
                     ->all()),
-                'locations' => array_values($this->locations()->limit(self::FOOTER_LOCATIONS)->get(['name', 'title'])
+                'locations' => array_values(SiteLists::locationPages()->limit(self::FOOTER_LOCATIONS)->get(['name', 'title'])
                     ->map(fn (Page $page): array => ['path' => $this->locationPath($page), 'label' => $page->title ?? ''])
                     ->all()),
             ],
@@ -271,7 +276,7 @@ final readonly class DatabasePages implements PageContent
     /** @return array{banner: array{title: string, image: string}} */
     private function banner(?string $title, ?string $image): array
     {
-        return ['banner' => ['title' => $title ?? '', 'image' => $this->image($image)]];
+        return ['banner' => ['title' => $title ?? '', 'image' => SiteLists::image($image)]];
     }
 
     /**
@@ -295,50 +300,12 @@ final readonly class DatabasePages implements PageContent
     /** @return array{image: string, text: RichHtml} */
     private function block(?string $image, ?string $text): array
     {
-        return ['image' => $this->image($image), 'text' => RichHtml::inParagraph($text ?? '')];
-    }
-
-    /**
-     * @param  Builder<Service>|Builder<Project>  $query
-     * @return list<array{path: string, image: string, title: string}>
-     */
-    private function tiles(Builder $query, string $folder): array
-    {
-        return array_values($query->orderBy('id')->get(['slug', 'title', 'image'])
-            ->map(fn (Service|Project $item): array => [
-                'path' => "/{$folder}/{$item->slug}",
-                'image' => $this->image($item->image),
-                'title' => $item->title,
-            ])->all());
-    }
-
-    /** @return list<array{title: string, text: string}> */
-    private function steps(): array
-    {
-        return array_values(Step::query()->orderBy('number')->orderBy('id')->get()
-            ->map(static fn (Step $step): array => ['title' => $step->title, 'text' => $step->description ?? ''])->all());
-    }
-
-    /** @return Builder<Page> */
-    private function locations(): Builder
-    {
-        return Page::query()->whereRaw('starts_with(name, ?)', [Page::LOCATION])->orderBy('id');
+        return ['image' => SiteLists::image($image), 'text' => RichHtml::inParagraph($text ?? '')];
     }
 
     private function locationPath(Page $page): string
     {
-        return '/hvtberegening/'.$this->locationSlug($page);
-    }
-
-    private function locationSlug(Page $page): string
-    {
-        return substr($page->name, strlen(Page::LOCATION));
-    }
-
-    /** An image column holds the path inside /storage/. */
-    private function image(?string $path): string
-    {
-        return $path === null ? '' : "/storage/{$path}";
+        return '/hvtberegening/'.SiteLists::locationSlug($page);
     }
 
     /**

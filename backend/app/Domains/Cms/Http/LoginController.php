@@ -79,7 +79,7 @@ final class LoginController
 
     public function showCode(PendingLogin $pending): Response|RedirectResponse
     {
-        return $pending->user() === null ? redirect('/login') : Inertia::render('LoginPage', ['step' => 'code', 'microsoft' => $pending->viaMicrosoft()]);
+        return $pending->user() === null ? redirect('/login') : Inertia::render('LoginPage', ['step' => 'code', 'microsoft' => false]);
     }
 
     public function storeCode(Request $request, Mfa $mfa, PendingLogin $pending): RedirectResponse

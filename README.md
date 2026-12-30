@@ -5,7 +5,7 @@
 | `backend/` | The new site: Laravel 13, PHP 8.5 |
 | `frontend/` | The pages and components of the new site: Vue 3, rendered on the server with Inertia SSR |
 | `ops/` | The new site in Docker: PHP-FPM, SSR, nginx and PostgreSQL, each in its own container |
-| `vps/` | Server scripts: the new site on apps01 and the old sites on a VPS, see `vps/README.md` |
+| `vps/` | Server scripts: the test site on apps01 and live on the VPS, see `vps/README.md`; site down: `docs/storing.md` |
 | `old-site/` | The captured pages of the old site, which `npm run compare` puts next to the new ones, see `MISSING.md` |
 | `css/`, `img/`, `pdf/`, `storage/`, `favicon.ico` | Files of the old site that the new site uses too |
 
@@ -40,7 +40,7 @@ Everybody needs MFA (Daniël 2026-12-29): an authenticator app and eight recover
   `cms:gebruiker <email>` on the server gives a new password and takes MFA off. Both also unlink a Microsoft account.
 - Turning MFA on or changing the phone ends the other sessions and remembered browsers of that user (`RequireMfa`).
 - A code works once, and after five wrong ones that account waits five minutes and its user gets a mail (once a day). After 30 wrong
-  codes of the app in a day only a recovery code works; those count per address, so nobody can keep the owner out. A new password clears it. Changing the phone or the codes, and changing
+  codes of the app in a day only a recovery code works; those count per visitor, so nobody can keep the owner out. A new password clears it. Changing the phone or the codes, and changing
   another user, takes the password and a code.
 - The secret is encrypted with the key of the app. With another key no code is right any more; use the command then.
 - A version from before MFA asks only for the password.
@@ -50,10 +50,13 @@ A user links an account of our own Microsoft 365 under Mijn profiel, with the pa
 (`App\Domains\Cms\MicrosoftLogin`, OpenID Connect). The password with a code keeps working, for when Microsoft is down.
 - The link is the fixed ID of the account in our tenant (Daniël 2026-12-29: no other tenants). Never link by e-mail address: that can
   change hands, and it may differ from the address here.
-- It uses the app registration of the mail. `GraphSetup` adds the addresses of this site and the claim `amr`, so a connection from before
+- It uses the app registration of the mail. `GraphSetup` adds the addresses of this site and the claim `acct`, so a connection from before
   this needs "Opnieuw koppelen" once under Instellingen, Microsoft 365. Until then there is no button. The test
   site makes an app of its own, with its address in the name; until it is connected again it still uses the one of live.
-- The token says whether somebody did MFA at Microsoft. If not, the site asks for its own code.
+- Signing in at Microsoft is enough (Daniël 2026-12-29): no code of the site, also when somebody was signed in at Microsoft already.
+  So MFA must be required for all accounts in Microsoft 365: security defaults or Conditional Access. The site can not check that;
+  Instellingen, Microsoft 365 tells how to. The claim `amr` is no proof for it: with security defaults Microsoft decides when to ask.
+- Unknown and guest accounts are refused (claims `acct` and `idp`), and signing in never makes or links a user.
 - An archived user loses the link.
 
 ## The archive
@@ -161,6 +164,20 @@ them and sends them one by one. Their old number (`old_id`) stops doubles, nothi
 not have stays unknown. The list deletes one request or all ticked ones. A new import does not bring a deleted one back, also
 not when it is gone for good: `deleted_old_contact_requests` keeps its old number.
 
+## The page builder
+Next to the form of a page there is a page builder, taken over from the Aquatech webshop (Daniël 2026-12-29): blocks on the left, the
+real page on the right to click and type in. Which of the two shows is a choice per page. Nothing changes for a visitor until somebody
+publishes that page from the builder, and "Terug naar de gewone pagina" goes back.
+- `App\Domains\Builder`: `Blocks` knows the kinds of blocks and cleans what comes in, `Html` keeps only what a text may have,
+  `StartBlocks` turns an existing page into the same page in blocks, `Layouts` saves and publishes, `BuiltPage` makes what a visitor gets.
+  Everything is in the table `page_layouts`: the draft, what is published, and the version before that.
+- `frontend/src/components/PageBlocks.vue` draws the blocks with the components of the site, for visitors and in the editor
+  (`frontend/src/cms/builder/`). `src/site/edit-context.ts` tells those components where a text can be typed; on the site it does nothing.
+- A new kind of block: `Blocks::KINDS`, `BuiltPage`, `editor-blocks.ts` and `BlockBody.vue`. A test fails when the first and the third differ.
+- The title of a page and its texts for search engines stay in the form, also for a page from the builder.
+- It covers the pages with a fixed address and the locations, not a single service or project.
+- A version from before the page builder shows the ordinary page again; what was made in the builder stays in the table.
+
 ## Page cache
 `PageCache` keeps every finished public page of the sitemap, as a document and as an Inertia visit. A saved or deleted model of
 `App\Domains\Site\Models` clears all of them, and so does a start of the container. A change straight in the database does not:
@@ -196,7 +213,7 @@ The site is then on http://127.0.0.1:8000. For work on the Vue side, `npm run de
 ## Checks
 - `backend/`: `vendor/bin/pint --test`, `vendor/bin/phpstan analyse`, `php artisan test`
 - `frontend/`: `npm run lint`, `npm run type-check`, `npm test`
-- `npm run compare` in `frontend/`, with the site running: every page against the old one, in HTML and in screenshots
+- `npm run compare` in `frontend/`, with the site running: every page against the old one, in HTML and in screenshots, and that none is wider than a phone
   (once `npx playwright install chromium`). The options are at the top of `scripts/compare.mjs`.
 - `ops/smoke-test.sh`: builds the containers, starts them and asks for a few pages
 

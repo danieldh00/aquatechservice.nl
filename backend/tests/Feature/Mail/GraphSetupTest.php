@@ -95,7 +95,7 @@ final class GraphSetupTest extends TestCase
         // Addresses that were there already stay.
         Http::assertSent(static fn (Request $sent): bool => $sent->method() === 'PATCH' && str_ends_with($sent->url(), '/applications/'.self::APP)
             && data_get($sent->data(), 'web.redirectUris') === ['https://aquatechservice.nl/login/microsoft/terug', 'https://test.example.com/login/microsoft/terug']
-            && data_get($sent->data(), 'optionalClaims.idToken.0.name') === 'amr');
+            && data_get($sent->data(), 'optionalClaims.idToken.0.name') === 'acct');
         $this->assertSame('https://test.example.com/login/microsoft/terug', app(Settings::class)->get(Settings::LOGIN_CALLBACKS));
     }
 

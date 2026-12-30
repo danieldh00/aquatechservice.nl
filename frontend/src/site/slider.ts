@@ -1,4 +1,5 @@
 import { onBeforeUnmount, onMounted, type Ref } from 'vue'
+import { useEdit } from './edit-context'
 
 /** The part of the Slick options the site uses. */
 export interface SliderOptions {
@@ -17,6 +18,8 @@ export function useSlider(
   element: Readonly<Ref<HTMLElement | null>>,
   options: SliderOptions,
 ): void {
+  // In the page builder everything stays where it is.
+  if (useEdit().inFrame) return
   let slider: SlickElement | undefined
   let left = false
 

@@ -1,6 +1,6 @@
 # aquatechservice.nl
 
-Static copy of the live company site (captured 2026-12-28; the pages are in `old-site/`), plus `vps/`: Docker setup and numbered scripts for the servers: the old sites on a VPS and the new site on apps01 (`vps/README.md`).
+Static copy of the live company site (captured 2026-12-28; the pages are in `old-site/`), plus `vps/`: numbered scripts for the servers: the test site on apps01 and live on the VPS (`vps/README.md`; site down: `docs/storing.md`).
 The new site (Laravel, Vue with Inertia SSR, PostgreSQL) is in `backend/`, `frontend/` and `ops/`; `README.md` has the status, the commands and the rules for addresses.
 `MISSING.md` lists how the copy was made and what is not in it. The site itself is in Dutch; keep its texts Dutch.
 
@@ -20,28 +20,35 @@ The new site (Laravel, Vue with Inertia SSR, PostgreSQL) is in `backend/`, `fron
 - Use another web tool only when Firecrawl is missing, fails or does not fit (page behind a login, local page), and say so in one line.
 - Never put customer names, personal data, internal hostnames or secrets in a query or in `objective`.
 
-## Pull requests
-- Branch from `origin/develop` and open the pull request to `develop` (Daniël 2026-12-29). That runs on the test site. Merge only
-  through auto-merge with the Claude code review and the Claude security review green. Workflow files go in their own pull
-  request, which Daniël merges.
-- `main` is live. Only a release goes there, of what Daniël approved: `node scripts/release-gate.mjs`, never another pull request. It
-  refuses what was not checked on the test site. Details: `docs/pull-requests.md`.
+## How we work
+- The coordinator talks with Daniël and hands out the work; a thread has one goal and one pull request at a time. The hourly run only
+  hands out meldingen: at most 5 in build, over at most 2 builder threads.
+- Take the option you would advise and say so. Only a release and what cannot be undone wait for Daniël.
+- **Test it yourself, in a sandbox** (Daniël 2026-12-29, as in the Aquatech Hub): Claude does every test step, signed in too, with an
+  own copy of the site, own accounts and a headless browser. Before a release that is exactly the version that goes live. Ask Daniël
+  only for what a sandbox cannot show, such as real mail or the real Microsoft tenant, in a list as short as possible.
+  How, and what still has to happen on the test site: `docs/abuse-checks.md`.
+
+## Pull requests and releases
+Details: `docs/pull-requests.md`.
+- Branch from `origin/develop`, pull request to `develop`: that runs on the test site. Merge only through auto-merge, with `ci`, the
+  Claude code review and the Claude security review green. Never bypass a check. Workflow files go in their own pull request, which
+  Daniël merges.
+- `main` is live and only gets releases, made with `node scripts/release-gate.mjs`, of what was checked and what Daniël approved: with
+  the button in the dashboard or in his own words in the chat. An approval by Claude does not count for a release.
 
 ## Meldingen (requests) of PRJ-0010
-Connector: Den-hollander MCP; read its skill `melding-bouwen` first. Works as in Aquatech, except the rollout: the test site
-updates itself every 15 minutes from `develop`, and live at night from `main`.
+Connector: Den-hollander MCP; read its skill `melding-bouwen` first. What is different or easily forgotten here:
 1. Pick up only status `accepted`; those with a comment that starts with "Niet goed: " go first. Read the whole melding with
    `get-request`, screenshots included.
-2. Set it to `building` with `set-request-status` before you start. Never two threads on the same melding.
-3. Build on your own branch from `develop`, pull request to `develop`, with "Melding: TAK-xxxx" in its text.
-4. Then call `link-pr` with the full pull request URL. Only that sets the melding to `pr_open`; the line in the text does not.
-5. After the merge, wait until https://aquatechservice.den-hollander.com really shows the change. Then set `testing`, with
-   `test_instructions` in Dutch and `test_url` to the right page.
-6. Test it yourself. Use `approve-request` only if `test.claude_may_approve` is on and you tested every step yourself. Taste,
-   layout choices and legal texts are approved by a person.
-   An approval by Claude does not release anything: Daniël also has to approve it in the dashboard.
-7. Set `done` only after the release, with the version that `scripts/release-gate.mjs` prints, for example "1.0.52".
-8. In real doubt: ask one concrete question with `comment-request` and set the melding to `question`.
+2. Set it to `building` before you start. That is the lock: never two threads on the same melding.
+3. Put "Melding: TAK-xxxx" in the text of the pull request and call `link-pr` with its full URL. Only that call sets `pr_open`.
+4. After the merge, wait until https://aquatechservice.den-hollander.com really shows the change (it updates every 15 minutes). Then set
+   `testing`, with `test_instructions` in Dutch and `test_url` to the right page, and say in a comment what you tested yourself and where.
+5. Use `approve-request` only if `test.claude_may_approve` is on and you tested every step yourself. Taste, layout choices and legal
+   texts are approved by a person.
+6. Set `done` only after the release, with the version that `scripts/release-gate.mjs` prints, for example "1.0.52".
+7. In real doubt: ask one concrete question with `comment-request` and set the melding to `question`.
 
 Ordinary tasks on the board: set `todo` to `doing` at once and link the pull request with `link-task-pr`.
 

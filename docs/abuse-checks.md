@@ -22,15 +22,25 @@ A new kind of abuse gets an automated test, in the same pull request as the solu
 Keep them short: the general ones are in `backend/tests/Feature/Abuse/` (about 10 seconds) and at the end of `ops/smoke-test.sh`
 (about 10 seconds). What cannot be tested automatically goes in the pull request text: what was tried and what happened.
 
-## On the test site, before every release
-`node scripts/check-test-site.mjs` asks what a script can ask, and `scripts/release-gate.mjs` runs it again before it opens a release.
-In a browser, on the version that is released:
+## Before every release
+Claude does these steps itself (Daniël 2026-12-29). A step that was not done or is not right means no release.
+
+**In a sandbox**, with exactly the version that is released: the containers of `ops/compose.yaml` built from that commit, with a database,
+accounts (`cms:gebruiker`) and test data of its own, and a headless browser. Never with real accounts, keys or requests of customers.
 1. Every changed screen, on a phone and on a wide screen, also with wrong and with empty input.
-2. The contact form, with a photo. It arrives in the admin, and the mails are right.
+2. The contact form, with a photo. It arrives in the admin, and the mails are right, with an imitation of Microsoft that keeps them.
 3. When signing in changed: a browser that was signed in before the update, one with "Ingelogd blijven", a wrong code, a recovery code.
+   So start with the version that is live now, and update.
 4. Saving a page in the admin, and seeing it on the site.
 
-Pass the commit that ran there with `--tested`. Something not done or not right means no release.
+**On the test site**, once it runs that version:
+1. `node scripts/check-test-site.mjs`: what a script can ask. `scripts/release-gate.mjs` runs it again before it opens a release.
+2. The changed public pages, in a browser.
+3. What a sandbox cannot show and the release touches, such as a real mail or signing in at the real Microsoft tenant. Only when Claude
+   cannot do that itself it goes to Daniël: as short a list as possible, with a link and what he should see.
+
+Pass the commit with `--tested` only when both parts are done; the sandbox alone is not enough. Say with the question for approval what
+was tested where.
 
 ## Short audit, before a large release
 `release-gate.mjs` asks for it (`--audited`) with five or more visible changes, or with a change of the server, signing in, the

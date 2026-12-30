@@ -1,7 +1,8 @@
 # Server scripts
 
-- `0001` to `0006`: the old sites on a VPS, described from "VPS: Laravel + WordPress in Docker" on.
 - `0007` and `0008`: the new site (`backend/`, `frontend/`, `ops/`) on apps01 (test) and on the VPS (live), started from the Proxmox host.
+- What to do when the site is down: `docs/storing.md` (Dutch).
+- `0001` to `0006` were for the old sites, were never used and are gone (2026-12-29); they are in the history of git.
 - `0009`: checks every known address from outside, for the switch of aquatechservice.nl to the new site.
 
 # The new site on apps01
@@ -33,7 +34,9 @@ Cloudflare DNS -> own tunnel -> apps01: tunnel (cloudflared) -> web (nginx) -> a
   site has no window until somebody saves one. `bijwerken` and "Nu bijwerken" work at any time.
 - **The site stays up during an update.** New `app` and `ssr` containers start next to the running ones, a web container that the
   tunnel cannot find asks for the pages and fills the page cache, and only when they are good the new `web` container starts. Then
-  the old ones stop, after their running requests (at most 60 seconds). A version that does not work never gets a visitor.
+  the old ones stop, after their running requests (at most 60 seconds). A version that does not work never gets a visitor. Good means: the
+  homepage, the contact form and the quote form come from PHP, the database and the Vue server, and the real site is not hidden from
+  search engines.
   This needs about 250 MB more memory for a minute. What it depends on:
   - A migration runs while the previous version still serves visitors, so it has to work with both: add in one version, remove what
     is no longer used in a later one.
@@ -53,18 +56,27 @@ Cloudflare DNS -> own tunnel -> apps01: tunnel (cloudflared) -> web (nginx) -> a
   leaves an empty file `check` or `update` in `update/request/`; `aquatechservice-site-request.path` sees it and starts
   `0008 --requested`. Only the name of the file counts: the app cannot choose what is installed and never gets the Docker socket.
   Mounted by `ops/compose.update.yaml`. When a request stays: `systemctl status aquatechservice-site-request.path`.
+- **Security updates.** Once a week, in the first round in the window, 0008 builds the running version again with the packages of that week
+  (`WEEK`, also in the Dockerfiles) and switches to it like to any other version. PHP and nginx themselves come with the images in the
+  Dockerfiles, which are pinned: those need a pull request.
+- **A container that hangs** is started again by the next round of the timer. The log of a container that goes away is kept in
+  `/opt/aquatechservice-site/logs`: 14 days, at most 60 files, only for root.
+- **The tunnel.** A new token is refused when its tunnel serves another address. A token that worked stays: when somebody adds a name to
+  the tunnel later, 0008 only warns.
 - **Search engines.** nginx sends `X-Robots-Tag: noindex, nofollow` for every address except `aquatechservice.nl`.
 - **Users of the admin.** `aquatechservice-site gebruiker <e-mail>` on the host makes a user or gives an existing one a new
   password and takes MFA off: the way back in without phone and recovery codes. It shows the password once, on that terminal only.
-- **Back-ups.** Every night at 02:40 the database and the uploaded files (images of the admin, photos of visitors), before every
+- **Back-ups.** Every night at 01:40 the database and the uploaded files (images of the admin, photos of visitors), before every
   update the database, and by hand with `aquatechservice-site back-up`. They are in
   `/opt/aquatechservice-site/back-ups/<time>-<kind>`, which only root can read: they hold personal data. A file that did not change
   is a hard link and takes no extra room. Kept: 14 nightly, 10 before an update, 5 of the others, and nothing older than 30 days,
-  also not one made by hand. An update does not go on without its back-up.
-  They are on the disk of apps01, so keep the back-up of the VM itself. On another server they also need
+  also not one made by hand. An update does not go on without its back-up. A back-up that would leave less than 10% of the disk free is
+  not made, and half a back-up is removed at once. `update/status/backup.json` tells the app when the last good one was.
+  They are on the disk of apps01, so keep the back-up of the VM itself; for the VPS see below. On another server they also need
   `/opt/aquatechservice-site/secrets/app_key`: the secret of the mail settings in the database is encrypted with it.
 - **Putting one back.** `aquatechservice-site terugzetten <name>`: first backs up what is there, then replaces the database in one
   transaction and starts new containers, which migrate an older database; the site stays up. Files are added back; newer ones stay.
+  Requests that were deleted after the back-up are there again: delete them again, certainly when somebody asked for that.
   Going back to the previous version after a failed update does not touch the database, so a migration has to work with the
   previous version too.
 
@@ -72,8 +84,17 @@ Cloudflare DNS -> own tunnel -> apps01: tunnel (cloudflared) -> web (nginx) -> a
 
 Daniël, 2026-12-29: live runs on the VPS of Aquatechshop, apps01 stays the test site. Same stack and scripts, next to the shop and the
 Hub there, with a tunnel of its own (`aquatechservice-live`). On the Proxmox host, `0007 --live` installs it and leaves the command
-`aquatechservice-live` there, with the actions of `aquatechservice-site` and `overzetten`: that replaces the database, the uploaded files
-and the key of the live site by those of apps01. After the switch the live site has requests of its own: do not use it any more.
+`aquatechservice-live` there, with the actions of `aquatechservice-site`.
+
+- **Copies outside the VPS** (Daniël 2026-12-29: on the Proxmox host). `aquatechservice-live kopie-instellen`, once: from then on the host
+  fetches the new back-ups every night at 05:30 with rsync, into `/var/lib/aquatechservice-kopie` (or `COPY_DIR`, for example a share). The
+  host fetches, the VPS cannot send: who takes over the VPS cannot change or remove a copy. The ssh key for it can only read back-ups. Kept for
+  30 days, and always the last three. A copy only counts when it is complete, has a good database and the right key; `/health` gives an
+  alarm when that was more than three days ago. `app_key` is not with the copies but in `/etc/aquatechservice-kopie`, on the same host.
+- **Putting a copy back**, also on a new VPS: `aquatechservice-live kopie-terugzetten <name>`, see `docs/storing.md`.
+- **The test site has its own data.** It started as the source of live. `aquatechservice-site leegmaken` removes the requests, photos, users,
+  secrets, sessions and back-ups there and makes a new `app_key`; the content of the pages stays. It refuses on the real site. A new `app_key`
+  makes every authenticator code useless, so never replace the one of live by hand.
 
 ## The switch of aquatechservice.nl
 
@@ -86,7 +107,7 @@ Before:
 1. Tunnel `aquatechservice-live` with `aquatechservice.nl` and `www.aquatechservice.nl` -> `http://web:8080`. It serves nobody yet,
    because DNS still points to the old hosting. The tunnel of the test site stays as it is.
 2. `0007 --live --dry-run` shows whether the VPS has room (1.5 GB of memory available, and 20% of the disk free after 5 GB for the build);
-   then `0007 --live`, and `aquatechservice-live overzetten` once Microsoft 365, the recipients and a test mail are fine on the test site.
+   then `0007 --live`. (The data of the test site went along with an action that no longer exists.)
 3. Export the zone (Cloudflare, DNS > Records > Export) and keep the file outside the repository. The records of the root and `www`
    in it are the way back. Look for other names that point to the old hosting: they stop when it does.
 4. `0009-omzetting-controleren.sh test` is good, and `aquatechservice-live status` says that the site answers.
@@ -104,66 +125,3 @@ After:
 
 Back: put the old records of the root and `www` back and purge the cache; `0009-omzetting-controleren.sh oud` tells whether it worked.
 The tunnel may stay. This only works while the old hosting is still there.
-
-# VPS: Laravel + WordPress in Docker
-
-Same pattern as the AquaTech app (Docker compose, Cloudflare tunnel, numbered idempotent scripts), but with MariaDB
-because the old sites use MySQL. No ports are published; the VPS only needs outbound internet and SSH.
-
-```
-Cloudflare DNS -> tunnel (cloudflared) -> laravel-web (nginx) -> laravel (php-fpm) -> db (MariaDB)
-                                       -> wordpress (apache+php)                  -> db
-```
-
-Everything per server lives in `/opt/aquatechservice` (`.env`, `secrets/`, `sites/<site>`, `back-ups/`). Nothing secret is in git.
-Every script has `--dry-run`, is safe to run twice and logs in Dutch.
-
-Only for the old sites: the rebuild in Laravel and Vue runs on PostgreSQL and has its own images and compose file in `ops/`.
-
-## First setup (fresh Debian/Ubuntu VPS)
-
-```bash
-sudo git clone https://github.com/danieldh00/aquatechservice.nl.git /opt/aquatechservice/repo
-cd /opt/aquatechservice/repo/vps/scripts
-sudo ./0001-vps-voorbereiden.sh            # Docker, ufw (SSH only), timezone
-sudo TUNNEL_TOKEN=<token> PHP_VERSION=8.3 ./0002-stack-aanmaken.sh --cron   # secrets, .env, build, start
-```
-
-Create the tunnel in Cloudflare Zero Trust > Networks > Tunnels and add public hostnames:
-Laravel site -> `http://laravel-web:8080`, WordPress site -> `http://wordpress:80`.
-Set `PHP_VERSION` to the PHP version of the old hosting (older code may not run on 8.3). `--cron` starts the Laravel scheduler.
-
-## Restore a site when the export arrives
-
-Per site: files, then database (one command), then configure. Dump formats: `.sql`, `.sql.gz`, `.bz2`, `.xz`, or `.zip` with one `.sql`.
-
-```bash
-# WordPress
-sudo ./0003-bestanden-herstellen.sh --site wordpress --archive /root/wp-files.zip [--subdir httpdocs]
-sudo ./0004-database-herstellen.sh  --site wordpress --dump /root/wp.sql.gz
-sudo ./0005-site-configureren.sh    --site wordpress --old-url https://old.example --url https://new.example
-
-# Laravel (the folder that holds artisan; copy APP_KEY from the old .env first)
-sudo ./0003-bestanden-herstellen.sh --site laravel --archive /root/laravel.zip
-sudo ./0004-database-herstellen.sh  --site laravel --dump /root/laravel.sql.gz
-sudo ./0005-site-configureren.sh    --site laravel --url https://new.example --composer
-```
-
-Add `--dry-run` first: 0004 reads the dump and reports tables and what gets cleaned, without changing anything.
-
-What 0004 does in one go: creates database and user, takes a safety dump when the database already has tables (needs `--yes`),
-drops and recreates the database, imports the dump with `CREATE DATABASE`/`USE` lines, `DEFINER=` and MySQL 8 collations
-fixed, verifies the tables, and puts the safety dump back if the import fails. Data (`INSERT` lines) is never rewritten.
-The old folder from 0003 is moved to `back-ups/voor-herstel/`, not deleted.
-
-## Back-ups
-
-`sudo ./0006-back-up-plannen.sh` installs a nightly systemd timer (02:30) running `back-up.sh` (both databases as `.sql.gz`
-that 0004 can restore directly, plus both site folders; keeps 14 days). Copy `back-ups/` off the VPS as well.
-
-## Notes
-
-- Images use tags (`MARIADB_VERSION`, `WORDPRESS_VERSION`, `CLOUDFLARED_VERSION`, `NGINX_VERSION` in `.env`); pin digests once versions are chosen.
-- Not yet verified on a real VPS: only `bash -n`, `docker compose config` and `tests/0004.test.sh` (fake `docker`) ran. The first run of 0002 builds the Laravel image (needs internet).
-- Mail: outbound port 25 is often blocked; use SMTP on 587 or Graph in the site config.
-- Run tests: `sudo bash vps/tests/<number>.test.sh`.
