@@ -11,13 +11,15 @@ final class FiguresController
 {
     public const string PATH = '/bezoekcijfers';
 
-    public function __invoke(Request $request, Kpis $kpis): Response
+    public function __invoke(Request $request, Kpis $kpis, CookieFigures $cookies): Response
     {
-        $days = $request->integer('periode');
+        $asked = $request->integer('periode');
+        $days = isset(Kpis::PERIODS[$asked]) ? $asked : Kpis::DEFAULT;
 
         return Inertia::render('VisitFiguresPage', [
             'periods' => array_keys(Kpis::PERIODS),
-            'kpis' => $kpis->report(isset(Kpis::PERIODS[$days]) ? $days : Kpis::DEFAULT),
+            'kpis' => $kpis->report($days),
+            'cookies' => $cookies->report($days),
         ]);
     }
 }

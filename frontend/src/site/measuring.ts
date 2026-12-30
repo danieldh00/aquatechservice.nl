@@ -1,4 +1,6 @@
 import { computed, ref } from 'vue'
+import { startsVisit, whenVisible } from './count-visit'
+import { isTestVisit } from './test-visit'
 
 /** Something that measures visitors. It starts only after the visitor agreed, and only on the real site. */
 export interface Service {
@@ -54,6 +56,25 @@ const active = ref<Service[]>([])
 const choice = ref<Choice | null>(null)
 const asking = ref(false)
 const started = new Set<string>()
+let shown = false
+
+/** Where the server counts what visitors do with the notice (CookieController.php). It only gets the event. */
+const EVENT_PATH = '/keuze'
+
+function tell(event: 'shown' | 'agreed' | 'refused'): void {
+  if (!isTestVisit()) navigator.sendBeacon(EVENT_PATH, new URLSearchParams({ event }))
+}
+
+/** Once in a visit, however many pages somebody opens without an answer. */
+function tellShown(): void {
+  if (shown) return
+  shown = true
+  if (startsVisit()) {
+    whenVisible(() => {
+      tell('shown')
+    })
+  }
+}
 
 const idOf = (service: Service) =>
   document.querySelector<HTMLMetaElement>(`meta[name="${service.meta}"]`)?.content ?? ''
@@ -71,7 +92,7 @@ function saved(): Choice | null {
 }
 
 function load(): void {
-  if (!document.querySelector('meta[name="measure-live"]')) return
+  if (!document.querySelector('meta[name="measure-live"]') || isTestVisit()) return
   for (const service of active.value) {
     if (started.has(service.meta)) continue
     started.add(service.meta)
@@ -87,11 +108,14 @@ function start(): void {
   const names = active.value.map((service) => service.meta)
   choice.value = isValid(last, names, Date.now()) ? last : null
   asking.value ||= choice.value === null
+  if (choice.value === null) tellShown()
   if (choice.value?.agreed) load()
 }
 
 function answer(agreed: boolean): void {
   const services = active.value.map((service) => service.meta)
+  // Somebody who changes an earlier choice did not answer the notice.
+  if (choice.value === null) tell(agreed ? 'agreed' : 'refused')
   choice.value = { agreed, services, at: Date.now() }
   asking.value = false
   try {

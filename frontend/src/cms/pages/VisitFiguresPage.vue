@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
-import type { Kpis, Row } from '../model'
-import { barName, kpiTiles, pageName, rate } from '../kpi'
+import type { CookieFigures, Kpis, Row } from '../model'
+import { barName, cookieShares, cookieTiles, kpiTiles, pageName, rate } from '../kpi'
 import { count } from '../search'
 import BarChart from '../components/BarChart.vue'
 import DataTable from '../components/DataTable.vue'
@@ -12,7 +12,7 @@ import UiCard from '../components/ui/UiCard.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 
 /** New requests and visits in one period, with where the visitors came from and what they looked at. */
-const props = defineProps<{ kpis: Kpis; periods: number[] }>()
+const props = defineProps<{ kpis: Kpis; cookies: CookieFigures; periods: number[] }>()
 
 const tiles = computed(() => Object.values(kpiTiles(props.kpis)))
 const charts = computed(() => [
@@ -61,6 +61,17 @@ const sources = computed(() =>
     }),
   ),
 )
+const cookies = computed(() =>
+  props.cookies.bars.map((bar, id) =>
+    row(id, {
+      name: barName(bar),
+      shown: count(bar.shown),
+      agreed: count(bar.agreed),
+      refused: count(bar.refused),
+      share: rate(cookieShares(bar).agreed),
+    }),
+  ),
+)
 </script>
 
 <template>
@@ -70,7 +81,11 @@ const sources = computed(() =>
     subtitle="Aanvragen en bezoeken op aquatechservice.nl, geteld door de website zelf."
   />
   <section class="stack" aria-label="Aanvragen en bezoeken">
-    <PeriodPicker path="/bezoekcijfers" :periods="periods" :days="kpis.days" :only="['kpis']"
+    <PeriodPicker
+      path="/bezoekcijfers"
+      :periods="periods"
+      :days="kpis.days"
+      :only="['kpis', 'cookies']"
       >{{ kpis.from }} tot en met vandaag</PeriodPicker
     >
     <KpiTiles :tiles="tiles" />
@@ -119,6 +134,25 @@ const sources = computed(() =>
         ]"
         :rows="days"
       />
+    </UiCard>
+    <UiCard title="Cookiemelding">
+      <KpiTiles :tiles="cookieTiles(props.cookies, kpis.days)" />
+      <DataTable
+        v-if="cookies.length > 0"
+        label="Keuzes bij de cookiemelding per periode"
+        :columns="[
+          { key: 'name', label: 'Datum' },
+          { key: 'shown', label: 'Getoond' },
+          { key: 'agreed', label: 'Geaccepteerd' },
+          { key: 'refused', label: 'Geweigerd' },
+          { key: 'share', label: 'Deel akkoord' },
+        ]"
+        :rows="cookies"
+      />
+      <p class="hint">
+        Getoond telt één keer per bezoek, voor wie nog niet gekozen heeft. Ook hiervan bewaart de
+        website alleen aantallen per dag.
+      </p>
     </UiCard>
     <UiCard title="Hoe dit geteld wordt" folds>
       <p>

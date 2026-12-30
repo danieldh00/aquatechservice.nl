@@ -5,6 +5,7 @@ namespace Tests\Feature\Statistics;
 use App\Domains\Cms\User;
 use App\Domains\Contact\ContactRequest;
 use App\Domains\Settings\Settings;
+use App\Domains\Statistics\CookieAnswer;
 use App\Domains\Statistics\PageView;
 use App\Domains\Statistics\Source;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -59,14 +60,18 @@ final class KpisTest extends TestCase
     public function test_what_is_no_visitor_does_not_count(array $headers): void
     {
         $this->post('/bezoek', ['path' => '/', 'from' => ''], [...self::BROWSER, ...$headers])->assertNoContent();
+        $this->post('/keuze', ['event' => 'shown'], [...self::BROWSER, ...$headers])->assertNoContent();
         $this->assertSame([], $this->counted());
+        $this->assertSame([], $this->cookieAnswers());
     }
 
     public function test_the_company_itself_does_not_count(): void
     {
         $this->withUnencryptedCookie(config()->string('session.cookie'), 'x')
             ->post('/bezoek', ['path' => '/', 'from' => ''], self::BROWSER)->assertNoContent();
+        $this->post('/keuze', ['event' => 'shown'], self::BROWSER)->assertNoContent();
         $this->assertSame([], $this->counted());
+        $this->assertSame([], $this->cookieAnswers());
     }
 
     /** @return array<string, array{string, string, bool}> */
@@ -91,7 +96,9 @@ final class KpisTest extends TestCase
         $this->measuring($setting)->assertSessionHasNoErrors();
         $this->withServerVariables(['REMOTE_ADDR' => $visitor])
             ->post('/bezoek', ['path' => '/', 'from' => ''], self::BROWSER)->assertNoContent();
+        $this->post('/keuze', ['event' => 'agreed'], self::BROWSER)->assertNoContent();
         $this->assertCount($counts ? 1 : 0, $this->counted());
+        $this->assertCount($counts ? 1 : 0, $this->cookieAnswers());
     }
 
     public function test_only_good_addresses_can_be_set(): void
@@ -108,6 +115,39 @@ final class KpisTest extends TestCase
             $this->post('/bezoek', ['path' => '/', 'from' => ''], self::BROWSER)->assertNoContent();
         }
         $this->assertSame([['2027-03-10', '/', 'direct', 60]], $this->counted());
+    }
+
+    public function test_the_answers_to_the_cookie_notice_are_totals_of_the_day(): void
+    {
+        foreach (['shown', 'shown', 'agreed', 'refused', 'something', ''] as $event) {
+            $this->post('/keuze', ['event' => $event], self::BROWSER)->assertNoContent()->assertHeaderMissing('Set-Cookie');
+        }
+        $this->post('/keuze', ['event' => ['shown']], self::BROWSER)->assertNoContent();
+        $this->post('/bezoek', ['path' => ['/'], 'from' => ''], self::BROWSER)->assertNoContent();
+        $this->assertSame([], $this->counted());
+        $this->assertSame([['2027-03-10', 'agreed', 1], ['2027-03-10', 'refused', 1], ['2027-03-10', 'shown', 2]], $this->cookieAnswers());
+    }
+
+    public function test_the_cookie_figures_compare_with_the_period_before_once_that_was_counted(): void
+    {
+        $this->figures('?periode=7')->assertInertia(static fn (AssertableInertia $page) => $page
+            ->where('cookies', ['since' => null, 'now' => ['shown' => 0, 'agreed' => 0, 'refused' => 0], 'before' => null, 'bars' => []]));
+
+        $this->answers('2027-03-09', 10, 3, 2);
+        $this->answers('2027-03-10', 5, 1, 0);
+        $this->figures('?periode=7')->assertInertia(static fn (AssertableInertia $page) => $page
+            ->where('cookies.since', '09-03-2027')->where('cookies.before', null)
+            ->where('cookies.now', ['shown' => 15, 'agreed' => 4, 'refused' => 2])
+            ->where('cookies.bars', [
+                ['from' => '09-03', 'until' => '09-03', 'shown' => 10, 'agreed' => 3, 'refused' => 2],
+                ['from' => '10-03', 'until' => '10-03', 'shown' => 5, 'agreed' => 1, 'refused' => 0],
+            ]));
+
+        $this->answers('2027-02-25', 8, 1, 1);
+        $this->figures('?periode=7')->assertInertia(static fn (AssertableInertia $page) => $page
+            ->where('cookies.before', ['shown' => 8, 'agreed' => 1, 'refused' => 1])->has('cookies.bars', 7));
+        $this->figures('?periode=91')->assertInertia(static fn (AssertableInertia $page) => $page
+            ->where('cookies.now.shown', 23)->where('cookies.bars.0.until', '03-03')->has('cookies.bars', 2));
     }
 
     public function test_the_source_of_a_visit(): void
@@ -230,6 +270,20 @@ final class KpisTest extends TestCase
     {
         return array_values(PageView::query()->orderBy('path')->orderBy('source')->get()
             ->map(static fn (PageView $row): array => [$row->day, $row->path, $row->source, $row->views])->all());
+    }
+
+    /** @return list<array{string, string, int}> */
+    private function cookieAnswers(): array
+    {
+        return array_values(CookieAnswer::query()->orderBy('event')->get()
+            ->map(static fn (CookieAnswer $row): array => [$row->day, $row->event, $row->times])->all());
+    }
+
+    private function answers(string $day, int $shown, int $agreed, int $refused): void
+    {
+        foreach (compact('shown', 'agreed', 'refused') as $event => $times) {
+            CookieAnswer::query()->insert(['day' => $day, 'event' => $event, 'times' => $times]);
+        }
     }
 
     private function views(string $day, string $path, string $source, int $views): void
