@@ -3,6 +3,7 @@
 namespace App\Domains\Cms\Http;
 
 use App\Domains\Cms\AccountMails;
+use App\Domains\Cms\CompanyForm;
 use App\Domains\Cms\OwnerCheck;
 use App\Domains\Cms\Resources\Field;
 use App\Domains\Cms\User;
@@ -31,6 +32,8 @@ final readonly class SettingsController
     public const string PATH = '/instellingen';
 
     public const string MEASURING = self::PATH.'/metingen';
+
+    public const string COMPANY = self::PATH.'/footer';
 
     public const string AI = self::PATH.'/ai';
 
@@ -67,6 +70,16 @@ final readonly class SettingsController
         $queue->retryNow();
 
         return $answer;
+    }
+
+    public function company(): Response
+    {
+        return $this->screen('Footer en bedrijfsgegevens', "Staat op elke pagina. De diensten en locaties in de footer volgen vanzelf uit Diensten en Pagina's. De teksten van de contactpagina wijzig je bij Pagina's.", self::COMPANY, CompanyForm::fields());
+    }
+
+    public function saveCompany(Request $request, CompanyForm $form): RedirectResponse
+    {
+        return $this->save($request, CompanyForm::fields(), $form->rules());
     }
 
     public function measuring(Request $request): Response

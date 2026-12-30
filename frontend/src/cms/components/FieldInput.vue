@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { FormField } from '../model'
 import HtmlEditor from './HtmlEditor.vue'
 import ImageInput from './ImageInput.vue'
+import LinksInput from './LinksInput.vue'
 import UiField from './ui/UiField.vue'
 import UiInput from './ui/UiInput.vue'
 import UiSelect from './ui/UiSelect.vue'
@@ -43,6 +44,14 @@ const file = computed({
       :invalid="invalid"
     />
     <HtmlEditor v-else-if="field.type === 'html'" :id="id" v-model="text" :label="field.label" />
+    <LinksInput
+      v-else-if="field.type === 'links'"
+      :id="id"
+      v-model="text"
+      :label="field.label"
+      :described-by="describedBy"
+      :invalid="invalid"
+    />
     <UiTextarea
       v-else-if="field.type === 'textarea'"
       :id="id"

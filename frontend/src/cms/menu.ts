@@ -126,6 +126,7 @@ export const SETTINGS_MENU: SettingsGroup[] = [
     title: 'Website',
     items: [
       { label: 'Contactformulier', path: '/instellingen' },
+      { label: 'Footer en bedrijfsgegevens', path: '/instellingen/footer' },
       { label: 'Statistieken', path: '/instellingen/metingen' },
     ],
   },

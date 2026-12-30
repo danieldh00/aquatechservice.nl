@@ -107,8 +107,14 @@ are only at Clarity itself. Clarity sees the visitors who agreed, so its numbers
 ## Structured data
 `App\Domains\Site\StructuredData` puts the company and the page as JSON-LD (schema.org) in `<head>`, for search engines and AI
 assistants. Only what a visitor reads on that same page, as Google asks: the facts of the footer everywhere, the opening hours on the
-contact pages (read from the text in the admin, left out when it does not look like hours), the places on the location pages. A change
-of the address, phone or KvK number goes in the footer and here; a test compares them.
+contact pages (read from the text in the admin, left out when it does not look like hours), the places on the location pages.
+
+## The footer and the facts of the company
+Phone, e-mail, address, KvK number, social media and the links of the footer are set under Instellingen, Footer en bedrijfsgegevens
+(`CompanyForm`). `App\Domains\Site\CompanyDetails` gives them to every page, for the header, the footer, the contact block, the cookie
+notice (its link to the privacy statement) and the structured data; a component gets them with `useCompany()`. What was never saved has
+the value of the old site (`Settings::DEFAULTS`). An account without an address has no icon; the old site showed icons that led nowhere.
+The services and locations in the footer come from their own tables, and the text of the contact page is a text of that page.
 
 ## SEO tips
 `App\Domains\Seo` measures the stored content and shows on `/seo-tips`, and above the form of a page, service or project, what
