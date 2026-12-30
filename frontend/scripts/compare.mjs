@@ -84,12 +84,15 @@ const oldFile = (path) => {
   const name = decodeURIComponent(path)
   return extname(name) === '' ? join(PAGES, name, 'index.html') : join(ROOT, name)
 }
-/** The new footer shows the current year. The copy was made in 2026, so the old page has to show the current year too. */
+/**
+ * The new footer shows the current year. The copy was made in 2026, so the old page has to show the current year too.
+ * Daniël chose on 2026-12-30 to replace the mail addresses at the old domain; the phone link next to them had a 0 too many.
+ */
 const readOldPage = async (path) =>
-  (await readFile(oldFile(path), 'utf8')).replace(
-    '&copy; 2026 copyright',
-    `&copy; ${new Date().getFullYear()} copyright`,
-  )
+  (await readFile(oldFile(path), 'utf8'))
+    .replace('&copy; 2026 copyright', `&copy; ${new Date().getFullYear()} copyright`)
+    .replaceAll('@hvtberegening.nl', '@aquatechservice.nl')
+    .replaceAll('tel:+310647212019', 'tel:+31647212019')
 const address = (origin, path) => origin + encodeURI(path)
 
 /** Runs the task for every item, a few at a time. */
