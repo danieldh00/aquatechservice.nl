@@ -13,6 +13,12 @@ use Throwable;
 /** What has to work for the site, and does not show from the outside: the pages come from a cache. */
 final readonly class Health
 {
+    /** All that is looked at. */
+    public const array NAMES = ['database', 'pagina-opbouw', 'mail', 'achtergrondtaken', 'back-up', 'schijf'];
+
+    /** Bytes that have to be free: below this the database stops soon. */
+    private const int FREE = 1_000_000_000;
+
     /** Minutes. The rounds of the app container (ops/docker/app/entrypoint.sh) start every fifteen minutes. */
     private const int BACKGROUND = 60;
 
@@ -32,6 +38,7 @@ final readonly class Health
             'mail' => fn (): bool => ! $this->mails->isStuck(),
             'achtergrondtaken' => $this->background(...),
             'back-up' => $this->backUp(...),
+            'schijf' => static fn (): bool => disk_free_space(storage_path()) > self::FREE,
         ];
 
         $problems = array_keys(array_filter($checks, static function (Closure $works): bool {

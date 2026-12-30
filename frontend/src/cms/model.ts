@@ -45,13 +45,33 @@ export interface Row {
 }
 
 /** The connection with Microsoft 365: where to make it, and until when it works ('d-m-Y'). */
+export interface WaitingConnection {
+  sender: string
+  /** Why the permission could not be made; '' when it was. */
+  error: string
+  /** What Microsoft answered to the last test mail. */
+  refused: string
+  /** Test mails in a row that Microsoft took, and how many it takes to change over. */
+  good: number
+  needed: number
+  gaveUp: boolean
+  /** The same by hand, in Exchange Online PowerShell. */
+  commands: string | null
+}
+
 export interface Connection {
   path: string
   sender: string
   until: string | null
   endsSoon: boolean
-  /** For an app that may only mail as the sender: what still has to run in Exchange Online. */
-  commands: string | null
+  /** Whether the site may only mail from the mailbox of the sender. */
+  limited: boolean
+  /** A connection for one mailbox that does not work yet; until then the site mails through the one it has. */
+  waiting: WaitingConnection | null
+  /** Why Microsoft refuses the mail of the connection of now; '' when it does not. */
+  refused: string
+  /** The connection of before may still mail from every mailbox. */
+  oldPermission: boolean
 }
 
 /** What the CMS shows with a sent contact form. */
@@ -143,6 +163,8 @@ export interface SeoGroup extends SeoCheck {
     path: string | null
     editPath: string
     tips: { place: string; detail: string }[]
+    /** Only for a page without links: it can go on the sitemap, or be left out. */
+    choice: { id: number; canShow: boolean } | null
   }[]
 }
 

@@ -12,6 +12,8 @@ final readonly class ContentPage
      * @param  string|null  $title  For the <title>; null when it has none of its own
      * @param  list<array{place: string, html: string}>  $texts
      * @param  list<array{place: string, path: string}>  $images  Path inside /storage/
+     * @param  bool|null  $onSitemap  What was chosen for a page that no list has by itself, see SitemapChoiceController
+     * @param  string|null  $ownAddress  Where such a page can be seen already
      */
     public function __construct(
         public string $key,
@@ -25,5 +27,7 @@ final readonly class ContentPage
         public string $heading,
         public array $texts,
         public array $images,
+        public ?bool $onSitemap = null,
+        public ?string $ownAddress = null,
     ) {}
 }

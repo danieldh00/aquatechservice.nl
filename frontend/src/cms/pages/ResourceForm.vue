@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { watch } from 'vue'
-import { Head, Link, router, useForm } from '@inertiajs/vue3'
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
 import type { ContactInfo, FormField, Photo, SeoFinding, SeoOffer } from '../model'
 import { slugFrom } from '../slug'
 import { showFirstError, valuesOf } from '../values'
 import { useUnsavedGuard } from '../unsaved'
-import { askArchive } from '../components/ui/ask-confirm'
+import { askArchive, askOnline } from '../components/ui/ask-confirm'
 import ContactCard from '../components/ContactCard.vue'
 import FormSections from '../components/FormSections.vue'
 import ColleagueMfa from '../components/ColleagueMfa.vue'
@@ -35,8 +35,11 @@ const props = defineProps<{
   photos?: { storePath: string; items: Photo[] }
   /** For a page: the way to the page builder, and whether visitors see what was made there. */
   builder?: { path: string; live: boolean }
+  /** For a page that visitors do not see yet. */
+  draft?: { id: number; previewPath: string; publishPath: string }
 }>()
 
+const page = usePage()
 const form = useForm(valuesOf(props.fields))
 useUnsavedGuard(() => form.isDirty)
 
@@ -68,6 +71,11 @@ function fill(field: string, text: string): void {
   form[field] = text
 }
 
+async function publish(): Promise<void> {
+  if (props.draft && (await askOnline('Pagina')))
+    router.post(props.draft.publishPath, { ids: [props.draft.id] })
+}
+
 async function remove(): Promise<void> {
   if (props.destroyPath !== null && (await askArchive(props.singular)))
     router.delete(props.destroyPath)
@@ -87,9 +95,16 @@ async function remove(): Promise<void> {
     </template>
   </UiPageHeader>
   <UiAlert v-if="form.hasErrors" tone="error">Niet opgeslagen: kijk de rode meldingen na.</UiAlert>
+  <UiAlert v-if="page.props.errors.ids" tone="error">{{ page.props.errors.ids }}</UiAlert>
+  <UiAlert v-if="draft" tone="warning" class="draft">
+    <span>Concept: bezoekers en Google zien deze pagina nog niet.</span>
+    <a :href="draft.previewPath" target="_blank" rel="noopener">Voorbeeld</a>
+    <UiButton :disabled="form.isDirty" @click="publish">Online zetten</UiButton>
+    <span v-if="form.isDirty">Sla eerst je wijzigingen op.</span>
+  </UiAlert>
   <UiAlert v-if="builder?.live" tone="warning"
-    >Bezoekers zien deze pagina uit de paginabouwer. Van dit formulier tellen alleen nog Titel (in
-    de voet en op de sitemap) en Zoekmachines.</UiAlert
+    >{{ draft ? 'Deze pagina komt' : 'Bezoekers zien deze pagina' }} uit de paginabouwer. Van dit
+    formulier tellen alleen nog Titel (in de voet en op de sitemap) en Zoekmachines.</UiAlert
   >
 
   <ContactCard v-if="contact" v-bind="contact" />
@@ -102,3 +117,12 @@ async function remove(): Promise<void> {
   <ColleagueMfa v-if="mfaPath" :path="mfaPath" />
   <ProjectPhotos v-if="photos" v-bind="photos" />
 </template>
+
+<style scoped>
+.draft {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+}
+</style>

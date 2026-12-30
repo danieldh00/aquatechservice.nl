@@ -2,6 +2,7 @@
 
 namespace App\Domains\Contact;
 
+use App\Domains\Mail\LimitedConnection;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -19,8 +20,14 @@ final class MailCommand extends Command
     /** Seconds after which it leaves the rest to the next run. */
     private const int LIMIT = 600;
 
-    public function handle(MailQueue $queue, ContactMails $mails): int
+    public function handle(MailQueue $queue, ContactMails $mails, LimitedConnection $connection): int
     {
+        // A connection for one mailbox that waits for Exchange Online. What goes wrong there must not hold the requests.
+        rescue(static function () use ($connection, $queue): void {
+            if ($connection->attempt()) {
+                $queue->retryNow();
+            }
+        });
         $sent = $failed = 0;
         $end = now()->addSeconds(self::LIMIT);
         try {

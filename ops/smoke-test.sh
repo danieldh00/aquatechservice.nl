@@ -75,6 +75,8 @@ echo 'ok    uploads'
 docker compose exec -T app php artisan cache:opruimen
 expect /robots.txt 'Sitemap:'
 expect /health '"status":"ok"'
+refused="$(docker compose exec -T web curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer guess' http://127.0.0.1:8080/health/logs)"
+[ "$refused" = 401 ] || { echo "WRONG the log for the status monitor: $refused" >&2; exit 1; }
 headers="$(docker compose exec -T web wget -qSO /dev/null http://127.0.0.1:8080/css/style.css 2>&1)"
 grep -qi 'X-Robots-Tag: noindex' <<< "$headers" || { echo 'WRONG no noindex outside aquatechservice.nl' >&2; exit 1; }
 echo 'ok    noindex outside aquatechservice.nl'

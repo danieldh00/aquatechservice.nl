@@ -6,7 +6,12 @@ import UiButton from '../components/ui/UiButton.vue'
 import type { LayoutState } from './model'
 
 /** Panel "Pagina": where the page is, whether visitors see it, and its versions. */
-const { state } = defineProps<{ address: string; formPath: string; state: LayoutState }>()
+const { state } = defineProps<{
+  address: string
+  formPath: string
+  isDraft: boolean
+  state: LayoutState
+}>()
 const emit = defineEmits<{ act: [action: 'discard' | 'revert' | 'off' | 'open'] }>()
 
 const published = computed(() =>
@@ -22,14 +27,19 @@ const published = computed(() =>
 <template>
   <div class="live-pane">
     <h2>Pagina</h2>
-    <UiAlert v-if="state.live" tone="success">
+    <UiAlert v-if="isDraft" tone="warning">
+      Deze pagina is nog een concept. Bezoekers zien hem pas als je hem online zet bij
+      <Link :href="formPath">de gewone bewerker</Link>.
+    </UiAlert>
+    <UiAlert v-else-if="state.live" tone="success">
       Bezoekers zien deze pagina uit de paginabouwer. Gepubliceerd op {{ published }}.
       {{ state.hasDraft ? 'Er zijn wijzigingen die nog niet live staan.' : '' }}
     </UiAlert>
     <UiAlert v-else>
       Bezoekers zien nog de gewone pagina. Dat verandert pas als je op Publiceren drukt.
     </UiAlert>
-    <p class="live-note">
+    <p v-if="isDraft" class="live-note">Adres straks: /{{ address }}</p>
+    <p v-else class="live-note">
       Adres: <a :href="`/${address}`" target="_blank" rel="noopener">/{{ address }}</a>
     </p>
     <UiButton @click="emit('act', 'open')">Concept bekijken als bezoeker</UiButton>

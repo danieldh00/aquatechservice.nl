@@ -22,10 +22,14 @@ use App\Domains\Cms\MicrosoftLogin;
 use App\Domains\Cms\Resources\ContactRequests;
 use App\Domains\Cms\Resources\Resource;
 use App\Domains\Contact\TurnstileController;
+use App\Domains\Locations\Http\BulkPagesController;
+use App\Domains\Locations\Http\DraftsController;
+use App\Domains\Monitor\TokenController;
 use App\Domains\SearchConsole\ConnectionController;
 use App\Domains\SearchConsole\FiguresController;
 use App\Domains\Seo\SeoController;
 use App\Domains\Seo\SeoSuggestionController;
+use App\Domains\Seo\SitemapChoiceController;
 use App\Domains\Statistics\FiguresController as VisitFiguresController;
 use Illuminate\Support\Facades\Route;
 
@@ -64,6 +68,9 @@ Route::middleware(['auth', RequireMfa::class])->group(function (): void {
     Route::get(TurnstileController::PATH, [TurnstileController::class, 'show']);
     Route::post(TurnstileController::PATH, [TurnstileController::class, 'save'])->middleware('throttle:10,10');
     Route::delete(TurnstileController::PATH, [TurnstileController::class, 'remove']);
+    Route::get(TokenController::PATH, [TokenController::class, 'show']);
+    Route::post(TokenController::PATH, [TokenController::class, 'store'])->middleware('throttle:10,10,statusmonitor');
+    Route::delete(TokenController::PATH, [TokenController::class, 'destroy']);
     Route::get(GraphSetupController::PATH, [SettingsController::class, 'microsoft']);
     Route::get(SettingsController::AI, [SettingsController::class, 'ai']);
     Route::post(SettingsController::AI, [SettingsController::class, 'saveAi']);
@@ -78,6 +85,7 @@ Route::middleware(['auth', RequireMfa::class])->group(function (): void {
     Route::post(UpdateController::PATH, [UpdateController::class, 'store'])->middleware('throttle:20,10');
     Route::post(UpdateController::PATH.'/venster', [UpdateController::class, 'saveWindow']);
     Route::get(SeoController::PATH, SeoController::class);
+    Route::post(SitemapChoiceController::PATH, SitemapChoiceController::class);
     Route::post(SeoSuggestionController::PATH.'/{key}', SeoSuggestionController::class)->where('key', '(pages|services|projects):[0-9]{1,9}');
     Route::get(ConnectionController::PATH, [ConnectionController::class, 'show']);
     Route::post(ConnectionController::PATH, [ConnectionController::class, 'store'])->middleware('throttle:10,10');
@@ -93,6 +101,19 @@ Route::middleware(['auth', RequireMfa::class])->group(function (): void {
     Route::get(ArchiveController::PATH, [ArchiveController::class, 'index']);
     Route::post(ArchiveController::PATH.'/terugzetten', [ArchiveController::class, 'restore']);
     Route::post(ArchiveController::PATH.'/verwijderen', [ArchiveController::class, 'destroy']);
+
+    // Many location pages from one example, and the drafts that come out of it.
+    Route::get(BulkPagesController::PATH, [BulkPagesController::class, 'show']);
+    Route::middleware('throttle:60,1,bulk')->group(function (): void {
+        Route::post(BulkPagesController::PATH, [BulkPagesController::class, 'check']);
+        Route::post(BulkPagesController::PATH.'/voorbeeld', [BulkPagesController::class, 'preview']);
+    });
+    // Up to 100 pages each.
+    Route::post(BulkPagesController::PATH.'/aanmaken', [BulkPagesController::class, 'store'])->middleware('throttle:10,1,bulk-aanmaken');
+    Route::post(DraftsController::PUBLISH, [DraftsController::class, 'publish'])->middleware('throttle:20,1,bulk-online');
+    Route::post(DraftsController::DISCARD, [DraftsController::class, 'discard'])->middleware('throttle:60,1,concept-weg');
+    Route::get(DraftsController::PATH, [DraftsController::class, 'index']);
+    Route::get(DraftsController::PATH.'/{id}/voorbeeld', [DraftsController::class, 'preview'])->where('id', '[0-9]{1,9}');
 
     // The page builder. Each limit has a name of its own: without one all limits of a user share one counter.
     Route::prefix(BuilderController::PATH)->group(function (): void {

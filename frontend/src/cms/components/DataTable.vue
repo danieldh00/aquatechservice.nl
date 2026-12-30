@@ -1,21 +1,25 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends Row">
 import { computed } from 'vue'
 import { Link, router } from '@inertiajs/vue3'
 import type { Row } from '../model'
 import UiButton from './ui/UiButton.vue'
 import UiEmpty from './ui/UiEmpty.vue'
 
-/** Rows with a link to their form and a delete button, or what is in the slot `actions`; with `selectable` also a checkbox per row and one for all. */
+/** Rows with a link to their form and a delete button, or what is in the slot `actions`; the slot `cell` draws a cell in another way; with `selectable` also a checkbox per row and one for all. */
 const props = defineProps<{
   label: string
   /** `short`: its texts stay on one line. */
   columns: { key: string; label: string; short?: boolean }[]
-  rows: Row[]
+  rows: T[]
   selectable?: boolean
 }>()
 /** The ids of the ticked rows. */
 const selected = defineModel<Row['id'][]>('selected', { default: () => [] })
 defineEmits<{ remove: [path: string] }>()
+defineSlots<{
+  actions?(props: { row: T }): unknown
+  cell?(props: { row: T; column: { key: string; label: string } }): unknown
+}>()
 
 const all = computed(() => props.rows.length > 0 && selected.value.length === props.rows.length)
 
@@ -74,7 +78,7 @@ function open(row: Row, event: MouseEvent): void {
               alt=""
               loading="lazy"
             />
-            <template v-else>{{ row.cells[column.key] }}</template>
+            <slot v-else name="cell" :row="row" :column="column">{{ row.cells[column.key] }}</slot>
           </td>
           <td class="actions">
             <slot name="actions" :row="row">

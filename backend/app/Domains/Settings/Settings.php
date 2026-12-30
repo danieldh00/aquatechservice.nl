@@ -5,6 +5,7 @@ namespace App\Domains\Settings;
 use App\Domains\Site\PageCache;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 
 /** What can be set in the CMS. Everything is text; a name that was never saved has its default. */
 final class Settings
@@ -35,6 +36,15 @@ final class Settings
 
     /** The identity of the app in Entra ID, when it may only mail from the mailbox of the sender; '' when from every one. */
     public const string LIMITED_APP = 'graph_limited_app';
+
+    /** A connection for one mailbox that does not work yet (App\Domains\Mail\LimitedConnection). */
+    public const string WAITING_CONNECTION = 'graph_waiting_connection';
+
+    /** '1' when the connection of before can still mail from more mailboxes than the one of now. */
+    public const string OLD_PERMISSION = 'graph_old_permission';
+
+    /** Why Microsoft does not let the site mail with the connection it has; '' when the last mail went out. */
+    public const string REFUSED = 'graph_refused';
 
     /** Addresses of this site where Microsoft may send somebody back to after signing in, one per line. */
     public const string LOGIN_CALLBACKS = 'microsoft_login_callbacks';
@@ -80,7 +90,7 @@ final class Settings
     ];
 
     /** Never shown again after saving, and encrypted in the database. */
-    public const array SECRETS = [self::CLIENT_SECRET, self::AI_KEY, self::SEARCH_KEY, self::CLARITY_TOKEN, self::TURNSTILE_SECRET];
+    public const array SECRETS = [self::CLIENT_SECRET, self::WAITING_CONNECTION, self::AI_KEY, self::SEARCH_KEY, self::CLARITY_TOKEN, self::TURNSTILE_SECRET];
 
     /** @var array<string, string>|null */
     private ?array $saved = null;
@@ -105,12 +115,21 @@ final class Settings
     /** @param  array<string, string>  $values */
     public function save(array $values): void
     {
-        foreach ($values as $name => $value) {
-            $isSecret = in_array($name, self::SECRETS, true) && $value !== '';
-            Setting::query()->updateOrCreate(['name' => $name], ['value' => $isSecret ? Crypt::encryptString($value) : $value]);
-        }
+        // All or nothing: half a connection does not mail.
+        DB::transaction(static function () use ($values): void {
+            foreach ($values as $name => $value) {
+                $isSecret = in_array($name, self::SECRETS, true) && $value !== '';
+                Setting::query()->updateOrCreate(['name' => $name], ['value' => $isSecret ? Crypt::encryptString($value) : $value]);
+            }
+        });
         $this->saved = null;
         PageCache::clear();
+    }
+
+    /** For a process that waited for another one. */
+    public function reload(): void
+    {
+        $this->saved = null;
     }
 
     /** @return list<string> Addresses that get the requests of the contact form. */

@@ -184,6 +184,13 @@ final class MailQueueTest extends TestCase
         $this->mail();
         $this->assertSame([], $health());
 
+        // A connection that is there but may not mail is told until a mail goes out again; a short failure is not.
+        foreach ([[503, null], [403, 'weigert de mail'], [503, 'weigert de mail'], [202, null]] as [$this->status, $warning]) {
+            $this->post('/instellingen/testmail', ['to' => 'test@example.com'])->assertRedirect();
+            $dashboard(0, $warning);
+            $this->get('/instellingen/microsoft')->assertInertia(static fn (AssertableInertia $page) => $page->where('connection.refused', static fn (string $text): bool => ($text === '') === ($warning === null)));
+        }
+
         $settings = app(Settings::class);
         $settings->save([Settings::CLIENT_SECRET_UNTIL => now()->addDays(40)->toDateString()]);
         $dashboard(0, null);

@@ -38,6 +38,7 @@ final class PublicSiteTest extends TestCase
         'contact/adres' => 'test_the_address_lookup_has_a_limit_for_all_visitors_together',
         'bezoek' => 'test_the_visit_count_does_not_grow_with_made_up_visits',
         'health' => 'test_the_health_check_does_its_work_once',
+        'health/logs' => 'test_guessing_the_token_of_the_monitor_has_a_limit',
         'storage/images/{file}' => 'test_made_up_requests_leave_nothing_in_the_cache',
         '{file}' => 'test_made_up_requests_leave_nothing_in_the_cache',
     ];
@@ -97,6 +98,20 @@ final class PublicSiteTest extends TestCase
             $this->visitor($i)->getJson("/health?{$i}")->assertOk();
         }
         Http::assertSentCount(1);
+    }
+
+    /** More about that token in Monitor\MonitorTest. */
+    public function test_guessing_the_token_of_the_monitor_has_a_limit(): void
+    {
+        Http::fake(['*/health' => Http::response(['status' => 'OK'])]);
+        foreach (['/health', '/health/logs'] as $address) {
+            for ($i = 0; $i < 70; $i++) {
+                // One IPv6 network is one visitor.
+                $last = $this->withServerVariables(['REMOTE_ADDR' => '2001:db8:0:1::'.dechex($i + 1)])->withToken("guess{$i}")->getJson($address)->status();
+            }
+            $this->assertSame(429, $last);
+        }
+        Http::assertNothingSent();
     }
 
     public function test_the_visit_count_does_not_grow_with_made_up_visits(): void

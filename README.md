@@ -67,7 +67,8 @@ once and can be put back with the same address, or be deleted for good. Nothing 
   working at its own address until then; the photo of a contact request is only for the admin.
 - An archived user loses the password, so putting one back gives no access until somebody sets a new one.
 - Never go back to a version from before the archive while something is in it: that version shows all of it on the site.
-- Pages cannot be deleted. A new kind of content needs `SoftDeletes`, the column `deleted_at` and a line in `Archive::KINDS`.
+- A page that is online cannot be deleted, a draft of one can (under Concepten). The database refuses it for a page that is online too.
+- A new kind of content needs `SoftDeletes`, the column `deleted_at` and a line in `Archive::KINDS`.
 
 ## Visits and requests
 `App\Domains\Statistics` counts the visits itself, because Google Analytics misses everybody who refuses its cookies. The browser
@@ -102,6 +103,9 @@ can be better. `Check` has every check with its explanation and the page of Goog
 outcome is kept in the page cache, so it is measured again after every change of the content. A field that a page newly shows also
 goes in `ContentPages`; `SeoTest` fails when the two differ. After a change in `img/`, `pdf/` or `storage/`, update
 `site-files.json` (the app container does not have those files).
+
+A page whose name does not start with `hvtberegening_` is on no list. The tip "Geen link naar deze pagina" has the buttons to put it on
+the sitemap, at the address that already shows it, or to ignore it (`SitemapChoiceController`, `pages.on_sitemap`).
 
 AI can write a proposal for the title, the description and alt texts (`SeoSuggester`), with the API of Anthropic and the key and
 model from Instellingen, AI-voorstellen. Only when the user clicks, at most 100 times a day, and kept for the same content. Only
@@ -153,8 +157,16 @@ never stops the form. The request still has one line with the address.
 
 Recipients, sender, texts and the connection are in the admin under Instellingen, with a test mail. The connection takes one
 sign-in at Microsoft with a code (`GraphSetup`, as in the Aquatech Hub): it makes the app registration, the permission Mail.Send and
-a secret for 24 months. That permission is for every mailbox; an app for only the mailbox of the sender gets it in Exchange Online
-instead, with the commands on the screen. Google Analytics and Microsoft Clarity are set there too, under Statistieken. They only
+a secret for 24 months. That permission is for every mailbox. For only the mailbox of the sender there is a second app with nothing in
+Entra ID: with the same sign-in it gets the role Application Mail.Send in Exchange Online for that mailbox, through the beta of
+Microsoft Graph. Exchange Online can take two hours to follow, and until then takes one mail and refuses the next. So that
+connection waits (`LimitedConnection`): `aanvragen:mailen` sends test mails through it for a day at most, and the site changes
+over after four in a row, a quarter of an hour apart. Until then it mails through the connection it had; when that one does not
+mail, one test mail is enough. Mail.Send stays with the first app until somebody connects once more; the screen asks for it. When
+the role cannot be made, the screen has the commands for PowerShell. A tenant where nobody changed Exchange Online before first
+needs `Enable-OrganizationCustomization`, once; the screen says so. When Microsoft refuses the connection of now, the dashboard
+and that screen say so until a mail goes out again (`Settings::REFUSED`).
+Google Analytics and Microsoft Clarity are set there too, under Statistieken. They only
 work on the hosts in `backend/config/site.php`, and only after the visitor agreed: `frontend/src/site/measuring.ts` holds what may
 measure, `CookieNotice.vue` asks. A test address shows the notice but never measures. Clarity records visits; the contact form has
 `data-clarity-mask`, so that it does not record what a visitor fills in.
@@ -163,6 +175,18 @@ Contactformulier has an import for the requests of the old CMS (`contact-import.
 them and sends them one by one. Their old number (`old_id`) stops doubles, nothing is mailed, and a date that the old CMS did
 not have stays unknown. The list deletes one request or all ticked ones. A new import does not bring a deleted one back, also
 not when it is gone for good: `deleted_old_contact_requests` keeps its old number.
+
+## Location pages in bulk
+Under Pagina's, Bulk aanmaken copies one location page to many places at once (`App\Domains\Locations`, TAK-0575).
+- `PlaceSwap` puts the new name in every text that a visitor or Google reads, and in the address. Links and names of files stay. So does
+  the own place of the company: "uit Nunspeet", "Vanuit Nunspeet", "8072 GP Nunspeet". A name that is also a word (Huizen, huizen) is only
+  replaced with its capital, except in the keywords. The preview is made by the same code and marks what changed and what stayed.
+- `LocationCopies` takes the example as visitors see it, so with the blocks of the page builder when those are live. A place that has a
+  page in any spelling ('t harde, 'tharde) is skipped; a page that is there is never changed.
+- The copies are drafts (`pages.is_draft`). `Page::query()` never has a draft in it, so nothing of the site can show one; only the admin asks
+  for `Page::withDrafts()`. Under Concepten they go online or to the archive, one or many at once; from the
+  archive they come back as a draft. A page that is made by hand is online at once, as before.
+- Never go back to a version from before the drafts while there are any, in the archive too: that version shows all of them on the site.
 
 ## The page builder
 Next to the form of a page there is a page builder, taken over from the Aquatech webshop (Daniël 2026-12-29): blocks on the left, the
@@ -188,9 +212,15 @@ runs `cache:opruimen`, that removes the expired files of the file cache; Laravel
 ## Watching the site
 `/health` (`App\Support\Health`) is for a monitor from outside: 200 with `{"status":"ok","problems":[]}`, or 503 with
 `"status":"storing"` and what does not work: `database`, `pagina-opbouw` (the ssr container), `achtergrondtaken` (the rounds of
-`entrypoint.sh`, more than an hour ago), `mail` (a request waits for more than an hour) or `back-up` (the last one is too old, by `backup.json` of the update script). The pages come from a
-cache, so a check of the homepage alone does not notice these. Look at the status or for `"status":"ok"`. The answer is kept for ten
-seconds. `/up` only says that PHP answers; the containers use that one.
+`entrypoint.sh`, more than an hour ago), `mail` (a request waits for more than an hour), `back-up` (the last one is too old, by `backup.json`
+of the update script) or `schijf` (less than 1 GB free). The pages come from a cache, so a check of the homepage alone does not notice
+these. Look at the status or for `"status":"ok"`. The answer is kept for ten seconds. `/up` only says that PHP answers; the containers use that one.
+
+The status monitor in the dashboard of the owner sends a bearer token, made under Instellingen > Statusmonitor (`App\Domains\Monitor`).
+Then `/health` always answers 200, in contract 1 of the Aquatech Hub: `status` (`ok`, `degraded`, or `down` for the database), `version`
+and every part. `/health/logs` gives the last errors of the log, without private data (`UrgentLog`); an error that comes back five times
+in ten minutes is one `critical` line, and the dashboard makes a task of that. The hash of the token and those lines are in
+`storage/app/private/monitor`, not in the database, so that both work without it.
 
 When the ssr container does not answer within four seconds the browser renders the page, with a line in the log, and the next ten
 seconds nobody waits for it (`PageRenderer`). PHP-FPM stops a request after two minutes.
@@ -213,7 +243,7 @@ The site is then on http://127.0.0.1:8000. For work on the Vue side, `npm run de
 ## Checks
 - `backend/`: `vendor/bin/pint --test`, `vendor/bin/phpstan analyse`, `php artisan test`
 - `frontend/`: `npm run lint`, `npm run type-check`, `npm test`
-- `npm run compare` in `frontend/`, with the site running: every page against the old one, in HTML and in screenshots, and that none is wider than a phone
+- `npm run compare` in `frontend/`, with the site running: every page against the old one, in HTML and in screenshots, and what the old one did wrong on a phone
   (once `npx playwright install chromium`). The options are at the top of `scripts/compare.mjs`.
 - `ops/smoke-test.sh`: builds the containers, starts them and asks for a few pages
 

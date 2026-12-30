@@ -45,29 +45,22 @@ onMounted(onInput)
 <template>
   <div class="item address_fields">
     <div v-show="!manual" ref="parts" class="address_parts" @input="onInput">
-      <FormField name="postcode" label="Postcode">
-        <input id="postcode" type="text" name="postcode" maxlength="7" autocomplete="postal-code" />
+      <FormField v-slot="{ field }" name="postcode" label="Postcode" autocomplete="postal-code">
+        <input type="text" maxlength="7" v-bind="field" />
       </FormField>
-      <FormField name="house_number" label="Huisnr.">
-        <input
-          id="house_number"
-          type="text"
-          name="house_number"
-          maxlength="10"
-          autocomplete="off"
-        />
+      <FormField v-slot="{ field }" name="house_number" label="Huisnr." autocomplete="off">
+        <input type="text" maxlength="10" v-bind="field" />
       </FormField>
-      <FormField name="suffix" label="Toev.">
-        <input id="suffix" type="text" name="suffix" maxlength="10" autocomplete="off" />
+      <FormField v-slot="{ field }" name="suffix" label="Toev." autocomplete="off">
+        <input type="text" maxlength="10" v-bind="field" />
       </FormField>
     </div>
-    <FormField v-if="manual" name="address" label="Adres" :error="error">
+    <FormField v-if="manual" v-slot="{ field }" name="address" label="Adres" :error="error">
       <input
-        id="address"
         type="text"
-        name="address"
         maxlength="255"
         placeholder="Straat, huisnummer, postcode en plaats"
+        v-bind="field"
       />
     </FormField>
     <p v-show="!manual" class="address_found" role="status">

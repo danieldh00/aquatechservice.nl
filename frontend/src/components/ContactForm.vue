@@ -51,6 +51,9 @@ async function onSubmit(event: Event): Promise<void> {
   turnstile.again()
   errors.value = result.errors
   await nextTick()
+  // The button lost the focus while the form was being sent.
+  const wrong = form.querySelector<HTMLElement>('[aria-invalid="true"], [type="submit"]')
+  wrong?.focus({ preventScroll: true })
   form.querySelector('[role="alert"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
 }
 </script>
@@ -70,16 +73,53 @@ async function onSubmit(event: Event): Promise<void> {
       <input type="text" name="my_name" value="" tabindex="-1" autocomplete="off" />
     </div>
     <div class="contact_form_inner">
-      <FormField name="first_name" label="Voornaam" required :error="errors.first_name" />
-      <FormField name="last_name" label="Achternaam" required :error="errors.last_name" />
-      <FormField name="email" label="E-mailadres" type="email" required :error="errors.email" />
-      <FormField name="phone" label="Telefoon" :error="errors.phone" />
+      <FormField
+        name="first_name"
+        label="Voornaam"
+        required
+        autocomplete="given-name"
+        :error="errors.first_name"
+      />
+      <FormField
+        name="last_name"
+        label="Achternaam"
+        required
+        autocomplete="family-name"
+        :error="errors.last_name"
+      />
+      <FormField
+        name="email"
+        label="E-mailadres"
+        type="email"
+        required
+        autocomplete="email"
+        :error="errors.email"
+      />
+      <FormField
+        name="phone"
+        label="Telefoon"
+        type="tel"
+        autocomplete="tel"
+        :error="errors.phone"
+      />
       <AddressFields :error="errors.address" />
-      <FormField name="photo" label="Foto van tuin/project" :error="errors.photo">
-        <FileInput name="photo" accept="image/*" @change="onPhoto" />
+      <FormField
+        v-slot="{ field }"
+        name="photo"
+        label="Foto van tuin/project"
+        :error="errors.photo"
+      >
+        <FileInput v-bind="field" accept="image/*" @change="onPhoto" />
       </FormField>
-      <FormField name="message" label="Uw bericht" style="width: 100%" :error="errors.message">
-        <textarea name="message" required></textarea>
+      <FormField
+        v-slot="{ field }"
+        name="message"
+        label="Uw bericht"
+        required
+        style="width: 100%"
+        :error="errors.message"
+      >
+        <textarea v-bind="field"></textarea>
       </FormField>
 
       <div class="item" style="width: 100%; margin-top: 15px">

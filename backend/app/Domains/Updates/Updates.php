@@ -33,6 +33,14 @@ final readonly class Updates
         ];
     }
 
+    /** The number of the version that runs, such as 1.0.52; null when the server does not tell. */
+    public function number(): ?string
+    {
+        $number = data_get($this->read('status.json'), 'current.number');
+
+        return is_string($number) && $number !== '' ? $number : null;
+    }
+
     /** False when the server did not make the folder or it cannot be written. */
     public function request(string $action): bool
     {

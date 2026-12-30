@@ -47,7 +47,13 @@ function sendTest(): void {
       <UiField
         v-slot="{ id, describedBy, invalid }"
         label="Testmail naar"
-        :hint="canTest ? undefined : 'Kan zodra Microsoft 365 is gekoppeld.'"
+        :hint="
+          !canTest
+            ? 'Kan zodra Microsoft 365 is gekoppeld.'
+            : connection.waiting
+              ? 'Gaat nog via de oude koppeling, tot de nieuwe actief is.'
+              : undefined
+        "
         :error="test.errors.to"
       >
         <UiInput

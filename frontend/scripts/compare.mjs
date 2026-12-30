@@ -1,6 +1,6 @@
 // Compares every page of the new app with the captured copy of the old site in this repository.
 //
-//   npm run compare                 HTML and hydration of all pages, screenshots of one page per type
+//   npm run compare                 HTML and hydration of all pages, screenshots and a phone for one page per type
 //   npm run compare -- --all        screenshots of all pages
 //   npm run compare -- --html       no screenshots
 //   npm run compare -- /contact     only these paths
@@ -84,12 +84,22 @@ const oldFile = (path) => {
   const name = decodeURIComponent(path)
   return extname(name) === '' ? join(PAGES, name, 'index.html') : join(ROOT, name)
 }
-/** The new footer shows the current year. The copy was made in 2026, so the old page has to show the current year too. */
+/**
+ * The new footer shows the current year. The copy was made in 2026, so the old page has to show the current year too.
+ * Two links of the old site had "&" coded twice and went to a page that does not exist; those are repaired.
+ * Daniël chose on 2026-12-30 to replace the mail addresses at the old domain; the phone link next to them had a 0 too many.
+ * The same day he had the name of the maker of the old site taken out of the footer.
+ */
 const readOldPage = async (path) =>
-  (await readFile(oldFile(path), 'utf8')).replace(
-    '&copy; 2026 copyright',
-    `&copy; ${new Date().getFullYear()} copyright`,
-  )
+  (await readFile(oldFile(path), 'utf8'))
+    .replace('&copy; 2026 copyright', `&copy; ${new Date().getFullYear()} copyright`)
+    .replaceAll(
+      'diensten/aanleg-onderhoud-&amp;amp;-service',
+      'diensten/aanleg-onderhoud-&amp;-service',
+    )
+    .replaceAll('@hvtberegening.nl', '@aquatechservice.nl')
+    .replaceAll('tel:+310647212019', 'tel:+31647212019')
+    .replace(/ - Realisatie door <a [^>]*>V&G Online Marketing<\/a>/, '')
 const address = (origin, path) => origin + encodeURI(path)
 
 /** Runs the task for every item, a few at a time. */
@@ -122,6 +132,13 @@ function outline({ html, origins }) {
   }
   for (const fields of page.querySelectorAll('.contact_form .address_fields')) {
     fields.replaceWith(page.createElement('address-fields'))
+  }
+
+  // The new form links a field to its label and says what it is for. Nobody sees that; the old form did not have it.
+  for (const field of page.querySelectorAll('.contact_form input, .contact_form textarea')) {
+    field.removeAttribute('id')
+    field.removeAttribute('autocomplete')
+    if (field.type === 'tel') field.setAttribute('type', 'text')
   }
 
   const walk = (node, depth) => {
@@ -246,11 +263,16 @@ async function screenshot(context, url) {
   }
   // The file field looks better than on the old site, on purpose: the same space without a picture on both.
   // The notice about cookies and its link in the footer are new, and so are the fields for the address, also on purpose.
+  // On a phone the new site breaks a title that is wider than the screen; on the old site the end was out of sight.
   await page.addStyleTag({
     content:
-      ".contact_form .item:has([name='address']), .address_fields { display: none !important } .cookies, .cookies_change { display: none !important } input[type='file'] { height: 37px !important; visibility: hidden !important }",
+      ".contact_form .item:has([name='address']), .address_fields { display: none !important } .cookies, .cookies_change { display: none !important } input[type='file'] { height: 37px !important; visibility: hidden !important } @media (max-width: 480px) { h1 { overflow-wrap: anywhere; hyphens: auto; hyphenate-limit-chars: 16 6 6 } }",
   })
-  await page.evaluate(() => document.fonts.ready)
+  await page.evaluate(() => {
+    // The old pages say that they are in English, and then the browser breaks such a title elsewhere.
+    document.documentElement.lang = 'nl'
+    return document.fonts.ready
+  })
   const image = await page.screenshot({ fullPage: true, animations: 'disabled' })
   await page.close()
   return image
@@ -299,15 +321,38 @@ async function compareScreens(browser, paths) {
   }
 }
 
-/** A phone can zoom out when anything is wider than the screen. The old site had that too, so it is not compared. */
-async function checkPhoneWidth(browser, paths) {
+/** Where the old site was wrong on a phone, so there is nothing to compare with: what is wider than the screen, and the photo viewer. */
+async function checkPhone(browser, paths) {
   const viewport = VIEWPORTS[1]
   const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true })
   await each(paths, async (path) => {
     const page = await context.newPage()
     await page.goto(address(APP, path), { waitUntil: 'networkidle' })
-    const width = await page.evaluate(() => document.documentElement.scrollWidth)
+    const { width, title } = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      // Such a title does not make the page wider, but its end cannot be read.
+      title: [...document.querySelectorAll('h1')].find((heading) => {
+        const text = document.createRange()
+        text.selectNodeContents(heading)
+        const right = Math.max(...[...text.getClientRects()].map((line) => line.right))
+        return right > innerWidth && !heading.closest('.slick-slider')
+      })?.textContent,
+    }))
+    // A phone can zoom out to the widest thing on the page.
     if (width > viewport.width) fail(path, `${width} px wide on a phone of ${viewport.width} px`)
+    if (title) fail(path, `this title ends beside the screen of a phone: ${title}`)
+
+    const photo = page.locator('a[data-lightbox]').first()
+    if ((await photo.count()) > 0) {
+      await photo.click()
+      const viewer = page.locator('#lightbox')
+      try {
+        await viewer.locator('.lb-close').click({ timeout: 5000 })
+        await viewer.waitFor({ state: 'hidden', timeout: 5000 })
+      } catch {
+        fail(path, 'the X of the photo viewer does not close it')
+      }
+    }
     await page.close()
   })
   await context.close()
@@ -316,11 +361,8 @@ async function checkPhoneWidth(browser, paths) {
 const options = process.argv.slice(2)
 const chosen = options.filter((option) => option.startsWith('/'))
 const paths = chosen.length > 0 ? chosen : await capturedPaths()
-const screens = options.includes('--html')
-  ? []
-  : chosen.length > 0 || options.includes('--all')
-    ? paths
-    : SAMPLE
+const sample = chosen.length > 0 || options.includes('--all') ? paths : SAMPLE
+const screens = options.includes('--html') ? [] : sample
 
 await rm(OUTPUT, { recursive: true, force: true })
 await mkdir(OUTPUT, { recursive: true })
@@ -328,7 +370,7 @@ const browser = await chromium.launch()
 try {
   await compareHtml(browser, paths)
   await compareScreens(browser, screens)
-  await checkPhoneWidth(browser, screens)
+  await checkPhone(browser, sample)
 } finally {
   await browser.close()
 }

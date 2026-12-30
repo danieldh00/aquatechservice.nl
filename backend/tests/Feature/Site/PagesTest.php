@@ -47,6 +47,18 @@ class PagesTest extends TestCase
         );
     }
 
+    /** Otherwise a phone finds it only after all stylesheets and scripts. */
+    #[TestWith(['/', 'hero.image'])]
+    #[TestWith(['/diensten/beregening-voor-tuin', 'banner.image'])]
+    public function test_the_large_photo_at_the_top_is_loaded_first(string $address, string $photo): void
+    {
+        $page = $this->get($address)->assertOk();
+        $image = data_get($page->inertiaProps(), $photo);
+        $this->assertIsString($image);
+        $page->assertSeeInOrder(['<link rel="preload" as="image" href="'.$image.'"', 'rel="stylesheet"'], false);
+        $this->get('/login')->assertDontSee('rel="preload" as="image"', false);
+    }
+
     #[TestWith(['/'])]
     #[TestWith(['/login'])]
     public function test_a_phone_cannot_zoom_out_past_the_page(string $address): void

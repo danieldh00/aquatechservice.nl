@@ -49,6 +49,16 @@ final readonly class DatabasePages implements PageContent
         };
     }
 
+    /** What visitors get of this page at its own address, also when it is still a draft. */
+    public function of(Page $page): SitePage
+    {
+        $path = array_search($page->name, self::FIXED, true);
+
+        return is_string($path)
+            ? $this->builtOr($this->fixed($path, $page), $path, $page)
+            : $this->builtOr($this->location($page), ltrim($this->locationPath($page), '/'), $page);
+    }
+
     /** The row whose content an address shows; null when there is none. */
     public function item(string $path): Page|Service|Project|null
     {
@@ -82,6 +92,19 @@ final readonly class DatabasePages implements PageContent
             'path' => $this->locationPath($page),
             'shows' => $this->byPartOfName(SiteLists::locationSlug($page))->id ?? $page->id,
         ])->all());
+    }
+
+    /** Whether nothing decides yet if the sitemap has this page: no page of the menu, and no name of a location page. */
+    public function needsChoice(Page $page): bool
+    {
+        return ! in_array($page->name, self::FIXED, true) && ! str_starts_with($page->name, Page::LOCATION)
+            && ! str_starts_with($page->name, 'google-site-verification');
+    }
+
+    /** The address under /hvtberegening/ that already shows this page; null when that shows another one. */
+    public function ownAddress(Page $page): ?string
+    {
+        return $this->byPartOfName(SiteLists::locationSlug($page))?->id === $page->id ? $this->locationPath($page) : null;
     }
 
     public function sitemapPaths(): array

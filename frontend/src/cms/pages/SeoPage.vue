@@ -1,15 +1,41 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { Head, Link } from '@inertiajs/vue3'
+import { computed, ref } from 'vue'
+import { Head, Link, router } from '@inertiajs/vue3'
 import type { SeoGroup } from '../model'
 import { LEVELS } from '../seo'
 import SeoTip from '../components/SeoTip.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
+import UiButton from '../components/ui/UiButton.vue'
 import UiCard from '../components/ui/UiCard.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 
 /** The SEO tips of the whole site, by what is wrong; Laravel puts the most important first. */
-const props = defineProps<{ groups: SeoGroup[]; total: number; withoutTips: number }>()
+const props = defineProps<{
+  groups: SeoGroup[]
+  total: number
+  withoutTips: number
+  choicePath: string
+  chosen: { id: number; label: string; shown: boolean }[]
+}>()
+
+const busy = ref(false)
+
+/** What to do with a page that no link leads to. */
+function choose(id: number, choice: 'show' | 'ignore' | 'undo'): void {
+  router.post(
+    props.choicePath,
+    { id, choice },
+    {
+      preserveScroll: true,
+      onStart: () => {
+        busy.value = true
+      },
+      onFinish: () => {
+        busy.value = false
+      },
+    },
+  )
+}
 
 const subtitle = computed(
   () =>
@@ -43,12 +69,44 @@ const subtitle = computed(
               <span v-for="tip in page.tips" :key="tip.place + tip.detail" class="detail">
                 <template v-if="tip.place">{{ tip.place }}: </template>{{ tip.detail }}
               </span>
+              <span v-if="page.choice" class="detail choices">
+                <UiButton
+                  v-if="page.choice.canShow"
+                  variant="primary"
+                  :disabled="busy"
+                  :aria-label="`Op de sitemap: ${page.label}`"
+                  @click="choose(page.choice.id, 'show')"
+                  >Op de sitemap</UiButton
+                >
+                <UiButton
+                  :disabled="busy"
+                  :aria-label="`Negeren: ${page.label}`"
+                  @click="choose(page.choice.id, 'ignore')"
+                  >Negeren</UiButton
+                >
+              </span>
             </li>
           </ul>
         </details>
       </SeoTip>
     </UiCard>
   </template>
+  <UiCard v-if="chosen.length > 0" title="Keuzes voor de sitemap" folds>
+    <ul class="pages">
+      <li v-for="page in chosen" :key="page.id">
+        <span>{{ page.label }}</span>
+        <span class="detail choices">
+          {{ page.shown ? 'Op de sitemap' : 'Genegeerd' }}
+          <UiButton
+            :disabled="busy"
+            :aria-label="`Ongedaan maken: ${page.label}`"
+            @click="choose(page.id, 'undo')"
+            >Ongedaan maken</UiButton
+          >
+        </span>
+      </li>
+    </ul>
+  </UiCard>
 </template>
 
 <style scoped>
@@ -84,6 +142,13 @@ summary {
 
 .detail {
   grid-column: 2;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 @media (max-width: 700px) {
