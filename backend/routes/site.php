@@ -11,6 +11,7 @@ use App\Domains\Site\OldAddressController;
 use App\Domains\Site\PageCache;
 use App\Domains\Site\PageController;
 use App\Domains\Site\SitemapController;
+use App\Domains\Statistics\ContactClickController;
 use App\Domains\Statistics\CookieController;
 use App\Domains\Statistics\VisitController;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -53,6 +54,8 @@ Route::get('/contact/adres', AddressController::class)->withoutMiddleware([PageC
 Route::post(VisitController::PATH, VisitController::class)->withoutMiddleware([PageCache::class, HandleInertiaRequests::class]);
 // Counts what visitors do with the cookie notice.
 Route::post(CookieController::PATH, CookieController::class)->withoutMiddleware([PageCache::class, HandleInertiaRequests::class]);
+// Counts clicks on the phone number and on WhatsApp.
+Route::post(ContactClickController::PATH, ContactClickController::class)->withoutMiddleware([PageCache::class, HandleInertiaRequests::class]);
 
 // For a monitor from outside.
 Route::get(HealthController::PATH, HealthController::class)->withoutMiddleware([PageCache::class, HandleInertiaRequests::class]);

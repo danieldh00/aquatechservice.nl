@@ -103,6 +103,8 @@ what matters now: three totals of the last four weeks, the newest requests and f
 
 The same way it counts what visitors do with the cookie notice (`POST /keuze`, table `cookie_answers`): shown, once in a visit, accepted
 and refused, as totals per day. A choice that is changed later with the link in the footer does not count. It is on `/bezoekcijfers` too.
+And clicks on the phone number and on WhatsApp, in texts of the editor too (`frontend/src/site/count-contact.ts`, `POST /contactwijze`,
+table `contact_clicks`): each counts once until the site is loaded again. A new count of this kind extends `DayTotal`.
 
 Checks of the site by Claude or a script are not measured by any of it, nor by Clarity or Google Analytics (`frontend/src/site/test-visit.ts`):
 an automatic browser (`navigator.webdriver`) never, any other one after opening its first page with `#niet-meten` behind the address.

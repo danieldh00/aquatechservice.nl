@@ -1,4 +1,4 @@
-import type { CookieFigures, CookieTotals, KpiBar, KpiSummary } from './model'
+import type { ContactTotals, CookieTotals, DayFigures, KpiBar, KpiSummary } from './model'
 import { count } from './search'
 
 const percent = new Intl.NumberFormat('nl-NL', { style: 'percent', maximumFractionDigits: 1 })
@@ -78,7 +78,7 @@ export function cookieShares({ shown, agreed, refused }: CookieTotals) {
   }
 }
 
-export function cookieTiles(cookies: CookieFigures, days: number): Tile[] {
+export function cookieTiles(cookies: DayFigures<CookieTotals>, days: number): Tile[] {
   const now = cookieShares(cookies.now)
   const before = cookies.before && cookieShares(cookies.before)
   const start = cookies.since === null ? 'Nog niets geteld' : `Geteld sinds ${cookies.since}`
@@ -92,4 +92,16 @@ export function cookieTiles(cookies: CookieFigures, days: number): Tile[] {
     tile('Geweigerd', 'refused'),
     tile('Geen keuze gemaakt', 'ignored'),
   ]
+}
+
+export function contactTiles(contact: DayFigures<ContactTotals>, days: number): Tile[] {
+  const { now, before, since } = contact
+  // Clicks are rare, so the first one says nothing about the day the counting began.
+  const start = since === null ? 'Nog geen klik geteld' : `Eerste klik op ${since}`
+  const tile = (label: string, way: keyof ContactTotals): Tile => ({
+    label,
+    value: count(now[way]),
+    hint: before ? `${count(before[way])} in de ${periodName(days)} ervoor` : start,
+  })
+  return [tile('Klikken op bellen', 'phone'), tile('Klikken op WhatsApp', 'whatsapp')]
 }

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
-import type { CookieFigures, Kpis, Row } from '../model'
-import { barName, cookieShares, cookieTiles, kpiTiles, pageName, rate } from '../kpi'
+import type { ContactTotals, CookieTotals, DayFigures, Kpis, Row } from '../model'
+import { barName, contactTiles, cookieShares, cookieTiles, kpiTiles, pageName, rate } from '../kpi'
 import { count } from '../search'
 import BarChart from '../components/BarChart.vue'
 import DataTable from '../components/DataTable.vue'
@@ -12,7 +12,12 @@ import UiCard from '../components/ui/UiCard.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 
 /** New requests and visits in one period, with where the visitors came from and what they looked at. */
-const props = defineProps<{ kpis: Kpis; cookies: CookieFigures; periods: number[] }>()
+const props = defineProps<{
+  kpis: Kpis
+  contact: DayFigures<ContactTotals>
+  cookies: DayFigures<CookieTotals>
+  periods: number[]
+}>()
 
 const tiles = computed(() => Object.values(kpiTiles(props.kpis)))
 const charts = computed(() => [
@@ -61,6 +66,11 @@ const sources = computed(() =>
     }),
   ),
 )
+const contact = computed(() =>
+  props.contact.bars.map((bar, id) =>
+    row(id, { name: barName(bar), phone: count(bar.phone), whatsapp: count(bar.whatsapp) }),
+  ),
+)
 const cookies = computed(() =>
   props.cookies.bars.map((bar, id) =>
     row(id, {
@@ -85,7 +95,7 @@ const cookies = computed(() =>
       path="/bezoekcijfers"
       :periods="periods"
       :days="kpis.days"
-      :only="['kpis', 'cookies']"
+      :only="['kpis', 'contact', 'cookies']"
       >{{ kpis.from }} tot en met vandaag</PeriodPicker
     >
     <KpiTiles :tiles="tiles" />
@@ -134,6 +144,24 @@ const cookies = computed(() =>
         ]"
         :rows="days"
       />
+    </UiCard>
+    <UiCard title="Bellen en WhatsApp">
+      <KpiTiles :tiles="contactTiles(props.contact, kpis.days)" />
+      <DataTable
+        v-if="contact.length > 0"
+        label="Klikken op bellen en WhatsApp per periode"
+        :columns="[
+          { key: 'name', label: 'Datum' },
+          { key: 'phone', label: 'Bellen' },
+          { key: 'whatsapp', label: 'WhatsApp' },
+        ]"
+        :rows="contact"
+      />
+      <p class="hint">
+        Dit zijn klikken op het telefoonnummer en op WhatsApp, geen gevoerde gesprekken. Wie het
+        nummer overtypt, telt niet mee. Meer keren klikken in hetzelfde bezoek telt meestal één
+        keer. Ook hiervan bewaart de website alleen aantallen per dag.
+      </p>
     </UiCard>
     <UiCard title="Cookiemelding">
       <KpiTiles :tiles="cookieTiles(props.cookies, kpis.days)" />

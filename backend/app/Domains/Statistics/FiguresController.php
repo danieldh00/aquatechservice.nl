@@ -11,7 +11,7 @@ final class FiguresController
 {
     public const string PATH = '/bezoekcijfers';
 
-    public function __invoke(Request $request, Kpis $kpis, CookieFigures $cookies): Response
+    public function __invoke(Request $request, Kpis $kpis, DayFigures $totals): Response
     {
         $asked = $request->integer('periode');
         $days = isset(Kpis::PERIODS[$asked]) ? $asked : Kpis::DEFAULT;
@@ -19,7 +19,8 @@ final class FiguresController
         return Inertia::render('VisitFiguresPage', [
             'periods' => array_keys(Kpis::PERIODS),
             'kpis' => $kpis->report($days),
-            'cookies' => $cookies->report($days),
+            'contact' => $totals->report(ContactClick::class, ContactWay::cases(), $days),
+            'cookies' => $totals->report(CookieAnswer::class, CookieEvent::cases(), $days),
         ]);
     }
 }

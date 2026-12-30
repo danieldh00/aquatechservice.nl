@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { axisTop, barName, cookieShares, kpiTiles, minutes } from './kpi'
+import { axisTop, barName, contactTiles, cookieShares, kpiTiles, minutes } from './kpi'
 import type { KpiSummary } from './model'
 
 const kpis: KpiSummary = {
@@ -63,4 +63,15 @@ test('the shares of the cookie notice, also with answers to a notice of the day 
   })
   expect(cookieShares({ shown: 1, agreed: 1, refused: 1 }).ignored).toBe(0)
   expect(cookieShares({ shown: 0, agreed: 0, refused: 0 }).agreed).toBeNull()
+})
+
+test('clicks compare with the period before once that was counted', () => {
+  const contact = { since: '31-12-2026', now: { phone: 4, whatsapp: 0 }, before: null, bars: [] }
+  expect(contactTiles(contact, 28).map(({ value, hint }) => [value, hint])).toEqual([
+    ['4', 'Eerste klik op 31-12-2026'],
+    ['0', 'Eerste klik op 31-12-2026'],
+  ])
+  const [phone] = contactTiles({ ...contact, before: { phone: 2, whatsapp: 1 } }, 28)
+  expect(phone?.hint).toBe('2 in de 4 weken ervoor')
+  expect(contactTiles({ ...contact, since: null }, 28)[0]?.hint).toBe('Nog geen klik geteld')
 })

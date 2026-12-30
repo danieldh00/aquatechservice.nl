@@ -300,14 +300,20 @@ export interface CookieTotals {
   refused: number
 }
 
-/** What visitors did with the cookie notice (backend/app/Domains/Statistics/CookieFigures.php). */
-export interface CookieFigures {
+/** Visits in which somebody clicked on the phone number or on WhatsApp. */
+export interface ContactTotals {
+  phone: number
+  whatsapp: number
+}
+
+/** Totals per day of something that visitors did (backend/app/Domains/Statistics/DayFigures.php). */
+export interface DayFigures<Totals> {
   /** First day it was counted, 'd-m-Y'; null as long as nothing was. */
   since: string | null
-  now: CookieTotals
+  now: Totals
   /** Null when that period was not counted as a whole. */
-  before: CookieTotals | null
-  bars: (CookieTotals & { from: string; until: string })[]
+  before: Totals | null
+  bars: (Totals & { from: string; until: string })[]
 }
 
 /** What Clarity saw on the site or on one page (backend/app/Domains/Clarity/FiguresController.php). */
