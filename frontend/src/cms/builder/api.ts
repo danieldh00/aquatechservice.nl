@@ -73,6 +73,10 @@ export const runAction = (
   seen: number | null,
 ): Promise<LayoutState> => call(`${path}/${ACTIONS[action]}`, { seen }) as Promise<LayoutState>
 
+/** What the editor of a text can choose from, and where a new image goes. */
+export const fetchImages = (): Promise<{ images: string[]; uploadPath: string }> =>
+  call('/project/cms/images/lijst') as Promise<{ images: string[]; uploadPath: string }>
+
 /** Uploads an image; gives its path inside /storage/. */
 export async function uploadImage(path: string, file: File): Promise<string> {
   const data = new FormData()

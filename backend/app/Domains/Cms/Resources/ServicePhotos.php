@@ -2,12 +2,13 @@
 
 namespace App\Domains\Cms\Resources;
 
-use App\Domains\Cms\Images;
+use App\Domains\Cms\Http\ImagesController;
 use App\Domains\Site\Models\Service;
 use App\Domains\Site\Models\ServicePhoto;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
+/** The photos of the services. The list is ImagesController: it shows these among all other photos of the site. */
 final class ServicePhotos extends Resource
 {
     /** @return Builder<ServicePhoto> */
@@ -29,7 +30,12 @@ final class ServicePhotos extends Resource
 
     public function indexPath(): string
     {
-        return '/project/cms/images';
+        return ImagesController::PATH;
+    }
+
+    public function hasOwnList(): bool
+    {
+        return true;
     }
 
     public function createPath(): string
@@ -59,17 +65,12 @@ final class ServicePhotos extends Resource
 
     public function columns(): array
     {
-        return ['image' => 'Afbeelding', 'service' => 'Gekoppeld aan'];
+        return [];
     }
 
     public function row(Model $item): array
     {
-        return $item instanceof ServicePhoto ? ['image' => Images::url($item->image), 'service' => $item->service?->title] : [];
-    }
-
-    public function filter(): array
-    {
-        return ['name' => 'service_id', 'label' => 'Alle diensten', 'options' => $this->services()];
+        return [];
     }
 
     public function fields(): array

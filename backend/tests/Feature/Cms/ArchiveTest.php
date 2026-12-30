@@ -39,7 +39,8 @@ final class ArchiveTest extends TestCase
         $this->get('/sitemap.xml')->assertDontSee($path);
         $this->get('/')->assertDontSee($path);
         // Its photos are away with it, but not in the archive by themselves.
-        $this->get('/project/cms/images')->assertInertia(static fn (AssertableInertia $list) => $list->has('rows', 0));
+        $this->get('/project/cms/images')->assertInertia(static fn (AssertableInertia $list) => $list
+            ->where('photos', static fn (mixed $photos): bool => ! str_contains((string) json_encode($photos), '1_a.png')));
         $this->get('/archief')->assertOk()->assertInertia(static fn (AssertableInertia $list) => $list
             ->component('ArchivePage', false)->has('rows', 1)
             ->where('rows.0.id', "dienst:{$service->id}")->where('rows.0.cells.name', $service->title)->where('rows.0.cells.details', $path));

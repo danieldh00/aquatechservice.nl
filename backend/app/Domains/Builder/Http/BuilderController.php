@@ -31,6 +31,9 @@ final readonly class BuilderController
     /** Under /page/, where the web server lets long texts and images through. */
     public const string PATH = '/page/bouwer';
 
+    /** For every editor of the admin. */
+    public const string UPLOAD = self::PATH.'/foto';
+
     /** Of one request, in bytes: the largest page, with room for how JSON writes it. */
     private const int MAX_BODY = 2_500_000;
 
@@ -51,7 +54,7 @@ final readonly class BuilderController
             'title' => $page->title ?? $page->name,
             'address' => $address,
             'path' => self::path($id),
-            'uploadPath' => self::PATH.'/foto',
+            'uploadPath' => self::UPLOAD,
             'formPath' => (new Pages)->editPath($id),
             'indexPath' => (new Pages)->indexPath(),
             'isDraft' => $page->is_draft,

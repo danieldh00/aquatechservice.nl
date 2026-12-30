@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { Link } from '@inertiajs/vue3'
 import type { SeoFinding, SeoOffer } from '../model'
 import { byCheck } from '../seo'
 import SeoSuggest from './SeoSuggest.vue'
@@ -22,12 +23,21 @@ const groups = computed(() => byCheck(tips))
           <strong v-if="tip.place">{{ tip.place }}: </strong>{{ tip.detail }}
         </li>
       </ul>
+      <p v-if="group[0].check === 'missing-alt'">
+        <Link href="/project/cms/images?toon=zonder-alt"
+          >Alt-teksten invullen bij Afbeeldingen</Link
+        >
+      </p>
     </SeoTip>
     <SeoSuggest v-if="ai" :offer="ai" @fill="(field, text) => emit('fill', field, text)" />
   </UiCard>
 </template>
 
 <style scoped>
+p {
+  margin: 0;
+}
+
 ul {
   margin: 0;
   padding-left: 18px;

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Seo;
 
+use App\Domains\Cms\TextPhotos;
 use App\Domains\Site\DatabasePages;
 use App\Domains\Site\PageCache;
 use Dom\HTMLDocument;
@@ -245,6 +246,8 @@ final readonly class SeoTips
                     }
                 } elseif (($this->links->target($source, $page->path ?? '/')['state'] ?? 'ok') === 'broken') {
                     $tips[] = $this->tip(Check::MissingImage, $place, "{$name} ({$source}) is er niet.");
+                } elseif (($path = TextPhotos::path($source)) !== null && intdiv($this->files->size("storage/{$path}") ?? 0, 1000) >= Rules::LARGE_IMAGE_KB) {
+                    $tips[] = $this->tip(Check::LargeImage, $place, "{$name} is ".intdiv($this->files->size("storage/{$path}") ?? 0, 1000).' kB.');
                 }
             }
         }
