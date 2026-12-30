@@ -216,6 +216,11 @@ run `php artisan cache:clear pages`. The response header `X-Page-Cache` says `hi
 session and no cookies; keep it that way, or the pages cannot be shared between visitors. Every fifteen minutes the app container
 runs `cache:opruimen`, that removes the expired files of the file cache; Laravel does not do that itself.
 
+## Scripts
+Every page tells the browser which scripts belong to the site (`App\Http\Middleware\ScriptPolicy`), so nothing inside a text of the
+admin runs as one. A new service with a script needs its address there, and a script of our own goes in `frontend/`, not in a template.
+`npm run compare` also fails when the browser refuses something.
+
 ## Watching the site
 `/health` (`App\Support\Health`) is for a monitor from outside: 200 with `{"status":"ok","problems":[]}`, or 503 with
 `"status":"storing"` and what does not work: `database`, `pagina-opbouw` (the ssr container), `achtergrondtaken` (the rounds of

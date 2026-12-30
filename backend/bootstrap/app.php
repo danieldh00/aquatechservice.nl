@@ -9,6 +9,7 @@ use App\Domains\Settings\Settings;
 use App\Domains\Site\PageCache;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RemoveTrailingSlash;
+use App\Http\Middleware\ScriptPolicy;
 use App\Support\PruneCacheCommand;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
@@ -33,6 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(RemoveTrailingSlash::class);
+        $middleware->append(ScriptPolicy::class);
         $middleware->redirectGuestsTo('/login');
         $middleware->redirectUsersTo('/dashboard');
         $middleware->web(append: [HandleInertiaRequests::class]);
