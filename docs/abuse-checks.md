@@ -16,6 +16,7 @@ in the project, and name it here only once the solution is live.
 | Uploads and slow visitors | Can a slow visitor keep a PHP worker busy? Is there a maximum per request, per visitor and together? | `ops/smoke-test.sh`, `Cms/UploadAddressesTest` |
 | Other services | What does a visitor notice when Microsoft, Google or PDOK is slow or gone? A time limit on every call. | a test with the change |
 | Signing in | Do sessions and remembered browsers from before the change end? Can it be guessed, by one address or by many? | `Abuse/OldSessionsTest`: a new way to change how somebody signs in goes in its list; `Cms/EveryRouteTest` |
+| An open session | Can somebody at a browser that was left open do lasting harm, or guess the password there? Does somebody else hear about it? | `Abuse/OpenSessionTest`: a new action that does lasting harm goes in its list |
 | Containers | Does each have a limit on memory and log, and does the site survive many visitors at once? | `ops/smoke-test.sh` |
 
 A new kind of abuse gets an automated test, in the same pull request as the solution, that fails without that solution (try it).

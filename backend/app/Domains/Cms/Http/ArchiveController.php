@@ -3,7 +3,9 @@
 namespace App\Domains\Cms\Http;
 
 use App\Domains\Cms\Archive;
+use App\Domains\Cms\OwnerCheck;
 use App\Domains\Cms\User;
+use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -86,8 +88,10 @@ final readonly class ArchiveController
             : back()->withErrors(['session' => ($count === 0 ? '' : "{$done} ").'Niet teruggezet: '.implode(' ', $refused)]);
     }
 
-    public function destroy(Request $request): RedirectResponse
+    public function destroy(Request $request, #[CurrentUser] User $user, OwnerCheck $owner): RedirectResponse
     {
+        $this->validateItems($request);
+        $owner->check($request, $user);
         $count = DB::transaction(function () use ($request): int {
             $items = $this->items($request);
             array_walk($items, fn ($item) => $this->archive->destroy($item));
@@ -101,12 +105,17 @@ final readonly class ArchiveController
     /** @return array<string, Item> */
     private function items(Request $request): array
     {
+        $this->validateItems($request);
+
+        return $this->archive->find($request->array('items'), lock: true);
+    }
+
+    private function validateItems(Request $request): void
+    {
         $request->validate([
             'items' => ['required', 'array', 'max:100'],
             'items.*' => ['string', 'max:30'],
         ]);
-
-        return $this->archive->find($request->array('items'), lock: true);
     }
 
     private function words(int $count): string

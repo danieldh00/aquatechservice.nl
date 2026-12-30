@@ -5,7 +5,11 @@ export function usePhotoViewer(): void {
   onMounted(() => import('lightbox2'))
   // Its overlay is not a part of the page: after the Back button of a phone it would stay over the next one.
   onBeforeUnmount(async () => {
-    const { default: viewer } = await import('lightbox2')
-    viewer.end()
+    try {
+      const { default: viewer } = await import('lightbox2')
+      viewer.end()
+    } catch {
+      // It never loaded, so there is no overlay.
+    }
   })
 }

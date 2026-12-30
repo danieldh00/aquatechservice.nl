@@ -30,5 +30,6 @@ return [
         'email' => 'e-mailadres',
         'password' => 'wachtwoord',
         'current_password' => 'huidig wachtwoord',
+        'own_password' => 'je eigen wachtwoord',
     ],
 ];
