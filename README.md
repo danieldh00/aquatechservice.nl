@@ -160,7 +160,8 @@ Microsoft Graph. Exchange Online can take two hours to follow, and until then ta
 connection waits (`LimitedConnection`): `aanvragen:mailen` sends test mails through it for a day at most, and the site changes
 over after four in a row, a quarter of an hour apart. Until then it mails through the connection it had; when that one does not
 mail, one test mail is enough. Mail.Send stays with the first app until somebody connects once more; the screen asks for it. When
-the role cannot be made, the screen has the commands for PowerShell. When Microsoft refuses the connection of now, the dashboard
+the role cannot be made, the screen has the commands for PowerShell. A tenant where nobody changed Exchange Online before first
+needs `Enable-OrganizationCustomization`, once; the screen says so. When Microsoft refuses the connection of now, the dashboard
 and that screen say so until a mail goes out again (`Settings::REFUSED`).
 Google Analytics and Microsoft Clarity are set there too, under Statistieken. They only
 work on the hosts in `backend/config/site.php`, and only after the visitor agreed: `frontend/src/site/measuring.ts` holds what may
