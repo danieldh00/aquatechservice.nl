@@ -71,7 +71,8 @@ Cloudflare DNS -> own tunnel -> apps01: tunnel (cloudflared) -> web (nginx) -> a
   `/opt/aquatechservice-site/back-ups/<time>-<kind>`, which only root can read: they hold personal data. A file that did not change
   is a hard link and takes no extra room. Kept: 14 nightly, 10 before an update, 5 of the others, and nothing older than 30 days,
   also not one made by hand. An update does not go on without its back-up. A back-up that would leave less than 10% of the disk free is
-  not made, and half a back-up is removed at once. `update/status/backup.json` tells the app when the last good one was.
+  not made, and half a back-up is removed at once. `update/status/backup.json` tells the app when the last good one was,
+  and when a night failed: `/health` gives an alarm at once.
   They are on the disk of apps01, so keep the back-up of the VM itself; for the VPS see below. On another server they also need
   `/opt/aquatechservice-site/secrets/app_key`: the secret of the mail settings in the database is encrypted with it.
 - **Putting one back.** `aquatechservice-site terugzetten <name>`: first backs up what is there, then replaces the database in one
@@ -90,7 +91,8 @@ Hub there, with a tunnel of its own (`aquatechservice-live`). On the Proxmox hos
   fetches the new back-ups every night at 05:30 with rsync, into `/var/lib/aquatechservice-kopie` (or `COPY_DIR`, for example a share). The
   host fetches, the VPS cannot send: who takes over the VPS cannot change or remove a copy. The ssh key for it can only read back-ups. Kept for
   30 days, and always the last three. A copy only counts when it is complete, has a good database and the right key; `/health` gives an
-  alarm when that was more than three days ago. `app_key` is not with the copies but in `/etc/aquatechservice-kopie`, on the same host.
+  alarm when that was more than 28 hours ago, also when it went wrong on the host itself.
+  `app_key` is not with the copies but in `/etc/aquatechservice-kopie`, on the same host.
 - **Putting a copy back**, also on a new VPS: `aquatechservice-live kopie-terugzetten <name>`, see `docs/storing.md`.
 - **The test site has its own data.** It started as the source of live. `aquatechservice-site leegmaken` removes the requests, photos, users,
   secrets, sessions and back-ups there and makes a new `app_key`; the content of the pages stays. It refuses on the real site. A new `app_key`

@@ -224,9 +224,11 @@ admin runs as one. A new service with a script needs its address there, and a sc
 ## Watching the site
 `/health` (`App\Support\Health`) is for a monitor from outside: 200 with `{"status":"ok","problems":[]}`, or 503 with
 `"status":"storing"` and what does not work: `database`, `pagina-opbouw` (the ssr container), `achtergrondtaken` (the rounds of
-`entrypoint.sh`, more than an hour ago), `mail` (a request waits for more than an hour), `back-up` (the last one is too old, by `backup.json`
-of the update script) or `schijf` (less than 1 GB free). The pages come from a cache, so a check of the homepage alone does not notice
-these. Look at the status or for `"status":"ok"`. The answer is kept for ten seconds. `/up` only says that PHP answers; the containers use that one.
+`entrypoint.sh`, more than an hour ago), `mail` (a request waits for more than an hour), `back-up` (the last night failed, or the last good
+one is more than 28 hours old, by `backup.json` of the update script), `back-up-kopie` (the same age for the copy outside the server, when
+that was ever set up) or `schijf` (less than 1 GB free). The pages come from a cache, so a check of the homepage alone does not notice
+these. Look at the status or for `"status":"ok"`. The answer is kept for ten seconds. `/up` only says that PHP answers; the containers use
+that one.
 
 The status monitor in the dashboard of the owner sends a bearer token, made under Instellingen > Statusmonitor (`App\Domains\Monitor`).
 Then `/health` always answers 200, in contract 1 of the Aquatech Hub: `status` (`ok`, `degraded`, or `down` for the database), `version`
