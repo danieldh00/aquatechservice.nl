@@ -14,9 +14,9 @@ function link(attributes: Record<string, string>): HTMLAnchorElement {
 describe('isPageLink', () => {
   it.each([
     ['/contact'],
-    ['../../hvtberegening/tuinberegening'],
+    ['../../beregening/tuinberegening'],
     ['https://aquatechservice.nl/diensten/water-&-pomptechniek'],
-    ["/hvtberegening/'t harde"],
+    ['/hvtberegening/elburg'],
     ['/contact#formulier'],
   ])('takes over %s', (href) => {
     expect(isPageLink(link({ href }), current)).toBe(true)
@@ -26,7 +26,7 @@ describe('isPageLink', () => {
     ['another site', { href: 'https://www.instagram.com/hvtberegening/' }],
     ['a phone number', { href: 'tel:0647212019' }],
     ['a mail address', { href: 'mailto:info@aquatechservice.nl' }],
-    ['a file', { href: '/pdf/Algemene voorwaarden HVT Beregening.pdf' }],
+    ['a file', { href: '/pdf/algemene-voorwaarden-aquatech-service.pdf' }],
     ['a new tab', { href: '/contact', target: '_blank' }],
     ['a photo in the lightbox', { href: '/foto', 'data-lightbox': 'project-gallery' }],
     ['an anchor on this page', { href: '#prijzen' }],

@@ -218,6 +218,9 @@ final class SearchConsoleTest extends TestCase
                     $row('https://aquatechservice.nl/', 3, 20, 2),
                     $row('https://aquatechservice.nl/Contact/', 4, 30, 8),
                     $row('https://winkel.aquatechservice.nl/', 9, 90, 1),
+                    // Google shows an old address for a while after the page went to /beregening/.
+                    $row("https://aquatechservice.nl/hvtberegening/'t%20harde", 1, 10, 6),
+                    $row('https://aquatechservice.nl/beregening/t-harde', 1, 5, 6),
                 ]],
                 default => $request['endDate'] === '2026-12-26' ? ['rows' => [['clicks' => 12, 'impressions' => 340, 'position' => 7.26]]] : [],
             },
@@ -234,6 +237,7 @@ final class SearchConsoleTest extends TestCase
                 ->where('report.pages', [
                     ['name' => '/contact', 'clicks' => 5, 'impressions' => 40, 'position' => 7],
                     ['name' => '/', 'clicks' => 3, 'impressions' => 20, 'position' => 2],
+                    ['name' => '/beregening/t-harde', 'clicks' => 2, 'impressions' => 15, 'position' => 6],
                 ])
                 ->where('report.sitemaps.0.read', '28-12-2026')->where('report.sitemaps.0.warnings', 2)));
         // The period before ends the day before this one starts.

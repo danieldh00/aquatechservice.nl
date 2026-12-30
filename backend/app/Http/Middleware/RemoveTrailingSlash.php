@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Domains\Site\LocationAddress;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -14,7 +15,9 @@ final class RemoveTrailingSlash
     {
         $address = $request->getRequestUri();
         $path = strtok($address, '?');
-        if (! $request->isMethodSafe() || $path === false || trim($path, '/') === '' || ! str_ends_with($path, '/')) {
+        if (! $request->isMethodSafe() || $path === false || trim($path, '/') === '' || ! str_ends_with($path, '/')
+            // These redirect themselves; that would be two in a row.
+            || str_starts_with($path, '/'.LocationAddress::OLD_FOLDER.'/')) {
             /** @var Response */
             return $next($request);
         }

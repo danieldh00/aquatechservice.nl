@@ -73,7 +73,7 @@ enum Check: string
     public function advice(): string
     {
         return match ($this) {
-            self::OtherPage => 'De site zoekt bij /hvtberegening/ op een deel van de paginanaam en toont de eerste die past, net als de oude site. Bezoekers en Google zien de tekst van deze pagina daardoor niet; aanpassen heeft hier geen effect. Dit is alleen in de software op te lossen, niet met een andere naam.',
+            self::OtherPage => 'Er zijn twee pagina\'s met hetzelfde adres, en de site toont de eerste. Bezoekers en Google zien de tekst van deze pagina daardoor niet; aanpassen heeft hier geen effect. Zet de tekst die u wilt houden op de pagina die wel te zien is.',
             self::BrokenLink => 'Bezoekers en Google komen niet op de bedoelde pagina uit. Kies in de tekst een adres dat bestaat.',
             self::MissingImage => 'Bezoekers zien hier geen foto. Kies de foto opnieuw.',
             self::MissingTitle => 'Google gebruikt deze titel voor de kop van het zoekresultaat. Zonder eigen titel krijgt de pagina de algemene titel van de site. Vul een korte titel in die zegt waar deze pagina over gaat.',

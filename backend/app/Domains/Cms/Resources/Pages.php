@@ -6,9 +6,13 @@ use App\Domains\Builder\Http\BuilderController;
 use App\Domains\Builder\PageLayout;
 use App\Domains\Locations\Http\BulkPagesController;
 use App\Domains\Locations\Http\DraftsController;
+use App\Domains\Locations\LocationCopies;
+use App\Domains\Site\LocationAddress;
 use App\Domains\Site\Models\Page;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 
 final class Pages extends Resource
 {
@@ -72,7 +76,7 @@ final class Pages extends Resource
 
         return [
             'id' => $item->id,
-            'name' => $item->name,
+            'name' => $item->shownName(),
             'title' => $item->title,
             'status' => $item->is_draft ? 'Concept' : 'Online',
             'editor' => match ($item->layout?->live) {
@@ -122,10 +126,29 @@ final class Pages extends Resource
         return $field->name === 'name';
     }
 
+    /** A name from before the change of the addresses is shown as a new one. */
+    public function shown(Field $field, Model $item): mixed
+    {
+        return $field->name === 'name' && $item instanceof Page ? $item->shownName() : parent::shown($field, $item);
+    }
+
+    /** Two pages with one address: visitors would only see the first. */
+    public function extraRules(Request $request, ?Model $item): array
+    {
+        return $item !== null ? [] : ['name' => ['bail', static function (string $attribute, mixed $name, Closure $fail): void {
+            $name = is_string($name) ? $name : '';
+            if (LocationAddress::slug($name) === '') {
+                $fail('Gebruik letters of cijfers: de naam bepaalt het adres.');
+            } elseif (LocationCopies::isTaken(LocationAddress::stored($name))) {
+                $fail('Op het adres '.LocationAddress::of(LocationAddress::stored($name)).' staat al een pagina of een concept.');
+            }
+        }]];
+    }
+
     public function fields(): array
     {
         return [
-            Field::text('name', 'Paginatitel', required: true, hint: 'Bepaalt het adres: hvtberegening_zwolle staat op /hvtberegening/zwolle. Namen die beginnen met hvtberegening_ komen vanzelf op de sitemap; andere zet u erop bij SEO-tips. Na het opslaan ligt de naam vast, want Google onthoudt het adres.'),
+            Field::text('name', 'Paginatitel', required: true, hint: 'Bepaalt het adres: beregening_zwolle staat op /beregening/zwolle. Namen die beginnen met beregening_ komen vanzelf op de sitemap; andere zet u erop bij SEO-tips. Na het opslaan ligt de naam vast, want Google onthoudt het adres.'),
             Field::text('title', 'Titel'),
             Field::text('title2', 'Titel 2'),
             Field::text('title3', 'Titel 3'),

@@ -2,19 +2,21 @@
 
 namespace App\Domains\Site;
 
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 
 final class PageController
 {
     public function __invoke(Request $request, PageContent $content): Response|RedirectResponse
     {
-        $page = $content->find(trim($request->decodedPath(), '/'));
+        $path = trim($request->decodedPath(), '/');
+        $page = $content->find($path);
         if ($page === null) {
-            // The old site sent unknown locations to the homepage.
-            return $request->is('hvtberegening/*') ? redirect('/') : abort(404);
+            $new = $content->movedTo($path) ?? abort(404);
+
+            return new RedirectResponse($new.(strstr($request->getRequestUri(), '?') ?: ''), 301);
         }
 
         $origin = $this->origin($request);

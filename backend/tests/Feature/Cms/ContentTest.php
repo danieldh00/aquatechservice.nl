@@ -102,11 +102,24 @@ final class ContentTest extends TestCase
     public function test_the_name_of_a_location_page_stays(): void
     {
         $page = Page::query()->where('name', 'hvtberegening_elburg')->firstOrFail();
-        $this->get("/page/edit/{$page->id}")->assertInertia(fn (AssertableInertia $form) => $form->where('fields.0.locked', true));
+        $this->get("/page/edit/{$page->id}")->assertInertia(fn (AssertableInertia $form) => $form->where('fields.0.locked', true)->where('fields.0.value', 'beregening_elburg'));
 
         $this->post("/page/update/{$page->id}", ['name' => 'hvtberegening_anders', 'title' => 'Andere titel'])->assertSessionHasNoErrors();
 
         $this->assertSame(['hvtberegening_elburg', 'Andere titel'], [$page->refresh()->name, $page->title]);
+    }
+
+    /** Visitors would only see the first of two pages with one address. */
+    public function test_a_new_page_gets_an_address_of_its_own(): void
+    {
+        foreach (['beregening_zwolle', 'hvtberegening_Zwolle', 'zwolle', 'beregening_tharde', '-?-'] as $name) {
+            $this->post('/page/content/store', ['name' => $name])->assertSessionHasErrors('name');
+        }
+        $this->post('/page/content/store', ['name' => 'beregening_lage-vuursche', 'title' => 'Lage Vuursche'])->assertSessionHasNoErrors();
+        $this->get('/beregening/lage-vuursche')->assertOk();
+        // As it is shown, a page from before the change too.
+        $this->get('/page/content/index?zoek=beregening_lage')->assertInertia(fn (AssertableInertia $list) => $list->has('rows', 1)->where('rows.0.cells.name', 'beregening_lage-vuursche'));
+        $this->get('/page/content/index?zoek=beregening_elburg')->assertInertia(fn (AssertableInertia $list) => $list->where('rows.0.cells.name', 'beregening_elburg'));
     }
 
     public function test_only_images_can_be_uploaded(): void

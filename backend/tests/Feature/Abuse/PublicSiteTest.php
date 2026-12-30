@@ -15,6 +15,7 @@ use Illuminate\Routing\RedirectController;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
@@ -41,6 +42,7 @@ final class PublicSiteTest extends TestCase
         'health/logs' => 'test_guessing_the_token_of_the_monitor_has_a_limit',
         'storage/images/{file}' => 'test_made_up_requests_leave_nothing_in_the_cache',
         '{file}' => 'test_made_up_requests_leave_nothing_in_the_cache',
+        'hvtberegening/{slug}' => 'test_made_up_old_addresses_are_cheap_and_never_lead_to_another_site',
     ];
 
     protected function setUp(): void
@@ -163,12 +165,30 @@ final class PublicSiteTest extends TestCase
         }
     }
 
+    public function test_made_up_old_addresses_are_cheap_and_never_lead_to_another_site(): void
+    {
+        $long = str_repeat('a%25_', 300);
+        foreach (['//evil.example', '%2F%2Fevil.example', '/%5Cevil.example', '%0d%0aSet-Cookie:%20a=b', 'https:%2F%2Fevil.example', $long, '%FF', 'zwolle%0d%0aX:%20y', 'zwolle?//evil.example', 'zwolle/..//evil.example'] as $made) {
+            foreach (['hvtberegening', 'beregening'] as $folder) {
+                DB::flushQueryLog();
+                DB::enableQueryLog();
+                $answer = $this->get("/{$folder}/{$made}");
+                $this->assertLessThan(500, $answer->getStatusCode(), $made);
+                // A real page takes 10, an address that is made up at most three.
+                $this->assertLessThanOrEqual(12, count(DB::getQueryLog()), $made);
+                $to = $answer->headers->get('Location') ?? '/';
+                $this->assertMatchesRegularExpression('~^/(?![/\\\\])[^\s]*$~D', str_replace('http://localhost', '', $to), $made);
+                $this->assertFalse($answer->headers->has('X'));
+            }
+        }
+    }
+
     /** Every public page, in ways that nobody can count: other parameters, questions, headers and ways to write the address. */
     private function makeUpRequests(): void
     {
         $manifest = public_path('build/manifest.json');
         $visit = ['X-Inertia' => 'true', 'X-Inertia-Version' => file_exists($manifest) ? (string) hash_file('xxh128', $manifest) : ''];
-        $uris = ['/'.Arr::first(app(PageCache::class)->knownPaths(), static fn (string $path): bool => str_starts_with($path, 'hvtberegening/'))];
+        $uris = ['/'.Arr::first(app(PageCache::class)->knownPaths(), static fn (string $path): bool => str_starts_with($path, 'beregening/'))];
         foreach ($this->publicRoutes() as $route) {
             if (in_array('GET', $route->methods(), true)) {
                 $uris[] = '/'.ltrim(str_replace(['{file}', '{slug}'], [Str::random(12).'.png', Str::random(12)], $route->uri()), '/');

@@ -51,12 +51,18 @@ redirects() { # <url> <status> <target>: the new site may leave out the host
 }
 
 check() { # <host>
-  local host="$1" site path canonical own
+  local host="$1" site path to canonical own
   HEADERS="$WORK/$host.headers"; BODY="$WORK/$host.body"
   log "$host nakijken"
   site="https://$host"
   for path in "${PAGES[@]}"; do
     ask "$site$path"
+    # Since 2026-12-30 the new site has these pages under /beregening/. In one step, or search engines lose the way.
+    if [ "$MODE" != oud ] && [[ "$path" == /hvtberegening/* ]]; then
+      to="$(header location)"
+      [ "$status" = 301 ] && [[ "$to" == /beregening/* ]] || { wrong "$site$path geeft $status ${to:-zonder doel}, verwacht 301 naar /beregening/"; continue; }
+      path="$to"; ask "$site$path"
+    fi
     [ "$status" = 200 ] || { wrong "$site$path geeft $status"; continue; }
     [ "$path" != /login ] || continue
     if grep -q '<title>One moment, please' "$BODY"; then wrong "$site$path: botcontrole van de oude hosting, geen echt antwoord"; continue; fi

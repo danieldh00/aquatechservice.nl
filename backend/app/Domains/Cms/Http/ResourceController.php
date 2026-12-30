@@ -149,7 +149,7 @@ final readonly class ResourceController
             'destroyPath' => $item === null ? null : $resource->destroyPath($this->id($item)),
             'isNew' => $item === null,
             'fields' => array_map(function (Field $field) use ($resource, $item): array {
-                $value = $item?->getAttribute($field->name);
+                $value = $item === null ? null : $resource->shown($field, $item);
                 $value = is_scalar($value) ? (string) $value : null;
 
                 return [

@@ -24,8 +24,8 @@ export const FOOTER_MENU: Link[] = [
 ]
 
 export const DOCUMENTS: Link[] = [
-  { path: '/pdf/Algemene voorwaarden HVT Beregening.pdf', label: 'Algemene voorwaarden' },
-  { path: '/pdf/Privacyverklaring HVT Beregening.pdf', label: 'Privacyverklaring' },
+  { path: '/pdf/algemene-voorwaarden-aquatech-service.pdf', label: 'Algemene voorwaarden' },
+  { path: '/pdf/privacyverklaring-aquatech-service.pdf', label: 'Privacyverklaring' },
 ]
 
 /** The old site has no addresses for the last three; the icons lead nowhere. */

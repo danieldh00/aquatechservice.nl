@@ -5,6 +5,7 @@ namespace App\Domains\Locations\Http;
 use App\Domains\Cms\Resources\Pages;
 use App\Domains\Locations\LocationCopies;
 use App\Domains\Locations\PlaceSwap;
+use App\Domains\Site\LocationAddress;
 use App\Domains\Site\Models\Page;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -63,7 +64,7 @@ final class BulkPagesController
             'examples' => array_values(LocationCopies::examples()->get(['id', 'name', 'title', 'title2', 'meta_title', 'is_draft'])
                 ->map(static fn (Page $page): array => [
                     'value' => (string) $page->id,
-                    'label' => ($page->title ?? $page->name).' ('.LocationCopies::address($page->name).')'.($page->is_draft ? ', concept' : ''),
+                    'label' => ($page->title ?? $page->shownName()).' ('.LocationAddress::of($page->name).')'.($page->is_draft ? ', concept' : ''),
                     'place' => LocationCopies::guess($page),
                 ])->all()),
             'rows' => $rows,

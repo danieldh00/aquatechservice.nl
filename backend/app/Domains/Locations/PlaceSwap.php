@@ -75,7 +75,7 @@ final class PlaceSwap
         return $done;
     }
 
-    /** The name of the new page, which is its address; null when the place is not in the name of the example. */
+    /** The name of the new page, which makes its address; null when the place is not in the name of the example. */
     public function name(string $name): ?string
     {
         if (! str_starts_with($name, Page::LOCATION)) {

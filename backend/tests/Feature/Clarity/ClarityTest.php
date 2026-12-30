@@ -89,6 +89,21 @@ final class ClarityTest extends TestCase
         $this->assertSame(0, ClarityDay::query()->sole()->sessions);
     }
 
+    /** The pages under /hvtberegening/ went to /beregening/. */
+    public function test_a_page_keeps_the_figures_of_its_old_address(): void
+    {
+        $day = ['seconds' => 30, 'dead_clicks' => 1, 'rage_clicks' => 0, 'quick_backs' => 2, 'errors' => 0];
+        ClarityDay::query()->insert([
+            ['day' => '2027-03-08', 'path' => '/hvtberegening/zwolle', 'sessions' => 1, 'scroll' => 40, ...$day],
+            ['day' => '2027-03-09', 'path' => '/beregening/zwolle', 'sessions' => 2, 'scroll' => 110, ...$day],
+            ['day' => '2027-03-09', 'path' => '/contact', 'sessions' => 2, 'scroll' => 100, ...$day],
+        ]);
+        $this->login();
+        $this->get('/clarity-cijfers')->assertInertia(static fn (AssertableInertia $page) => $page->has('pages', 2)
+            ->where('pages.0', ['path' => '/beregening/zwolle', 'sessions' => 3, 'scroll' => 0.5, 'seconds' => 20, 'deadClicks' => 2, 'rageClicks' => 0, 'quickBacks' => 4, 'errors' => 0])
+            ->where('pages.1.path', '/contact'));
+    }
+
     public function test_a_day_is_kept_once_and_shown(): void
     {
         $this->clarity();

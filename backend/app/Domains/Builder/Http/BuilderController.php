@@ -13,6 +13,7 @@ use App\Domains\Cms\Http\PagePreview;
 use App\Domains\Cms\Images;
 use App\Domains\Cms\Resources\Pages;
 use App\Domains\Site\DatabasePages;
+use App\Domains\Site\LocationAddress;
 use App\Domains\Site\Models\Page;
 use App\Domains\Site\SiteLists;
 use App\Support\SiteStyles;
@@ -186,7 +187,7 @@ final readonly class BuilderController
     {
         $fixed = array_search($page->name, DatabasePages::FIXED, true);
 
-        return is_string($fixed) ? $fixed : 'hvtberegening/'.SiteLists::locationSlug($page);
+        return is_string($fixed) ? $fixed : ltrim(LocationAddress::of($page->name), '/');
     }
 
     /** @return list<array{id: int, name: string, address: string}> Every page that can be built, to go there or to link to: nothing can link to a draft. */

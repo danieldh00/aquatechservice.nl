@@ -5,9 +5,10 @@ namespace Tests\Feature\Builder;
 use App\Domains\Builder\BuiltPage;
 use App\Domains\Builder\StartBlocks;
 use App\Domains\Site\DatabasePages;
+use App\Domains\Site\LocationAddress;
 use App\Domains\Site\Models\Page;
+use App\Domains\Site\OldLinks;
 use App\Domains\Site\RichHtml;
-use App\Domains\Site\SiteLists;
 use App\Domains\Site\SitePage;
 use Dom\HTMLDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -24,13 +25,13 @@ final class StartBlocksTest extends TestCase
         $fixed = array_flip(DatabasePages::FIXED);
         $checked = 0;
         foreach (Page::query()->orderBy('id')->get() as $page) {
-            $address = $fixed[$page->name] ?? (str_starts_with($page->name, Page::LOCATION) ? 'hvtberegening/'.SiteLists::locationSlug($page) : null);
+            $address = $fixed[$page->name] ?? (str_starts_with($page->name, Page::LOCATION) ? ltrim(LocationAddress::of($page->name), '/') : null);
             if ($address === null || $site->item($address)?->id !== $page->id) {
                 continue;
             }
             $classic = $site->find($address);
             $this->assertInstanceOf(SitePage::class, $classic);
-            $built = BuiltPage::make($classic, StartBlocks::of($page));
+            $built = (new OldLinks($site))->replace(BuiltPage::make($classic, StartBlocks::of($page)));
             $this->assertSame('BuiltPage', $built->component);
             $this->assertSame($classic->component, $built->kind);
             $this->assertSame($classic->seo, $built->seo);

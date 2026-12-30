@@ -7,6 +7,7 @@ use App\Domains\Cms\Http\Pager;
 use App\Domains\Cms\Resources\Pages;
 use App\Domains\Locations\LocationCopies;
 use App\Domains\Site\DatabasePages;
+use App\Domains\Site\LocationAddress;
 use App\Domains\Site\Models\Page;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -42,8 +43,8 @@ final class DraftsController
             'rows' => array_map(static fn (Page $page): array => [
                 'id' => $page->id,
                 'cells' => [
-                    'name' => $page->title ?? $page->name,
-                    'address' => LocationCopies::address($page->name),
+                    'name' => $page->title ?? $page->shownName(),
+                    'address' => LocationAddress::of($page->name),
                     'made' => $page->created_at?->timezone('Europe/Amsterdam')->format('d-m-Y H:i'),
                 ],
                 'editPath' => $resource->editPath($page->id),

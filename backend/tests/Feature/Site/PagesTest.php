@@ -31,12 +31,10 @@ class PagesTest extends TestCase
         yield 'contact' => ['/contact', 'ContactPage'];
         yield 'quote' => ['/offerte-aanvragen', 'ContactPage'];
         yield 'sitemap' => ['/sitemap', 'SitemapPage'];
-        yield 'location' => ['/hvtberegening/elburg', 'LocationPage'];
+        yield 'location' => ['/beregening/elburg', 'LocationPage'];
         yield 'thanks' => ['/bedankt/voor/het/indienen/van/het/contactformulier', 'ThanksPage'];
-        yield 'location by a part of its name' => ['/hvtberegening/maarsbergen', 'LocationPage'];
-        yield 'location with other capitals and an accent' => ['/hvtberegening/%C3%89lburg', 'LocationPage'];
         yield 'service with other capitals' => ['/diensten/Beregening-Voor-Tuin', 'ServicePage'];
-        yield "location with ' and a space" => ["/hvtberegening/'t%20harde", 'LocationPage'];
+        yield "location with ' and a space in its name" => ['/beregening/t-harde', 'LocationPage'];
     }
 
     #[DataProvider('pages')]
@@ -77,8 +75,13 @@ class PagesTest extends TestCase
         $addresses = array_map(html_entity_decode(...), $matches[1]);
         $this->assertGreaterThan(100, count($addresses));
         foreach ($matches[0] as $location) {
-            $this->assertStringContainsStringIgnoringCase($location, $new);
+            // OldAddressTest has the others.
+            if (! str_contains($location, '/hvtberegening/')) {
+                $this->assertStringContainsStringIgnoringCase($location, $new);
+            }
         }
+        $this->assertStringNotContainsString('hvtberegening', $new);
+        $this->assertGreaterThanOrEqual(count($matches[0]), substr_count($new, '<loc>'));
 
         $broken = [];
         // Not built yet: the login of the CMS.
@@ -113,8 +116,6 @@ class PagesTest extends TestCase
     {
         $this->get('/quotation')->assertRedirect('/offerte-aanvragen')->assertStatus(302);
         $this->get('/levering/producten')->assertRedirect('/levering-producten')->assertStatus(302);
-        $this->get('/hvtberegening/&')->assertRedirect('/');
-        $this->get('/hvtberegening/bestaat-niet')->assertRedirect('/');
     }
 
     public function test_unknown_pages_are_not_found(): void
@@ -125,36 +126,12 @@ class PagesTest extends TestCase
 
     public function test_an_address_cannot_leave_its_folder(): void
     {
-        $this->get('/hvtberegening/..')->assertRedirect('/');
         $this->get('/diensten/%2e%2e')->assertNotFound();
     }
 
     public function test_strange_characters_do_not_break_the_search(): void
     {
-        $this->get('/hvtberegening/%5C')->assertRedirect('/');
-        $this->get('/hvtberegening/%00')->assertRedirect('/');
         $this->get('/diensten/%00')->assertNotFound();
-        $this->get('/hvtberegening/elburg%20')->assertOk();
-    }
-
-    /** The old site showed Apeldoorn, Voorthuizen and another page about Nunspeet here. */
-    #[TestWith(['doorn', 'Beregening Doorn'])]
-    #[TestWith(['Huizen', 'Beregening Huizen'])]
-    #[TestWith(['waterbron-laten-maken-nunspeet', 'Waterbron Nunspeet en omgeving'])]
-    public function test_a_page_with_exactly_this_name_goes_first(string $name, string $title): void
-    {
-        $this->get("/hvtberegening/{$name}")->assertInertia(static fn (AssertableInertia $page) => $page->where('hero.title', $title));
-    }
-
-    /** Several names can have the text; the old site showed the oldest page. */
-    public function test_the_first_page_with_the_text_in_its_name_is_shown(): void
-    {
-        $this->get('/hvtberegening/oorn')->assertInertia(
-            fn (AssertableInertia $page) => $page->where('hero.title', 'Beregening Apeldoorn'),
-        );
-        $this->get('/hvtberegening/_')->assertInertia(
-            fn (AssertableInertia $page) => $page->where('hero.title', 'Specialist in beregeningstechniek!'),
-        );
     }
 
     #[TestWith(['/contact/?a=b%20c', '/contact?a=b%20c'])]

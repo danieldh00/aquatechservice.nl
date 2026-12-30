@@ -94,9 +94,9 @@ final readonly class ContentPages
                 ['texts' => $builtTexts, 'images' => $builtImages] = BuiltContent::of($blocks);
             }
             $pages[] = $this->make($page, new Pages, $page->title ?? '', $texts, $html, $images, [
-                'label' => $page->name,
+                'label' => $page->shownName(),
                 'path' => $path === null ? null : rawurldecode($path),
-                'shows' => $shows === $id ? null : $rows[$shows]->name ?? '',
+                'shows' => $shows === $id ? null : $rows[$shows]->shownName(),
                 'title' => $page->meta_title,
                 'titleField' => 'meta_title',
                 'onSitemap' => $page->on_sitemap,
