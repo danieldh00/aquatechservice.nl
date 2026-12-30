@@ -14,7 +14,7 @@ use Throwable;
 final readonly class Health
 {
     /** All that is looked at. */
-    public const array NAMES = ['database', 'pagina-opbouw', 'mail', 'achtergrondtaken', 'back-up', 'schijf'];
+    public const array NAMES = ['database', 'pagina-opbouw', 'mail', 'achtergrondtaken', 'back-up', 'back-up-kopie', 'schijf'];
 
     /** Bytes that have to be free: below this the database stops soon. */
     private const int FREE = 1_000_000_000;
@@ -22,10 +22,8 @@ final readonly class Health
     /** Minutes. The rounds of the app container (ops/docker/app/entrypoint.sh) start every fifteen minutes. */
     private const int BACKGROUND = 60;
 
-    /** Hours. The server makes a back-up every night, and may keep a copy somewhere else. */
-    private const int BACK_UP = 36;
-
-    private const int COPY = 72;
+    /** Hours. Both the back-up and the copy of it elsewhere come every night: a day, and room for a slow night or the change of the clock. */
+    private const int NIGHTLY = 28;
 
     public function __construct(private HttpGateway $renderer, private MailQueue $mails) {}
 
@@ -38,6 +36,7 @@ final readonly class Health
             'mail' => fn (): bool => ! $this->mails->isStuck(),
             'achtergrondtaken' => $this->background(...),
             'back-up' => $this->backUp(...),
+            'back-up-kopie' => $this->backUpCopy(...),
             'schijf' => static fn (): bool => disk_free_space(storage_path()) > self::FREE,
         ];
 
@@ -63,18 +62,42 @@ final readonly class Health
         return ! File::exists($file) || Date::createFromTimestamp(File::lastModified($file))->isAfter(now()->subMinutes(self::BACKGROUND));
     }
 
-    /** From the update script (vps/scripts/0008); an older one does not write it. */
+    /** Not when the last night failed, and not when there was no night at all: then nobody could write down that it failed. */
     private function backUp(): bool
+    {
+        $status = $this->backUpStatus();
+
+        return $status === null || (($status['failedAt'] ?? '') === '' && $this->isFromLastNight($status['nightlyAt'] ?? null));
+    }
+
+    /** The other machine only tells when a copy is good, so one that failed there shows as one that did not come. Never set up is no problem. */
+    private function backUpCopy(): bool
+    {
+        $copied = $this->backUpStatus()['offsiteAt'] ?? '';
+
+        return $copied === '' || $this->isFromLastNight($copied);
+    }
+
+    /**
+     * From the update script (vps/scripts/0008); an older one does not write it.
+     *
+     * @return array<array-key, mixed>|null
+     */
+    private function backUpStatus(): ?array
     {
         $folder = config()->string('site.update_path');
         $file = "{$folder}/status/backup.json";
-        if ($folder === '' || ! File::exists($file)) {
-            return true;
-        }
-        $status = File::json($file);
-        $isRecent = static fn (string $name, int $hours): bool => is_string($at = $status[$name] ?? null) && $at !== ''
-            && Date::parse($at)->isAfter(now()->subHours($hours));
 
-        return $isRecent('nightlyAt', self::BACK_UP) && (($status['offsiteAt'] ?? '') === '' || $isRecent('offsiteAt', self::COPY));
+        if ($folder === '' || ! File::exists($file)) {
+            return null;
+        }
+        $status = json_decode(File::get($file), true);
+
+        return is_array($status) ? $status : [];
+    }
+
+    private function isFromLastNight(mixed $at): bool
+    {
+        return is_string($at) && $at !== '' && Date::parse($at)->isAfter(now()->subHours(self::NIGHTLY));
     }
 }

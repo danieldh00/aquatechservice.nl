@@ -45,7 +45,7 @@ final class MonitorTest extends TestCase
         $this->withToken($this->token())->get('/health')->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertHeaderMissing('Set-Cookie')
             ->assertExactJson(['contract' => 1, 'status' => 'ok', 'version' => '1.0.52', 'checks' => array_map(
                 static fn (string $name): array => ['name' => $name, 'status' => 'ok'],
-                ['database', 'pagina-opbouw', 'mail', 'achtergrondtaken', 'back-up', 'schijf'],
+                ['database', 'pagina-opbouw', 'mail', 'achtergrondtaken', 'back-up', 'back-up-kopie', 'schijf'],
             )]);
     }
 
@@ -66,6 +66,17 @@ final class MonitorTest extends TestCase
         } finally {
             DB::setDefaultConnection('pgsql');
         }
+    }
+
+    public function test_a_night_that_failed_and_a_copy_that_did_not_come_are_told_apart(): void
+    {
+        $token = $this->token();
+        File::put("{$this->storage}/status/backup.json", (string) json_encode([
+            'nightlyAt' => now()->subDay()->toIso8601ZuluString(), 'failedAt' => now()->toIso8601ZuluString(), 'offsiteAt' => now()->subHours(29)->toIso8601ZuluString(),
+        ]));
+        $this->withToken($token)->get('/health')->assertOk()->assertJsonPath('status', 'degraded')
+            ->assertJsonPath('checks.4', ['name' => 'back-up', 'status' => 'degraded', 'detail' => 'De back-up van de afgelopen nacht is mislukt of niet gemaakt.'])
+            ->assertJsonPath('checks.5', ['name' => 'back-up-kopie', 'status' => 'degraded', 'detail' => 'De kopie van de back-ups buiten de server is de afgelopen nacht niet aangekomen.']);
     }
 
     public function test_only_the_right_token_gets_an_answer(): void

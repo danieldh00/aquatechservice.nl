@@ -29,6 +29,8 @@ On `/login`, with the screens and the addresses of the old CMS and the look of t
   pages `ResourceIndex` and `ResourceForm` do the rest, so a new kind of content is one class and a line in the menu.
 - `frontend/src/cms/`: its own Vite entry, so the public site loads nothing of it.
 - Uploaded images are in `backend/storage/app/public/images`, on the volume `app`.
+- The admin makes a photo at most 2000 pixels before it is uploaded (`shrink-photo.ts`), and the server takes out where and with which
+  phone it was made (`App\Domains\Cms\PhotoMetadata`). A photo cannot be pasted into a text; those of the old site stay.
 - Under Versie en updates (`App\Domains\Updates`) the server can be asked to look for a new version or to install it; how that
   works is in `vps/README.md`. Without `SITE_UPDATE_PATH`, as in development, the screen only says that it is not set up.
 
@@ -39,6 +41,11 @@ Everybody needs MFA (Daniël 2026-12-29): an authenticator app and eight recover
 - Phone gone: a recovery code, each of them works once. Those gone too: a colleague takes MFA off under Gebruikers, or
   `cms:gebruiker <email>` on the server gives a new password and takes MFA off. Both also unlink a Microsoft account.
 - Turning MFA on or changing the phone ends the other sessions and remembered browsers of that user (`RequireMfa`).
+- An open session is not enough for what does lasting harm (`OwnerCheck`): changing how somebody signs in, who gets the requests of
+  visitors, connecting Microsoft 365 and deleting for good. That takes the password and a code each time. Who got the requests until
+  then hears about a change by mail. A new action of that kind uses it too, and goes in the list of `Abuse/OpenSessionTest`.
+- A session ends after eight hours without a request (`config/session.php`). While a screen has something that is not saved, it asks
+  `/sessie` every ten minutes, so it goes on; and saving after it ended keeps the text on the screen (`frontend/src/cms/unsaved.ts`).
 - A code works once, and after five wrong ones that account waits five minutes and its user gets a mail (once a day). After 30 wrong
   codes of the app in a day only a recovery code works; those count per visitor, so nobody can keep the owner out. A new password clears it. Changing the phone or the codes, and changing
   another user, takes the password and a code.
@@ -209,12 +216,19 @@ run `php artisan cache:clear pages`. The response header `X-Page-Cache` says `hi
 session and no cookies; keep it that way, or the pages cannot be shared between visitors. Every fifteen minutes the app container
 runs `cache:opruimen`, that removes the expired files of the file cache; Laravel does not do that itself.
 
+## Scripts
+Every page tells the browser which scripts belong to the site (`App\Http\Middleware\ScriptPolicy`), so nothing inside a text of the
+admin runs as one. A new service with a script needs its address there, and a script of our own goes in `frontend/`, not in a template.
+`npm run compare` also fails when the browser refuses something.
+
 ## Watching the site
 `/health` (`App\Support\Health`) is for a monitor from outside: 200 with `{"status":"ok","problems":[]}`, or 503 with
 `"status":"storing"` and what does not work: `database`, `pagina-opbouw` (the ssr container), `achtergrondtaken` (the rounds of
-`entrypoint.sh`, more than an hour ago), `mail` (a request waits for more than an hour), `back-up` (the last one is too old, by `backup.json`
-of the update script) or `schijf` (less than 1 GB free). The pages come from a cache, so a check of the homepage alone does not notice
-these. Look at the status or for `"status":"ok"`. The answer is kept for ten seconds. `/up` only says that PHP answers; the containers use that one.
+`entrypoint.sh`, more than an hour ago), `mail` (a request waits for more than an hour), `back-up` (the last night failed, or the last good
+one is more than 28 hours old, by `backup.json` of the update script), `back-up-kopie` (the same age for the copy outside the server, when
+that was ever set up) or `schijf` (less than 1 GB free). The pages come from a cache, so a check of the homepage alone does not notice
+these. Look at the status or for `"status":"ok"`. The answer is kept for ten seconds. `/up` only says that PHP answers; the containers use
+that one.
 
 The status monitor in the dashboard of the owner sends a bearer token, made under Instellingen > Statusmonitor (`App\Domains\Monitor`).
 Then `/health` always answers 200, in contract 1 of the Aquatech Hub: `status` (`ok`, `degraded`, or `down` for the database), `version`

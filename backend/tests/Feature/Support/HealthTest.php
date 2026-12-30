@@ -86,9 +86,13 @@ final class HealthTest extends TestCase
 
         try {
             $this->assertSame([], $ask(16, ['nightlyAt' => $ago(20), 'failedAt' => '', 'offsiteAt' => '']));
-            $this->assertSame(['achtergrondtaken'], $ask(61, ['nightlyAt' => $ago(20), 'offsiteAt' => $ago(71)]));
-            $this->assertSame(['back-up'], $ask(1, ['nightlyAt' => $ago(37), 'offsiteAt' => '']));
-            $this->assertSame(['back-up'], $ask(1, ['nightlyAt' => $ago(1), 'offsiteAt' => $ago(73)]));
+            $this->assertSame(['achtergrondtaken'], $ask(61, ['nightlyAt' => $ago(20), 'offsiteAt' => $ago(27)]));
+            $this->assertSame(['back-up'], $ask(1, ['nightlyAt' => $ago(29), 'offsiteAt' => '']));
+            // The night failed: told at once, although the back-up of the night before is not old yet.
+            $this->assertSame(['back-up'], $ask(1, ['nightlyAt' => $ago(24), 'failedAt' => $ago(0), 'offsiteAt' => $ago(20)]));
+            $this->assertSame(['back-up-kopie'], $ask(1, ['nightlyAt' => $ago(1), 'failedAt' => '', 'offsiteAt' => $ago(29)]));
+            $this->assertSame(['back-up', 'back-up-kopie'], $ask(1, ['nightlyAt' => $ago(29), 'offsiteAt' => $ago(29)]));
+            $this->assertSame(['back-up', 'back-up-kopie'], $ask(1, ['nightlyAt' => 'gisteren of zo', 'offsiteAt' => ['x']]));
             $this->assertSame(['back-up'], $ask(1, ['nightlyAt' => '', 'offsiteAt' => '']));
             $this->assertSame(['back-up'], $ask(1, 'half a fi'));
         } finally {

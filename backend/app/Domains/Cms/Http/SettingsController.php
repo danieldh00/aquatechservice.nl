@@ -2,7 +2,10 @@
 
 namespace App\Domains\Cms\Http;
 
+use App\Domains\Cms\AccountMails;
+use App\Domains\Cms\OwnerCheck;
 use App\Domains\Cms\Resources\Field;
+use App\Domains\Cms\User;
 use App\Domains\Contact\MailQueue;
 use App\Domains\Mail\GraphMailer;
 use App\Domains\Mail\GraphSetup;
@@ -15,6 +18,7 @@ use App\Domains\Seo\ClaudeApi;
 use App\Domains\Settings\Settings;
 use App\Domains\Statistics\OwnAddresses;
 use Closure;
+use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -34,11 +38,15 @@ final readonly class SettingsController
 
     public function contact(GraphMailer $mailer): Response
     {
-        return $this->screen('Contactformulier', 'Wie een aanvraag krijgt en wat de bezoeker terugkrijgt.', self::PATH, $this->contactFields(), $mailer->isReady() ? null : GraphSetupController::PATH);
+        return $this->screen('Contactformulier', 'Wie een aanvraag krijgt en wat de bezoeker terugkrijgt.', self::PATH, $this->contactFields(), $mailer->isReady() ? null : GraphSetupController::PATH, Settings::RECIPIENTS);
     }
 
-    public function saveContact(Request $request, MailQueue $queue): RedirectResponse
+    /** Who gets the requests only changes with the password and a code, and who got them until now hears about it. */
+    public function saveContact(Request $request, #[CurrentUser] User $user, MailQueue $queue, OwnerCheck $owner, AccountMails $mails): RedirectResponse
     {
+        $old = $this->settings->recipients();
+        $new = Settings::addresses($request->string(Settings::RECIPIENTS)->toString());
+        $isChanged = array_diff($old, $new) !== [] || array_diff($new, $old) !== [];
         $answer = $this->save($request, $this->contactFields(), [Settings::RECIPIENTS => [
             'required',
             static function (string $name, string $value, Closure $fail): void {
@@ -52,7 +60,10 @@ final readonly class SettingsController
                     }
                 }
             },
-        ]]);
+        ]], $isChanged ? static fn () => $owner->check($request, $user) : null);
+        if ($isChanged) {
+            $mails->recipientsChanged($user, $old, $new);
+        }
         $queue->retryNow();
 
         return $answer;
@@ -160,13 +171,15 @@ final readonly class SettingsController
     }
 
     /** @param  list<Field>  $fields */
-    private function screen(string $title, string $subtitle, string $path, array $fields, ?string $connectPath = null): Response
+    private function screen(string $title, string $subtitle, string $path, array $fields, ?string $connectPath = null, ?string $checked = null): Response
     {
         return Inertia::render('SettingsPage', [
             'title' => $title,
             'subtitle' => $subtitle,
             'savePath' => $path,
             'connectPath' => $connectPath,
+            // A change of this field takes the password and a code.
+            'checked' => $checked,
             'fields' => $this->values($fields),
         ]);
     }
@@ -190,8 +203,9 @@ final readonly class SettingsController
      *
      * @param  list<Field>  $fields
      * @param  array<string, list<mixed>>  $extraRules
+     * @param  (Closure(): void)|null  $check  Once the fields are right, just before they are saved
      */
-    private function save(Request $request, array $fields, array $extraRules): RedirectResponse
+    private function save(Request $request, array $fields, array $extraRules, ?Closure $check = null): RedirectResponse
     {
         $rules = [];
         $labels = [];
@@ -200,6 +214,9 @@ final readonly class SettingsController
             $labels[$field->name] = $field->label;
         }
         $request->validate($rules, attributes: $labels);
+        if ($check !== null) {
+            $check();
+        }
 
         $values = [];
         foreach ($fields as $field) {

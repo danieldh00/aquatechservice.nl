@@ -4,6 +4,7 @@ namespace App\Domains\Cms\Http;
 
 use App\Domains\Cms\AccountMails;
 use App\Domains\Cms\MicrosoftLogin;
+use App\Domains\Cms\OwnerCheck;
 use App\Domains\Cms\User;
 use App\Domains\Mail\MailFailed;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -21,7 +22,7 @@ final readonly class MicrosoftLoginController
     /** Under Mijn profiel. */
     public const string LINK = '/profiel/microsoft';
 
-    public function __construct(private MicrosoftLogin $microsoft, private MfaController $mfa, private AccountMails $mails) {}
+    public function __construct(private MicrosoftLogin $microsoft, private OwnerCheck $owner, private AccountMails $mails) {}
 
     /** @return array{ready: bool, name: string|null} */
     public function props(Request $request, User $user): array
@@ -42,7 +43,7 @@ final readonly class MicrosoftLoginController
     public function link(Request $request, #[CurrentUser] User $user): Response
     {
         abort_unless($user->hasMfa() && $this->microsoft->isReady($request->getHost()), 403);
-        $this->mfa->confirmUser($request, $user);
+        $this->owner->check($request, $user, 'current_password');
 
         return Inertia::location($this->microsoft->start($request->getHost(), $user->id));
     }

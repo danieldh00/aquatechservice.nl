@@ -94,12 +94,12 @@ final class ArchiveTest extends TestCase
         $project->photos()->create(['image' => 'images/oude-foto.png'])->delete();
         Service::query()->create(['title' => 'Ander', 'slug' => 'ander', 'text1' => '<img src="/storage/images/gedeeld.png">']);
 
-        $this->post('/archief/verwijderen', ['items' => ["project:{$project->id}"]])->assertSessionHas('status', '0 items definitief verwijderd.');
+        $this->post('/archief/verwijderen', ['items' => ["project:{$project->id}"], 'own_password' => 'geheim-wachtwoord'])->assertSessionHas('status', '0 items definitief verwijderd.');
         $this->assertNotSoftDeleted($project);
 
         $this->delete("/works/destroy/{$project->id}/destroy");
         $this->assertCount(4, $disk->files('images'));
-        $this->post('/archief/verwijderen', ['items' => ["project:{$project->id}"]])->assertSessionHas('status', '1 item definitief verwijderd.');
+        $this->post('/archief/verwijderen', ['items' => ["project:{$project->id}"], 'own_password' => 'geheim-wachtwoord'])->assertSessionHas('status', '1 item definitief verwijderd.');
         $this->assertModelMissing($project);
         $this->assertDatabaseMissing('project_photos', ['project_id' => $project->id]);
         $this->assertSame(['images/gedeeld.png'], $disk->files('images'));
@@ -127,7 +127,7 @@ final class ArchiveTest extends TestCase
         $lists([57], []);
 
         $request->refresh()->delete();
-        $this->post('/archief/verwijderen', $item)->assertSessionHasNoErrors();
+        $this->post('/archief/verwijderen', [...$item, 'own_password' => 'geheim-wachtwoord'])->assertSessionHasNoErrors();
         Storage::disk('local')->assertMissing('contact/a.png');
         $this->assertModelMissing($request);
         $import();
@@ -168,7 +168,7 @@ final class ArchiveTest extends TestCase
         $this->get('/archief?zoek=naam&page=9')->assertRedirect(url('/archief?zoek=naam&page=2'));
         foreach (['terugzetten', 'verwijderen'] as $action) {
             $this->post("/archief/{$action}", [])->assertSessionHasErrors('items');
-            $this->post("/archief/{$action}", ['items' => ['pagina:1', "review:1'", 'x']])->assertSessionHas('status');
+            $this->post("/archief/{$action}", ['items' => ['pagina:1', "review:1'", 'x'], 'own_password' => 'geheim-wachtwoord'])->assertSessionHas('status');
         }
     }
 }

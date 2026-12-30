@@ -18,7 +18,8 @@ final readonly class HealthReport
         'pagina-opbouw' => 'De server bouwt geen pagina\'s op. De browser doet dat nu.',
         'mail' => 'Een aanvraag wacht langer dan een uur op de mail. Zie het dashboard van het beheer.',
         'achtergrondtaken' => 'De achtergrondtaken lopen niet meer.',
-        'back-up' => 'De laatste back-up is te oud.',
+        'back-up' => 'De back-up van de afgelopen nacht is mislukt of niet gemaakt.',
+        'back-up-kopie' => 'De kopie van de back-ups buiten de server is de afgelopen nacht niet aangekomen.',
         'schijf' => 'De schijf van de server is bijna vol.',
     ];
 

@@ -9,6 +9,7 @@ use App\Domains\Cms\User;
 use App\Support\VisitorNetwork;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
@@ -97,6 +98,12 @@ final class LoginController
         $request->session()->regenerate();
 
         return redirect()->intended('/dashboard');
+    }
+
+    /** Asked now and then while a screen has something that is not saved (frontend/src/cms/unsaved.ts): it keeps the session going. */
+    public function alive(): HttpResponse
+    {
+        return response()->noContent();
     }
 
     public function destroy(Request $request): RedirectResponse

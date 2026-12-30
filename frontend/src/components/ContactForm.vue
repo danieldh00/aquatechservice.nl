@@ -31,7 +31,7 @@ async function onStart(): Promise<void> {
 }
 
 function onPhoto(event: Event): void {
-  shrinkPhoto(event.target as HTMLInputElement)
+  void shrinkPhoto(event.target as HTMLInputElement)
 }
 
 async function onSubmit(event: Event): Promise<void> {

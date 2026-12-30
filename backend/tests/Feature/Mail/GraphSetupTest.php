@@ -423,7 +423,7 @@ final class GraphSetupTest extends TestCase
     /** @return TestResponse<Response> */
     private function start(string $reach = 'all'): TestResponse
     {
-        return $this->postJson(self::PATH, ['sender' => 'info@example.com', 'reach' => $reach])->assertOk();
+        return $this->postJson(self::PATH, ['sender' => 'info@example.com', 'reach' => $reach, 'own_password' => 'geheim-wachtwoord'])->assertOk();
     }
 
     private function error(): string

@@ -1,13 +1,21 @@
 import { createApp, h } from 'vue'
 import type { DefineComponent } from 'vue'
-import { createInertiaApp } from '@inertiajs/vue3'
+import { createInertiaApp, router } from '@inertiajs/vue3'
 import './styles/huisstijl.css'
 import './styles/shell.css'
 import './styles/base.css'
 import CmsLayout from './components/CmsLayout.vue'
+import { tellSignedOut } from './signed-out'
 
 // The CMS: an app of its own next to the public site, with the look of the Aquatech project and without server rendering.
 const pages = import.meta.glob<{ default: DefineComponent }>('./pages/*.vue')
+
+// Saving after the session ended: the screen stays as it is.
+router.on('httpException', (event) => {
+  if (event.detail.response.status !== 401) return
+  event.preventDefault()
+  void tellSignedOut()
+})
 
 void createInertiaApp({
   title: (title) => (title === '' ? 'CMS | AquaTech Service' : `${title} | CMS AquaTech Service`),

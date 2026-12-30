@@ -221,7 +221,7 @@ final class BulkPagesTest extends TestCase
         $before = $this->all();
         $ids = array_slice(array_keys($before), 0, 100);
         $this->discard($ids)->assertSessionHas('status', 'Er is niets verwijderd.');
-        $this->post('/archief/verwijderen', ['items' => array_map(static fn (int $id): string => "concept:{$id}", $ids)])
+        $this->post('/archief/verwijderen', ['items' => array_map(static fn (int $id): string => "concept:{$id}", $ids), 'own_password' => 'geheim-wachtwoord'])
             ->assertSessionHas('status', '0 items definitief verwijderd.');
         $this->delete("/page/destroy/{$this->example->id}/destroy")->assertNotFound();
         $this->assertSame($before, $this->all());
@@ -247,7 +247,7 @@ final class BulkPagesTest extends TestCase
         PageLayout::query()->create(['page_id' => $draft->id, 'draft' => [['type' => 'gallery', 'items' => [['image' => 'images/blok.png']]]], 'version' => 1]);
         $this->discard([$draft->id]);
         $this->assertCount(3, $disk->files('images'));
-        $this->post('/archief/verwijderen', ['items' => ["concept:{$draft->id}"]])->assertSessionHas('status', '1 item definitief verwijderd.');
+        $this->post('/archief/verwijderen', ['items' => ["concept:{$draft->id}"], 'own_password' => 'geheim-wachtwoord'])->assertSessionHas('status', '1 item definitief verwijderd.');
         $this->assertModelMissing($draft);
         $this->assertDatabaseMissing('page_layouts', ['page_id' => $draft->id]);
         $this->assertSame(['images/gedeeld.png'], $disk->files('images'));

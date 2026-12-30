@@ -2,6 +2,7 @@
 
 namespace App\Domains\Cms;
 
+use Closure;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -16,10 +17,14 @@ final class Images
     /** In kilobytes. */
     public const int MAX_SIZE = 10240;
 
-    /** @return list<string> Validation rules. No SVG: it can hold scripts. */
+    /** @return list<string|Closure> Validation rules. No SVG: it can hold scripts. */
     public static function rules(): array
     {
-        return ['image', 'mimes:jpg,jpeg,png,webp,gif', 'max:'.self::MAX_SIZE];
+        return ['bail', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:'.self::MAX_SIZE, static function (string $name, mixed $file, Closure $fail): void {
+            if ($file instanceof UploadedFile && PhotoMetadata::remove($file->getContent()) === null) {
+                $fail('Deze foto is beschadigd. Sla hem opnieuw op als JPG en probeer het nog eens.');
+            }
+        }];
     }
 
     /** @return string The path inside /storage/, as the image columns hold it. */
@@ -28,9 +33,12 @@ final class Images
         $name = Str::limit(Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)), 100, '');
         // Not the time alone: two files with one name can arrive in the same second.
         $name = now()->timestamp.'_'.($name === '' ? 'foto' : $name).'-'.Str::lower(Str::random(4)).'.'.$file->extension();
-        $path = $file->storeAs('images', $name, ['disk' => 'public']);
+        $photo = PhotoMetadata::remove($file->getContent());
+        if ($photo === null || ! Storage::disk('public')->put("images/{$name}", $photo)) {
+            throw new RuntimeException('Cannot store the image.');
+        }
 
-        return $path === false ? throw new RuntimeException('Cannot store the image.') : $path;
+        return "images/{$name}";
     }
 
     public static function url(?string $path): ?string

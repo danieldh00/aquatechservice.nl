@@ -1,3 +1,4 @@
+import { smallPhoto } from '../../site/shrink-photo'
 import type { LayoutState, Loose } from './model'
 
 /** An answer other than what was asked for, with a text for the user. */
@@ -72,32 +73,9 @@ export const runAction = (
   seen: number | null,
 ): Promise<LayoutState> => call(`${path}/${ACTIONS[action]}`, { seen }) as Promise<LayoutState>
 
-/** Longest side of an uploaded photo, in pixels: sharp on a wide screen. */
-const MAX_SIDE = 2000
-
-/** A large photo made smaller. Only a JPEG: a PNG or WebP can be a logo with a transparent background. */
-async function shrunk(file: File): Promise<Blob> {
-  if (file.type !== 'image/jpeg') return file
-  try {
-    const image = await createImageBitmap(file)
-    const scale = Math.min(1, MAX_SIDE / Math.max(image.width, image.height))
-    if (scale === 1) return file
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.round(image.width * scale)
-    canvas.height = Math.round(image.height * scale)
-    canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height)
-    const small = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, 'image/jpeg', 0.85)
-    })
-    return small !== null && small.size < file.size ? small : file
-  } catch {
-    return file
-  }
-}
-
 /** Uploads an image; gives its path inside /storage/. */
 export async function uploadImage(path: string, file: File): Promise<string> {
   const data = new FormData()
-  data.append('photo', await shrunk(file), file.name)
+  data.append('photo', await smallPhoto(file, true))
   return ((await call(path, data)) as { path: string }).path
 }
