@@ -14,6 +14,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -190,6 +191,7 @@ final readonly class GraphSetup
 
         return implode("\n", [
             'Connect-ExchangeOnline',
+            'Enable-OrganizationCustomization',
             "New-ServicePrincipal -AppId '{$client}' -ObjectId '{$app}' -DisplayName '{$name}'",
             "New-ManagementScope -Name '{$scope}' -RecipientRestrictionFilter \"PrimarySmtpAddress -eq '{$sender}'\"",
             "New-ManagementRoleAssignment -App '{$app}' -Role 'Application Mail.Send' -CustomResourceScope '{$scope}'",
@@ -438,6 +440,12 @@ final readonly class GraphSetup
         $response = $this->send(static fn (): Response => $payload === null ? $request->send($method, $url) : $request->send($method === 'GET' ? 'POST' : $method, $url, ['json' => $payload]));
         if ($response->successful()) {
             return $response;
+        }
+        $message = $this->text($response, 'error.message');
+        Log::warning('Microsoft refused a step of the connection.', ['step' => $doing, 'status' => $response->status(), 'message' => mb_substr($message, 0, 300)]);
+        // A tenant where nobody changed Exchange Online before; Microsoft Graph cannot switch that on. Code 0: trying again does not help.
+        if (preg_match('/Enable-OrganizationCustomization|dehydrated|currently allowed in your organization/i', $message) === 1) {
+            throw new MailFailed('Exchange Online staat nog in de standaardstand en laat daarom geen recht voor één mailbox toe. Voer één keer het commando Enable-OrganizationCustomization uit in Exchange Online PowerShell en koppel daarna opnieuw. Er is niets veranderd aan de huidige koppeling.');
         }
         $code = $this->text($response, 'error.code');
         $code = preg_match('/^\w{1,60}$/', $code) === 1 ? " ({$code})" : '';

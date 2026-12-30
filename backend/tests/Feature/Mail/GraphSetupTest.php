@@ -49,6 +49,8 @@ final class GraphSetupTest extends TestCase
     /** What Microsoft answers when that app gets its role. */
     private int $assignStatus = 201;
 
+    private string $assignMessage = '';
+
     /** Whether the app for one mailbox was made. */
     private bool $made = false;
 
@@ -260,6 +262,23 @@ final class GraphSetupTest extends TestCase
         $this->get(self::PATH)->assertInertia(static fn (AssertableInertia $page) => $page->where('connection.waiting.error', static fn (string $error): bool => $error !== ''));
     }
 
+    public function test_a_tenant_that_allows_no_roles_yet_is_told_and_changes_nothing(): void
+    {
+        $this->connectedForAll();
+        $this->exchange(assign: 400);
+        $this->assignMessage = "The command you tried to run isn't currently allowed in your organization. To run this command, you first need to run the command: Enable-OrganizationCustomization.";
+        $this->start('sender');
+        $this->assertStringContainsString('Enable-OrganizationCustomization', $this->error());
+        $this->assertSame([self::CLIENT, ''], [$this->setting(Settings::CLIENT_ID), $this->setting(Settings::WAITING_CONNECTION)]);
+        $this->assertCount(0, $this->sent('POST', 'addPassword'));
+        $this->assertCount(0, $this->sent('DELETE', ''));
+
+        // After the command the same sign-in is enough.
+        $this->assignStatus = 201;
+        $this->postJson(self::PATH.'/afronden')->assertExactJson(['done' => true]);
+        $this->assertNotSame('', $this->setting(Settings::WAITING_CONNECTION));
+    }
+
     public function test_an_address_without_a_mailbox_makes_no_connection(): void
     {
         $this->connectedForAll();
@@ -391,7 +410,7 @@ final class GraphSetupTest extends TestCase
             "{$exchange}/roleAssignments/*" => Http::response(status: 204),
             "{$exchange}/roleAssignments" => function () {
                 if ($this->assignStatus !== 201) {
-                    return Http::response(['error' => ['code' => 'Refused']], $this->assignStatus);
+                    return Http::response(['error' => ['code' => 'Refused', 'message' => $this->assignMessage]], $this->assignStatus);
                 }
                 $this->given = [['id' => 'rol', 'principalId' => '/ServicePrincipals/'.self::LIMITED_PRINCIPAL, 'roleDefinitionId' => self::EXCHANGE_ROLE, 'directoryScopeId' => '/Users/'.self::MAILBOX]];
 

@@ -214,8 +214,9 @@ onBeforeUnmount(() => {
       >
         <summary>Noodoptie: zelf instellen met PowerShell</summary>
         <p>
-          Voer deze commando's één keer uit in Exchange Online PowerShell. De site merkt binnen een
-          dag vanzelf dat het werkt.
+          Voer deze commando's één keer uit in Exchange Online PowerShell.
+          Enable-OrganizationCustomization geeft een fout als het al eens is gedaan; ga dan gewoon
+          verder. De site merkt binnen een dag vanzelf dat het werkt.
         </p>
         <pre class="commands">{{ connection.waiting.commands }}</pre>
       </details>
