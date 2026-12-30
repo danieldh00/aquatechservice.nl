@@ -56,7 +56,7 @@ final class BulkPagesTest extends TestCase
         $places = "Putten\r\n\r\n  ermelo \nElburg\nPUTTEN\nde bilt\nMaarsbergen\n’t Harde\nNunspeet\n<script>\n".str_repeat('a', 61);
         $this->check($places)->assertOk()->assertInertia(static fn (AssertableInertia $page) => $page->component('BulkPages', false)
             ->where('rows', static fn (Collection $rows): bool => $rows->pluck('state')->all() === ['new', 'draft', 'online', 'double', 'online', 'online', 'online', 'online', 'wrong', 'wrong'])
-            ->where('rows.0', ['place' => 'Putten', 'state' => 'new', 'address' => '/hvtberegening/putten']));
+            ->where('rows.0', ['place' => 'Putten', 'state' => 'new', 'address' => '/beregening/putten']));
         $this->assertSame($before, Page::withDrafts()->count());
     }
 
@@ -112,7 +112,7 @@ final class BulkPagesTest extends TestCase
     public function test_the_preview_shows_every_replaced_place(): void
     {
         $this->preview("'t Loo")->assertOk()->assertJsonPath('texts.0', ['label' => 'Webadres', 'segments' => [
-            ['text' => '/hvtberegening/', 'kind' => ''], ['text' => "'t-loo", 'kind' => 'new'],
+            ['text' => '/beregening/', 'kind' => ''], ['text' => 't-loo', 'kind' => 'new'],
         ]])->assertJsonFragment(['label' => 'Meta omschrijving', 'segments' => [
             ['text' => 'Aqua Tech Service uit ', 'kind' => ''], ['text' => 'Nunspeet', 'kind' => 'kept'],
             ['text' => ' uw totaalspecialist op het gebied van tuinberegening. Neem contact op voor meer informatie!', 'kind' => ''],
@@ -130,6 +130,7 @@ final class BulkPagesTest extends TestCase
         $this->app->make('auth')->guard()->logout();
         // By its address, by a part of it, and in every way to write it.
         foreach (['puttershoek', 'Puttershoek', 'putters', '%25hoek', 'hvtberegening_puttershoek', 'putter_hoek'] as $address) {
+            $this->get("/beregening/{$address}")->assertNotFound();
             $this->get("/hvtberegening/{$address}")->assertRedirect('/');
         }
         foreach (["/page/concepten/{$id}/voorbeeld", "/page/bouwer/{$id}/voorbeeld", '/page/concepten', '/page/bulk'] as $path) {
@@ -151,19 +152,19 @@ final class BulkPagesTest extends TestCase
         $this->get("/page/edit/{$draft->id}")->assertOk()->assertInertia(static fn (AssertableInertia $page) => $page->where('draft.id', $draft->id)->where('seoTips', null));
         $this->post("/page/update/{$draft->id}", ['title' => 'Eigen titel'])->assertSessionHasNoErrors();
         $this->assertTrue($draft->refresh()->is_draft);
-        $this->get("/page/bouwer/{$draft->id}")->assertOk()->assertInertia(static fn (AssertableInertia $page) => $page->where('isDraft', true)->where('address', 'hvtberegening/putten'));
+        $this->get("/page/bouwer/{$draft->id}")->assertOk()->assertInertia(static fn (AssertableInertia $page) => $page->where('isDraft', true)->where('address', 'beregening/putten'));
         // Publishing in the page builder is about the blocks: the page stays a draft.
         $this->postJson("/page/bouwer/{$draft->id}/concept", ['blocks' => [['type' => 'usps']], 'seen' => null])->assertOk();
         $this->postJson("/page/bouwer/{$draft->id}/publiceren")->assertOk();
-        $this->get('/hvtberegening/putten')->assertRedirect('/');
+        $this->get('/beregening/putten')->assertNotFound();
         $this->postJson("/page/bouwer/{$draft->id}/uitzetten")->assertOk();
         $this->get("/page/concepten/{$draft->id}/voorbeeld")->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow')->assertHeader('Cache-Control', 'no-store, private')
             ->assertInertia(static fn (AssertableInertia $page) => $page->component('LocationPage')->where('hero.title', 'Eigen titel'));
 
         $this->get('/sitemap.xml');
         $this->post('/page/concepten/online', ['ids' => [$draft->id]])->assertSessionHas('status', '1 pagina staat online.');
-        $this->get('/hvtberegening/putten')->assertOk()->assertInertia(static fn (AssertableInertia $page) => $page->where('hero.title', 'Eigen titel'));
-        $this->get('/sitemap.xml')->assertSee('/hvtberegening/putten<', false);
+        $this->get('/beregening/putten')->assertOk()->assertInertia(static fn (AssertableInertia $page) => $page->where('hero.title', 'Eigen titel'));
+        $this->get('/sitemap.xml')->assertSee('/beregening/putten<', false);
         $this->get("/page/concepten/{$draft->id}/voorbeeld")->assertNotFound();
     }
 
@@ -175,7 +176,7 @@ final class BulkPagesTest extends TestCase
         $this->post('/page/concepten/online', ['ids' => [...$ids, $this->example->id, 999999999]])
             ->assertSessionHas('status', '1 pagina staat online.')->assertSessionHasErrors('ids');
         $this->assertTrue(Page::withDrafts()->findOrFail($ids[0])->is_draft);
-        $this->get('/hvtberegening/putten')->assertInertia(static fn (AssertableInertia $page) => $page->where('hero.title', 'Met de hand'));
+        $this->get('/beregening/putten')->assertInertia(static fn (AssertableInertia $page) => $page->where('hero.title', 'Met de hand'));
     }
 
     public function test_a_deleted_draft_goes_to_the_archive_and_comes_back_as_a_draft(): void
@@ -195,16 +196,16 @@ final class BulkPagesTest extends TestCase
             $this->get($path)->assertNotFound();
         }
         $this->post('/page/concepten/online', ['ids' => [$first->id]])->assertSessionHas('status', 'Er is niets online gezet.');
-        $this->get('/hvtberegening/putten')->assertRedirect('/');
+        $this->get('/beregening/putten')->assertNotFound();
         $this->get('/archief?zoek=putten')->assertInertia(static fn (AssertableInertia $page) => $page->has('rows', 1)
-            ->where('rows.0.id', "concept:{$first->id}")->where('rows.0.cells.kind', 'Concept')->where('rows.0.cells.details', '/hvtberegening/putten'));
+            ->where('rows.0.id', "concept:{$first->id}")->where('rows.0.cells.kind', 'Concept')->where('rows.0.cells.details', '/beregening/putten'));
 
         // The place can be made again, and then the old one has to wait.
         $again = $this->draft('Putten');
         $this->assertNotSame($first->id, $again->id);
         $both = ['items' => ["concept:{$first->id}", "concept:{$other->id}"]];
         $this->post('/archief/terugzetten', $both)->assertSessionHasErrors([
-            'session' => "1 item teruggezet. Niet teruggezet: {$first->title}: op het adres /hvtberegening/putten staat nu een andere pagina of een ander concept.",
+            'session' => "1 item teruggezet. Niet teruggezet: {$first->title}: op het adres /beregening/putten staat nu een andere pagina of een ander concept.",
         ]);
         $this->assertNotSoftDeleted($other);
         $this->assertTrue($other->refresh()->is_draft);
@@ -229,7 +230,7 @@ final class BulkPagesTest extends TestCase
         $draft = $this->draft('Putten');
         $this->post('/page/concepten/online', ['ids' => [$draft->id]]);
         $this->discard([$draft->id])->assertSessionHas('status', 'Er is niets verwijderd.');
-        $this->get('/hvtberegening/putten')->assertOk();
+        $this->get('/beregening/putten')->assertOk();
         // Not even by a mistake in the code.
         $this->expectException(QueryException::class);
         $draft->refresh()->delete();

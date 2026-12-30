@@ -27,6 +27,9 @@ final readonly class DatabasePages implements PageContent
         'sitemap' => 'sitemap',
     ];
 
+    /** Names of rows that prove to Google who owns the site start with this. */
+    public const string NO_PAGE = 'google-site-verification';
+
     public const string THANKS = 'bedankt/voor/het/indienen/van/het/contactformulier';
 
     public const string DEFAULT_TITLE = 'AquaTech Service | Home';
@@ -40,13 +43,24 @@ final readonly class DatabasePages implements PageContent
             return $this->page('ThanksPage', [], ['title' => self::DEFAULT_TITLE]);
         }
         $item = $this->item($path);
-
-        return match (true) {
+        $page = match (true) {
             $item instanceof Service => $this->service($item),
             $item instanceof Project => $this->project($item),
-            $item instanceof Page => $this->builtOr(isset(self::FIXED[$path]) ? $this->fixed($path, $item) : $this->location($item), $path, $item),
+            // Any other way to write the address of a location page only redirects, see movedTo().
+            $item instanceof Page && $this->address($item) === "/{$path}" => $this->builtOr(isset(self::FIXED[$path]) ? $this->fixed($path, $item) : $this->location($item), $item),
             default => null,
         };
+
+        return $page === null ? null : (new OldLinks($this))->replace($page);
+    }
+
+    /** The address of the page that somebody means with an old address or another spelling; null when there is none. */
+    public function movedTo(string $path): ?string
+    {
+        $item = preg_match('~^(?:'.LocationAddress::OLD_FOLDER.'|'.LocationAddress::FOLDER.')/~', $path) === 1 ? $this->item($path) : null;
+        $address = $item instanceof Page ? $this->address($item) : null;
+
+        return $address === "/{$path}" ? null : $address;
     }
 
     /** What visitors get of this page at its own address, also when it is still a draft. */
@@ -54,16 +68,14 @@ final readonly class DatabasePages implements PageContent
     {
         $path = array_search($page->name, self::FIXED, true);
 
-        return is_string($path)
-            ? $this->builtOr($this->fixed($path, $page), $path, $page)
-            : $this->builtOr($this->location($page), ltrim($this->locationPath($page), '/'), $page);
+        return (new OldLinks($this))->replace($this->builtOr(is_string($path) ? $this->fixed($path, $page) : $this->location($page), $page));
     }
 
     /** The row whose content an address shows; null when there is none. */
     public function item(string $path): Page|Service|Project|null
     {
-        // PostgreSQL refuses text with this character.
-        if (str_contains($path, "\0")) {
+        // PostgreSQL refuses these.
+        if (str_contains($path, "\0") || ! mb_check_encoding($path, 'UTF-8')) {
             return null;
         }
         if (isset(self::FIXED[$path])) {
@@ -75,22 +87,25 @@ final readonly class DatabasePages implements PageContent
         return match ($kind) {
             'diensten' => $this->bySlug(Service::query(), $slug)->first(),
             'project' => $this->bySlug(Project::query(), $slug)->first(),
-            'hvtberegening' => $this->byPartOfName($slug),
+            LocationAddress::FOLDER => $this->bySpelling($slug),
+            LocationAddress::OLD_FOLDER => $this->byPartOfName($slug),
             default => null,
         };
     }
 
     /**
-     * The address of every location page, and the row that it shows. That can be another page: see byPartOfName().
+     * The address of every location page, and the row that it shows. That is another page when two names make one address.
      *
      * @return list<array{id: int, path: string, shows: int}>
      */
     public function locationAddresses(): array
     {
-        return array_values(SiteLists::locationPages()->get(['id', 'name'])->map(fn (Page $page): array => [
+        $shown = $this->bySlugs();
+
+        return array_values(SiteLists::locationPages()->get(['id', 'name'])->map(static fn (Page $page): array => [
             'id' => $page->id,
-            'path' => $this->locationPath($page),
-            'shows' => $this->byPartOfName(SiteLists::locationSlug($page))->id ?? $page->id,
+            'path' => LocationAddress::of($page->name),
+            'shows' => $shown[LocationAddress::slug($page->name)] ?? $page->id,
         ])->all());
     }
 
@@ -98,13 +113,13 @@ final readonly class DatabasePages implements PageContent
     public function needsChoice(Page $page): bool
     {
         return ! in_array($page->name, self::FIXED, true) && ! str_starts_with($page->name, Page::LOCATION)
-            && ! str_starts_with($page->name, 'google-site-verification');
+            && ! str_starts_with($page->name, self::NO_PAGE);
     }
 
-    /** The address under /hvtberegening/ that already shows this page; null when that shows another one. */
+    /** The address that already shows this page; null when that shows another one. */
     public function ownAddress(Page $page): ?string
     {
-        return $this->byPartOfName(SiteLists::locationSlug($page))?->id === $page->id ? $this->locationPath($page) : null;
+        return ($this->bySlugs()[LocationAddress::slug($page->name)] ?? null) === $page->id ? LocationAddress::of($page->name) : null;
     }
 
     public function sitemapPaths(): array
@@ -114,18 +129,15 @@ final readonly class DatabasePages implements PageContent
             ...['', '/login', '/over-ons', '/diensten', '/projecten', '/levering-producten', '/levering/producten'],
             ...['/contact', '/offerte-aanvragen', '/quotation', '/sitemap', '/'.self::THANKS],
             ...Service::query()->orderBy('id')->get(['slug'])->map(static fn (Service $service): string => "/diensten/{$service->slug}"),
-            // Without capitals, as in the old sitemap; the links on the site do have them.
-            ...SiteLists::locationPages()->get(['name'])->map(fn (Page $page): string => mb_strtolower($this->locationPath($page))),
+            ...SiteLists::locationPages()->get(['name'])->map(static fn (Page $page): string => LocationAddress::of($page->name)),
             ...Project::query()->orderBy('id')->get(['slug'])->map(static fn (Project $project): string => "/project/{$project->slug}"),
         ];
     }
 
     /** The page as made in the page builder when that one is live, otherwise the page of its own texts. */
-    private function builtOr(SitePage $page, string $path, Page $item): SitePage
+    private function builtOr(SitePage $page, Page $item): SitePage
     {
-        // A part of a name can also find one of the other pages; that address is a location page.
-        $isOwnAddress = isset(self::FIXED[$path]) || ! in_array($item->name, self::FIXED, true);
-        $blocks = $isOwnAddress ? PageLayout::liveBlocks($item)?->published : null;
+        $blocks = PageLayout::liveBlocks($item)?->published;
 
         return $blocks === null ? $page : BuiltPage::make($page, $blocks);
     }
@@ -210,10 +222,53 @@ final readonly class DatabasePages implements PageContent
         ], $this->seo($project->title, $project->meta_description, $project->meta_keywords, $project->meta_author));
     }
 
+    /** The address of a page; null for a row that is no page. */
+    private function address(Page $page): ?string
+    {
+        $fixed = array_search($page->name, self::FIXED, true);
+
+        return match (true) {
+            is_string($fixed) => "/{$fixed}",
+            str_starts_with($page->name, self::NO_PAGE) || LocationAddress::slug($page->name) === '' => null,
+            default => LocationAddress::of($page->name),
+        };
+    }
+
     /**
-     * The old site searched for a page with the last part of the address somewhere in its name, and took the first.
-     * Search engines know addresses that only work because of that (/hvtberegening/maarsbergen), so this does the same:
-     * capitals and accents do not matter, and % and _ stand for any text and any character.
+     * Which page every address under /beregening/ shows. With two pages for one address a real location page goes first, then
+     * the oldest.
+     *
+     * @return array<array-key, int> The id by the last part of the address
+     */
+    private function bySlugs(): array
+    {
+        $ids = [];
+        foreach (Page::query()->orderByRaw('starts_with(name, ?) DESC', [Page::LOCATION])->orderBy('id')->get(['id', 'name']) as $page) {
+            if (! in_array($page->name, self::FIXED, true) && ! str_starts_with($page->name, self::NO_PAGE)) {
+                $ids[LocationAddress::slug($page->name)] ??= $page->id;
+            }
+        }
+        unset($ids['']);
+
+        return $ids;
+    }
+
+    /** Capitals, accents and dashes do not matter: "'t Harde" and "tharde" are t-harde. */
+    private function bySpelling(string $given): ?Page
+    {
+        $ids = $this->bySlugs();
+        $slug = LocationAddress::slug($given);
+        $plain = str_replace('-', '', $slug);
+        $id = $ids[$slug] ?? array_find($ids, static fn (int $id, int|string $known): bool => str_replace('-', '', (string) $known) === $plain);
+
+        return $id === null ? null : Page::query()->find($id);
+    }
+
+    /**
+     * For the addresses under /hvtberegening/, which only redirect. The old site searched for a page with the last part of the
+     * address somewhere in its name, and took the first. Search engines know addresses that only work because of that
+     * (/hvtberegening/tuinsproeiers), so this does the same: capitals and accents do not matter, and % and _ stand for any
+     * text and any character.
      *
      * Unlike the old site, a location page with exactly this name goes first: /hvtberegening/doorn showed Apeldoorn.
      */
@@ -278,7 +333,7 @@ final readonly class DatabasePages implements PageContent
                     ->map(static fn (Service $service): array => ['path' => "/diensten/{$service->slug}", 'label' => $service->title])
                     ->all()),
                 'locations' => array_values(SiteLists::locationPages()->limit(self::FOOTER_LOCATIONS)->get(['name', 'title'])
-                    ->map(fn (Page $page): array => ['path' => $this->locationPath($page), 'label' => $page->title ?? ''])
+                    ->map(static fn (Page $page): array => ['path' => LocationAddress::of($page->name), 'label' => $page->title ?? ''])
                     ->all()),
             ],
         );
@@ -324,11 +379,6 @@ final readonly class DatabasePages implements PageContent
     private function block(?string $image, ?string $text): array
     {
         return ['image' => SiteLists::image($image), 'text' => RichHtml::inParagraph($text ?? '')];
-    }
-
-    private function locationPath(Page $page): string
-    {
-        return '/hvtberegening/'.SiteLists::locationSlug($page);
     }
 
     /**

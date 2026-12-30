@@ -43,6 +43,16 @@ grep -qi 'X-Page-Cache: hit' <<< "$headers" || { echo "WRONG /over-ons does not 
 headers="$(docker compose exec -T web wget -qSO - --header 'Host: 127.0.0.1:1234' http://127.0.0.1:8080/over-ons 2>&1)"
 { grep -qi 'X-Page-Cache: hit' <<< "$headers" && ! grep -qF '127.0.0.1:1234' <<< "$headers"; } || { echo "WRONG a port in the address makes another page" >&2; exit 1; }
 echo 'ok    page cache'
+# The addresses and file names from before the company was called Aquatech Service: one step, also with a slash at the end.
+moved() { # <old path> <new path>
+  local answer; answer="$(docker compose exec -T web wget -qSO /dev/null "http://127.0.0.1:8080$1" 2>&1 || true)"
+  { [ "$(grep -c 'HTTP/1.1 30' <<< "$answer")" = 1 ] && grep -qiE "^ *Location: ${2//\?/\\?}\s*$" <<< "$answer"; } || { echo "WRONG $1 does not go to $2: $answer" >&2; exit 1; }
+}
+moved '/hvtberegening/zwolle/?a=b' '/beregening/zwolle?a=b'
+moved "/hvtberegening/'t%20harde" /beregening/t-harde
+moved '/pdf/Privacyverklaring%20HVT%20Beregening.pdf?a=b' '/pdf/privacyverklaring-aquatech-service.pdf?a=b'
+moved '/pdf/Algemene%20voorwaarden%20HVT%20Beregening.pdf' /pdf/algemene-voorwaarden-aquatech-service.pdf
+echo 'ok    old addresses'
 expect /login 'LoginPage'
 # First the whole answer, then grep: in a pipe `grep -q` stops at the first hit, and with pipefail the broken pipe of the command
 # before it then fails the test now and then.
@@ -148,7 +158,7 @@ echo 'ok    many visitors at once'
 kept() { docker compose exec -T app sh -c 'find storage/framework/cache/pages -type f | wc -l'; }
 get /diensten >/dev/null
 before="$(kept)"
-attack 'for path in "%64iensten" "d%69ensten" "di%65nsten" "die%6esten" "/diensten" "diensten/" "Diensten" "diensten?a=1" "diensten?b=2" "hvtberegening/%25" "hvtberegening/_"; do
+attack 'for path in "%64iensten" "d%69ensten" "di%65nsten" "die%6esten" "/diensten" "diensten/" "Diensten" "diensten?a=1" "diensten?b=2" "hvtberegening/%25" "hvtberegening/_" "hvtberegening/zwolle" "beregening/Zwolle" "beregening/zwolle?a=1" "beregening/bestaat-niet"; do
   curl -s -o /dev/null "http://web:8080/$path"; curl -s -o /dev/null -H "Accept-Language: $path" -H "Cookie: a=$path" "http://web:8080/$path"; done'
 [ "$(kept)" = "$before" ] || { echo "WRONG the page cache went from $before to $(kept) files" >&2; exit 1; }
 echo 'ok    page cache does not grow'

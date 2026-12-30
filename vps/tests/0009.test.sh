@@ -20,6 +20,7 @@ case "$path" in
   /levering/producten) status=302 to=/levering-producten ;;
   /over-ons/) status=301 to="https://$host/over-ons" ;;
   /hvtberegening/bestaat-niet) status=302 to=/ ;;
+  /hvtberegening/*) [ "$new" = 0 ] || { status=301; to="/$(cat "$FAKE/folder" 2>/dev/null || echo beregening)/${path##*/}"; } ;;
   /bestaat-niet) status=404 ;;
   "$(cat "$FAKE/gone" 2>/dev/null)") status=404 ;;
 esac
@@ -43,4 +44,5 @@ echo "ok checks the test site and the real one"
 touch "$WORK/noindex"; if run nieuw; then fail "noindex on the real site"; fi; says 'afgeschermd'; rm "$WORK/noindex"
 echo /contact >"$WORK/gone"; if run nieuw; then fail "missed a page"; fi; says 'https://www.aquatechservice.nl/contact geeft 404'; rm "$WORK/gone"
 touch "$WORK/old"; run oud || fail "oud"; if run nieuw; then fail "took the old site for the new one"; fi; says 'komt niet van de nieuwe site'
+echo contact >"$WORK/folder"; rm "$WORK/old"; if run nieuw; then fail "missed a wrong redirect"; fi; says "verwacht 301 naar /beregening/"
 echo "ok sees noindex, a page that is gone and the wrong site"

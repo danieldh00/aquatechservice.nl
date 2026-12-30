@@ -246,7 +246,7 @@ final readonly class SeoSuggester
         preg_match_all('~\d+~', $text, $numbers);
         preg_match_all('~\d+~', $source, $known);
 
-        return array_diff($numbers[0], $known[0]) !== [] || preg_match('~https?:|www\.|/hvtberegening/~i', $text) === 1;
+        return array_diff($numbers[0], $known[0]) !== [] || preg_match('~https?:|www\.|/(?:hvt)?beregening/~i', $text) === 1;
     }
 
     private function line(mixed $value): string

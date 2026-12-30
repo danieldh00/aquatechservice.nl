@@ -3,6 +3,7 @@
 namespace App\Domains\Statistics;
 
 use App\Domains\Contact\ContactRequest;
+use App\Domains\Site\LocationAddress;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -130,9 +131,16 @@ final class Kpis
     /** @return list<array{path: string, views: int, visits: int}> */
     private function pages(CarbonImmutable $from): array
     {
-        $rows = $this->sums('path', $from)->orderByDesc('views')->orderBy('path')->limit(self::TOP)->get();
+        $pages = [];
+        // Only known addresses are counted, so there are never many. A page keeps the visits to its old address.
+        foreach ($this->sums('path', $from)->get() as $row) {
+            $path = LocationAddress::current($row->path);
+            $page = $pages[$path] ?? ['path' => $path, 'views' => 0, 'visits' => 0];
+            $pages[$path] = ['path' => $path, 'views' => $page['views'] + $row->views, 'visits' => $page['visits'] + $row->visits];
+        }
+        usort($pages, static fn (array $a, array $b): int => [$b['views'], $a['path']] <=> [$a['views'], $b['path']]);
 
-        return array_values($rows->map(static fn (PageView $row): array => ['path' => $row->path, 'views' => $row->views, 'visits' => $row->visits])->all());
+        return array_slice($pages, 0, self::TOP);
     }
 
     /** @return list<array{label: string, visits: int, requests: int}> */

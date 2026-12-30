@@ -7,6 +7,7 @@ use App\Domains\Cms\Resources\Projects;
 use App\Domains\Cms\Resources\Services;
 use App\Domains\Contact\ContactRequest;
 use App\Domains\Locations\LocationCopies;
+use App\Domains\Site\LocationAddress;
 use App\Domains\Site\Models\Page;
 use App\Domains\Site\Models\Project;
 use App\Domains\Site\Models\ProjectPhoto;
@@ -129,7 +130,7 @@ final class Archive
             $item instanceof ServicePhoto, $item instanceof ProjectPhoto => 'Foto bij '.($this->parent($item)->title ?? 'onbekend'),
             $item instanceof ContactRequest => $item->fullName(),
             $item instanceof Review, $item instanceof User => $item->name,
-            $item instanceof Page => $item->title ?? $item->name,
+            $item instanceof Page => $item->title ?? $item->shownName(),
             default => $item->title,
         };
     }
@@ -144,7 +145,7 @@ final class Archive
         return match (true) {
             $item instanceof Service => "/diensten/{$item->slug}",
             $item instanceof Project => "/project/{$item->slug}",
-            $item instanceof Page => LocationCopies::address($item->name),
+            $item instanceof Page => LocationAddress::of($item->name),
             $item instanceof ContactRequest => $item->email.' · '.Str::limit(Str::squish($item->message), 120),
             $item instanceof Review => Str::limit(Str::squish($item->text), 120),
             $item instanceof Step => "Stap {$item->number}",
@@ -177,7 +178,7 @@ final class Archive
             $parent?->trashed() === true => "zet eerst {$parent->title} terug.",
             $item instanceof Service && (new Services)->slugTaken($item->slug, $item) => "het adres /diensten/{$item->slug} is nu van een andere dienst.",
             $item instanceof Project && (new Projects)->slugTaken($item->slug, $item) => "het adres /project/{$item->slug} is nu van een ander project.",
-            $item instanceof Page && LocationCopies::isTaken($item->name) => 'op het adres '.LocationCopies::address($item->name).' staat nu een andere pagina of een ander concept.',
+            $item instanceof Page && LocationCopies::isTaken($item->name) => 'op het adres '.LocationAddress::of($item->name).' staat nu een andere pagina of een ander concept.',
             $item instanceof User && User::query()->where('email', $item->email)->exists() => 'er is al een andere gebruiker met dit e-mailadres.',
             default => null,
         };

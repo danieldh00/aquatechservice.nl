@@ -21,7 +21,7 @@ final class PageCacheTest extends TestCase
             ->assertSee('/diensten', false);
 
         Page::query()->where('name', 'like', Page::LOCATION.'%')->firstOrFail()->update(['name' => Page::LOCATION.'nieuwstad']);
-        $this->get('/sitemap.xml')->assertHeader('X-Page-Cache', 'miss')->assertSee('/hvtberegening/nieuwstad', false);
+        $this->get('/sitemap.xml')->assertHeader('X-Page-Cache', 'miss')->assertSee('/beregening/nieuwstad', false);
     }
 
     public function test_a_visit_from_the_page_and_a_document_are_kept_apart(): void
@@ -51,7 +51,7 @@ final class PageCacheTest extends TestCase
 
     public function test_other_addresses_and_questions_are_not_kept(): void
     {
-        $this->get('/hvtberegening/_')->assertOk()->assertHeader('X-Page-Cache', 'bypass');
+        $this->get('/beregening/Zwolle')->assertStatus(301)->assertHeader('X-Page-Cache', 'bypass');
         $this->get('/contact?a=b')->assertOk()->assertHeader('X-Page-Cache', 'bypass');
         $this->get('/bestaat-niet')->assertNotFound();
     }
@@ -71,8 +71,8 @@ final class PageCacheTest extends TestCase
         $visit('http://localhost/diensten')->assertHeader('X-Page-Cache', 'hit');
 
         Page::query()->where('name', 'like', Page::LOCATION.'%')->firstOrFail()->update(['name' => Page::LOCATION.'nieuwe één']);
-        $visit('/hvtberegening/nieuwe%20%C3%A9%C3%A9n')->assertHeader('X-Page-Cache', 'miss');
-        $visit('/hvtberegening/nieuwe%20%C3%A9%C3%A9n')->assertHeader('X-Page-Cache', 'hit');
+        $visit('/beregening/nieuwe-een')->assertHeader('X-Page-Cache', 'miss');
+        $visit('/beregening/nieuwe-een')->assertHeader('X-Page-Cache', 'hit');
         $visit('/diensten/water-&-pomptechniek')->assertHeader('X-Page-Cache', 'miss');
         $visit('/diensten/water-&-pomptechniek')->assertHeader('X-Page-Cache', 'hit');
     }

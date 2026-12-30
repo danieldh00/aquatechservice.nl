@@ -88,10 +88,11 @@ const oldFile = (path) => {
  * The new footer shows the current year. The copy was made in 2026, so the old page has to show the current year too.
  * Two links of the old site had "&" coded twice and went to a page that does not exist; those are repaired.
  * Daniël chose on 2026-12-30 to replace the mail addresses at the old domain; the phone link next to them had a 0 too many.
- * The same day he had the name of the maker of the old site taken out of the footer.
+ * The same day he had the name of the maker of the old site taken out of the footer, and the old name of the company replaced
+ * everywhere: in the texts, the addresses and the names of the two PDF files.
  */
-const readOldPage = async (path) =>
-  (await readFile(oldFile(path), 'utf8'))
+const readOldPage = async (path) => {
+  const html = (await readFile(oldFile(path), 'utf8'))
     .replace('&copy; 2026 copyright', `&copy; ${new Date().getFullYear()} copyright`)
     .replaceAll(
       'diensten/aanleg-onderhoud-&amp;amp;-service',
@@ -100,7 +101,40 @@ const readOldPage = async (path) =>
     .replaceAll('@hvtberegening.nl', '@aquatechservice.nl')
     .replaceAll('tel:+310647212019', 'tel:+31647212019')
     .replace(/ - Realisatie door <a [^>]*>V&G Online Marketing<\/a>/, '')
+    .replaceAll(
+      'pdf/Algemene voorwaarden HVT Beregening.pdf',
+      'pdf/algemene-voorwaarden-aquatech-service.pdf',
+    )
+    .replaceAll(
+      'pdf/Privacyverklaring HVT Beregening.pdf',
+      'pdf/privacyverklaring-aquatech-service.pdf',
+    )
+    .replaceAll('HVT Beregening', 'Aquatech Service')
+    .replaceAll('vond ik HVT en', 'vond ik [Aquatech Service] en')
+  const link =
+    /(?<=\shref=")(?:https:\/\/aquatechservice\.nl\/|\/|(?:\.\.\/)+)(hvtberegening\/[^"?#]+)/g
+  const moved = new Map()
+  for (const [, old] of html.matchAll(link)) moved.set(old, await newPath(`/${unescape(old)}`))
+  return html.replace(link, (_, old) => moved.get(old).replaceAll('&', '&amp;'))
+}
 const address = (origin, path) => origin + encodeURI(path)
+const unescape = (html) =>
+  decodeURIComponent(html.replaceAll('&#039;', "'").replaceAll('&amp;', '&'))
+
+/** Where a page of the old site is now: the site itself says it, with a redirect for good. */
+const newPaths = new Map()
+async function newPath(path) {
+  if (!path.startsWith('/hvtberegening/')) return path
+  if (!newPaths.has(path)) {
+    const answer = await fetch(address(APP, path), { redirect: 'manual' })
+    const to = answer.headers.get('location')
+    if (answer.status !== 301 || !to?.startsWith('/beregening/')) {
+      throw new Error(`${path} gives ${answer.status} ${to}`)
+    }
+    newPaths.set(path, to)
+  }
+  return newPaths.get(path)
+}
 
 /** Runs the task for every item, a few at a time. */
 async function each(items, task) {
@@ -226,7 +260,7 @@ async function compareHtml(browser, paths) {
         errors.push(message.text())
       }
     })
-    const response = await page.goto(address(APP, path))
+    const response = await page.goto(address(APP, await newPath(path)))
     if (!response?.ok()) {
       fail(path, `status ${response?.status()}`)
     } else {
@@ -304,7 +338,7 @@ async function compareScreens(browser, paths) {
       let before, after, result
       for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
         before = await screenshot(context, address(OLD, path))
-        after = await screenshot(context, address(APP, path))
+        after = await screenshot(context, address(APP, await newPath(path)))
         const page = await context.newPage()
         const images = [before.toString('base64'), after.toString('base64')]
         result = await page.evaluate(pixelDifference, images)
@@ -327,7 +361,7 @@ async function checkPhone(browser, paths) {
   const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true })
   await each(paths, async (path) => {
     const page = await context.newPage()
-    await page.goto(address(APP, path), { waitUntil: 'networkidle' })
+    await page.goto(address(APP, await newPath(path)), { waitUntil: 'networkidle' })
     const { width, title } = await page.evaluate(() => ({
       width: document.documentElement.scrollWidth,
       // Such a title does not make the page wider, but its end cannot be read.

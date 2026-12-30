@@ -4,9 +4,9 @@ namespace App\Domains\Locations;
 
 use App\Domains\Builder\Blocks;
 use App\Domains\Builder\PageLayout;
+use App\Domains\Site\LocationAddress;
 use App\Domains\Site\Models\Page;
 use App\Domains\Site\PageCache;
-use App\Domains\Site\SiteLists;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -49,7 +49,7 @@ final class LocationCopies
     /** The place that a page is about, by what its title and its address have in common; '' when that is not clear. */
     public static function guess(Page $page): string
     {
-        $address = PlaceSwap::key(SiteLists::locationSlug($page));
+        $address = self::key($page->name);
         foreach ([$page->title, $page->title2, $page->meta_title] as $title) {
             $words = preg_split('/\s+/u', trim($title ?? '')) ?: [];
             $found = '';
@@ -125,7 +125,7 @@ final class LocationCopies
     public static function preview(Page $example, string $old, string $new): array
     {
         $copy = self::copy($example, new PlaceSwap($old, $new, marks: true));
-        $texts = [['Webadres', $copy === null ? '' : self::address($copy['name'])]];
+        $texts = [['Webadres', $copy === null ? '' : LocationAddress::of($copy['name'])]];
         $labels = [
             'title' => 'Titel', 'title2' => 'Titel 2', 'title3' => 'Titel 3', 'meta_title' => 'Meta titel',
             'meta_description' => 'Meta omschrijving', 'meta_keywords' => 'Meta keywords',
@@ -164,9 +164,9 @@ final class LocationCopies
             $online = 0;
             $refused = [];
             foreach (Page::withDrafts()->where('is_draft', true)->whereKey($ids)->orderBy('id')->get(['id', 'name', 'title']) as $page) {
-                $key = PlaceSwap::key($page->name);
+                $key = self::key($page->name);
                 if (($taken[$key] ?? '') === 'online') {
-                    $refused[] = $page->title ?? $page->name;
+                    $refused[] = $page->title ?? $page->shownName();
 
                     continue;
                 }
@@ -195,15 +195,16 @@ final class LocationCopies
             ->update(['deleted_at' => now()]));
     }
 
-    /** Whether there is a page or a draft with this name. Inside a transaction no other one can come until its end. */
+    /** Whether there is a page or a draft with this address. Inside a transaction no other one can come until its end. */
     public static function isTaken(string $name): bool
     {
-        return self::alone(static fn (): bool => isset(self::taken()[PlaceSwap::key($name)]));
+        return self::alone(static fn (): bool => isset(self::taken()[self::key($name)]));
     }
 
-    public static function address(string $name): string
+    /** The same for names that make one address, also when that has its dashes elsewhere. */
+    private static function key(string $name): string
     {
-        return '/hvtberegening/'.substr($name, strlen(Page::LOCATION));
+        return PlaceSwap::key(LocationAddress::slug($name));
     }
 
     /**
@@ -223,8 +224,8 @@ final class LocationCopies
             } else {
                 $swap = new PlaceSwap($old, $place);
                 $name = $swap->name($example->name) ?? $example->name;
-                $key = PlaceSwap::key($name);
-                $address = self::address($name);
+                $key = self::key($name);
+                $address = LocationAddress::of($name);
                 $state = isset($listed[$key]) ? 'double' : ($taken[$key] ?? 'new');
                 $listed[$key] = true;
                 if ($state === 'new') {
@@ -315,13 +316,13 @@ final class LocationCopies
         return $values;
     }
 
-    /** @return array<string, 'online'|'draft'> Every page there is, by the key of its name. */
+    /** @return array<string, 'online'|'draft'> Every page there is, by key(). */
     private static function taken(): array
     {
         $taken = [];
-        // Online last, so that it wins from a draft with the same name.
+        // Online last, so that it wins from a draft with the same address.
         foreach (Page::withDrafts()->orderByDesc('is_draft')->get(['id', 'name', 'is_draft']) as $page) {
-            $taken[PlaceSwap::key($page->name)] = $page->is_draft ? 'draft' : 'online';
+            $taken[self::key($page->name)] = $page->is_draft ? 'draft' : 'online';
         }
 
         return $taken;
