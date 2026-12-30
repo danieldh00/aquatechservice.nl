@@ -1,4 +1,5 @@
 import { router } from '@inertiajs/vue3'
+import { isTestVisit } from './test-visit'
 
 /**
  * Tells the server which page is shown, for the figures in the CMS. It keeps nothing in the browser and
@@ -45,6 +46,10 @@ function findOrigin(): Record<string, string> {
   return ad ? { from, ad: '1', campaign: ad.campaign } : { from }
 }
 
+/** Whether this page is the first one of a visit, as the server counts them. */
+export const startsVisit = (): boolean =>
+  isNewPage() && visitFrom(document.referrer, location.hostname) !== null
+
 function send(started: Record<string, string>): void {
   const { from, ad } = started
   const data = new URLSearchParams({ path: location.pathname })
@@ -60,7 +65,7 @@ function isNewPage(): boolean {
 }
 
 /** A page that is opened in the background counts once somebody looks at it. */
-function whenVisible(run: () => void): void {
+export function whenVisible(run: () => void): void {
   if (document.visibilityState === 'visible') {
     run()
     return
@@ -75,7 +80,7 @@ function whenVisible(run: () => void): void {
 
 export function countVisits(): void {
   origin = findOrigin()
-  if (navigator.webdriver) return
+  if (isTestVisit()) return
   if (isNewPage()) {
     whenVisible(() => {
       send(origin)

@@ -11,6 +11,7 @@ use App\Domains\Site\OldAddressController;
 use App\Domains\Site\PageCache;
 use App\Domains\Site\PageController;
 use App\Domains\Site\SitemapController;
+use App\Domains\Statistics\CookieController;
 use App\Domains\Statistics\VisitController;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Support\HealthController;
@@ -50,6 +51,8 @@ Route::get('/contact/adres', AddressController::class)->withoutMiddleware([PageC
 
 // Counts a page that a browser shows, for the dashboard of the CMS.
 Route::post(VisitController::PATH, VisitController::class)->withoutMiddleware([PageCache::class, HandleInertiaRequests::class]);
+// Counts what visitors do with the cookie notice.
+Route::post(CookieController::PATH, CookieController::class)->withoutMiddleware([PageCache::class, HandleInertiaRequests::class]);
 
 // For a monitor from outside.
 Route::get(HealthController::PATH, HealthController::class)->withoutMiddleware([PageCache::class, HandleInertiaRequests::class]);

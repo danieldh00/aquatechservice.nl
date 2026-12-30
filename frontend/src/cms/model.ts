@@ -266,6 +266,23 @@ export interface Kpis extends KpiSummary {
   sources: { label: string; visits: number; requests: number }[]
 }
 
+export interface CookieTotals {
+  /** Visits in which the notice was on the screen. */
+  shown: number
+  agreed: number
+  refused: number
+}
+
+/** What visitors did with the cookie notice (backend/app/Domains/Statistics/CookieFigures.php). */
+export interface CookieFigures {
+  /** First day it was counted, 'd-m-Y'; null as long as nothing was. */
+  since: string | null
+  now: CookieTotals
+  /** Null when that period was not counted as a whole. */
+  before: CookieTotals | null
+  bars: (CookieTotals & { from: string; until: string })[]
+}
+
 /** What Clarity saw on the site or on one page (backend/app/Domains/Clarity/FiguresController.php). */
 export interface ClarityRow {
   /** '' is all addresses outside the sitemap. */

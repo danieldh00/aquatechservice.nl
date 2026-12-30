@@ -1,4 +1,4 @@
-import type { KpiBar, KpiSummary } from './model'
+import type { CookieFigures, CookieTotals, KpiBar, KpiSummary } from './model'
 import { count } from './search'
 
 const percent = new Intl.NumberFormat('nl-NL', { style: 'percent', maximumFractionDigits: 1 })
@@ -29,7 +29,7 @@ export const minutes = (seconds: number | null): string =>
     ? '–'
     : `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`
 
-export const barName = (bar: KpiBar): string =>
+export const barName = (bar: Pick<KpiBar, 'from' | 'until'>): string =>
   bar.from === bar.until ? bar.from : `${bar.from} t/m ${bar.until}`
 
 export interface Tile {
@@ -62,4 +62,34 @@ export function kpiTiles(kpis: KpiSummary): Record<'requests' | 'visits' | 'view
     },
     rate: { label: 'Aanvragen per bezoek', value: rate(now.rate), hint: visits(rate(before.rate)) },
   }
+}
+
+/**
+ * What part of the visits with the notice accepted, refused or left it. An answer can come on a day after the notice was
+ * shown, so there can be more answers than notices: then nobody left it.
+ */
+export function cookieShares({ shown, agreed, refused }: CookieTotals) {
+  const all = Math.max(shown, agreed + refused)
+  const share = (part: number) => (all === 0 ? null : part / all)
+  return {
+    agreed: share(agreed),
+    refused: share(refused),
+    ignored: share(all - agreed - refused),
+  }
+}
+
+export function cookieTiles(cookies: CookieFigures, days: number): Tile[] {
+  const now = cookieShares(cookies.now)
+  const before = cookies.before && cookieShares(cookies.before)
+  const start = cookies.since === null ? 'Nog niets geteld' : `Geteld sinds ${cookies.since}`
+  const tile = (label: string, part: keyof typeof now): Tile => ({
+    label,
+    value: rate(now[part]),
+    hint: before ? `${rate(before[part])} in de ${periodName(days)} ervoor` : start,
+  })
+  return [
+    tile('Geaccepteerd', 'agreed'),
+    tile('Geweigerd', 'refused'),
+    tile('Geen keuze gemaakt', 'ignored'),
+  ]
 }
