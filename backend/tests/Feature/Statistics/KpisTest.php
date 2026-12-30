@@ -5,6 +5,7 @@ namespace Tests\Feature\Statistics;
 use App\Domains\Cms\User;
 use App\Domains\Contact\ContactRequest;
 use App\Domains\Settings\Settings;
+use App\Domains\Statistics\ContactClick;
 use App\Domains\Statistics\CookieAnswer;
 use App\Domains\Statistics\PageView;
 use App\Domains\Statistics\Source;
@@ -97,7 +98,9 @@ final class KpisTest extends TestCase
         $this->withServerVariables(['REMOTE_ADDR' => $visitor])
             ->post('/bezoek', ['path' => '/', 'from' => ''], self::BROWSER)->assertNoContent();
         $this->post('/keuze', ['event' => 'agreed'], self::BROWSER)->assertNoContent();
+        $this->post('/contactwijze', ['event' => 'phone'], self::BROWSER)->assertNoContent();
         $this->assertCount($counts ? 1 : 0, $this->counted());
+        $this->assertSame($counts ? 1 : 0, ContactClick::query()->count());
         $this->assertCount($counts ? 1 : 0, $this->cookieAnswers());
     }
 
@@ -148,6 +151,24 @@ final class KpisTest extends TestCase
             ->where('cookies.before', ['shown' => 8, 'agreed' => 1, 'refused' => 1])->has('cookies.bars', 7));
         $this->figures('?periode=91')->assertInertia(static fn (AssertableInertia $page) => $page
             ->where('cookies.now.shown', 23)->where('cookies.bars.0.until', '03-03')->has('cookies.bars', 2));
+    }
+
+    public function test_clicks_on_the_phone_number_and_whatsapp_are_totals_of_the_day(): void
+    {
+        $this->figures('?periode=7')->assertInertia(static fn (AssertableInertia $page) => $page
+            ->where('contact', ['since' => null, 'now' => ['phone' => 0, 'whatsapp' => 0], 'before' => null, 'bars' => []]));
+        $this->flushSession();
+
+        foreach (['phone', 'phone', 'whatsapp', 'something', ''] as $event) {
+            $this->post('/contactwijze', ['event' => $event], self::BROWSER)->assertNoContent()->assertHeaderMissing('Set-Cookie');
+        }
+        $this->post('/contactwijze', ['event' => ['phone']], self::BROWSER)->assertNoContent();
+        $this->post('/contactwijze', ['event' => 'phone'], [...self::BROWSER, 'Sec-Fetch-Site' => 'cross-site'])->assertNoContent();
+
+        $this->figures('?periode=7')->assertInertia(static fn (AssertableInertia $page) => $page
+            ->where('contact.since', '10-03-2027')->where('contact.now', ['phone' => 2, 'whatsapp' => 1])->where('contact.before', null)
+            ->where('contact.bars', [['from' => '10-03', 'until' => '10-03', 'phone' => 2, 'whatsapp' => 1]])
+            ->where('cookies.since', null));
     }
 
     public function test_the_source_of_a_visit(): void
