@@ -53,10 +53,7 @@ const year = new Date().getFullYear()
   </div>
   <div class="footer_credit">
     <div class="footer_credit_inner">
-      <p>
-        &copy; {{ year }} copyright - Alle rechten voorbehouden - Realisatie door
-        <a href="https://vgonlinemarketing.nl/" target="_BLANK">V&amp;G Online Marketing</a>
-      </p>
+      <p>&copy; {{ year }} copyright - Alle rechten voorbehouden</p>
     </div>
   </div>
 </template>
