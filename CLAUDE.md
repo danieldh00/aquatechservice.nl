@@ -28,6 +28,8 @@ The new site (Laravel, Vue with Inertia SSR, PostgreSQL) is in `backend/`, `fron
   own copy of the site, own accounts and a headless browser. Before a release that is exactly the version that goes live. Ask Daniël
   only for what a sandbox cannot show, such as real mail or the real Microsoft tenant, in a list as short as possible.
   How, and what still has to happen on the test site: `docs/abuse-checks.md`.
+- Checks may not end up in the figures. Playwright is left out by itself; do not hide that it is automatic. In any other browser (Chrome of
+  Daniël, the built-in one, Firecrawl) open the first page as `https://aquatechservice.nl/#niet-meten`; that holds for the tab.
 
 ## Pull requests and releases
 Details: `docs/pull-requests.md`.

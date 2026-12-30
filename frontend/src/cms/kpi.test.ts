@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { axisTop, barName, kpiTiles, minutes } from './kpi'
+import { axisTop, barName, cookieShares, kpiTiles, minutes } from './kpi'
 import type { KpiSummary } from './model'
 
 const kpis: KpiSummary = {
@@ -53,4 +53,14 @@ test('with a full period before it, that is next to it', () => {
 
 test('a time is in minutes and seconds', () => {
   expect([null, 0, 65, 600].map(minutes)).toEqual(['–', '0:00', '1:05', '10:00'])
+})
+
+test('the shares of the cookie notice, also with answers to a notice of the day before', () => {
+  expect(cookieShares({ shown: 20, agreed: 5, refused: 3 })).toEqual({
+    agreed: 0.25,
+    refused: 0.15,
+    ignored: 0.6,
+  })
+  expect(cookieShares({ shown: 1, agreed: 1, refused: 1 }).ignored).toBe(0)
+  expect(cookieShares({ shown: 0, agreed: 0, refused: 0 }).agreed).toBeNull()
 })
