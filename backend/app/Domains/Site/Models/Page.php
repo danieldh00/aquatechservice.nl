@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * Only a draft can go to the archive (LocationCopies::discard()); the database refuses it for a page that is online.
  *
  * @property bool $is_draft Visitors do not see it yet
+ * @property bool|null $on_sitemap Chosen for a page whose name does not start with LOCATION; null: not chosen yet
  * @property-read PageLayout|null $layout
  */
 #[Unguarded]
@@ -25,7 +26,7 @@ class Page extends Model
 
     public const string HOME = 'home';
 
-    /** Names of pages under /hvtberegening/ that are linked in the footer and on the sitemap start with this. */
+    /** Names of pages under /hvtberegening/ that are always linked on the sitemap start with this. */
     public const string LOCATION = 'hvtberegening_';
 
     /** The scope that leaves out the drafts. */
@@ -42,7 +43,7 @@ class Page extends Model
 
     protected function casts(): array
     {
-        return ['is_draft' => 'boolean'];
+        return ['is_draft' => 'boolean', 'on_sitemap' => 'boolean'];
     }
 
     /** @return Builder<self> */

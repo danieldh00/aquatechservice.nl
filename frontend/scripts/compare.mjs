@@ -84,12 +84,17 @@ const oldFile = (path) => {
   const name = decodeURIComponent(path)
   return extname(name) === '' ? join(PAGES, name, 'index.html') : join(ROOT, name)
 }
-/** The new footer shows the current year. The copy was made in 2026, so the old page has to show the current year too. */
+/**
+ * The new footer shows the current year. The copy was made in 2026, so the old page has to show the current year too.
+ * Two links of the old site had "&" coded twice and went to a page that does not exist; those are repaired.
+ */
 const readOldPage = async (path) =>
-  (await readFile(oldFile(path), 'utf8')).replace(
-    '&copy; 2026 copyright',
-    `&copy; ${new Date().getFullYear()} copyright`,
-  )
+  (await readFile(oldFile(path), 'utf8'))
+    .replace('&copy; 2026 copyright', `&copy; ${new Date().getFullYear()} copyright`)
+    .replaceAll(
+      'diensten/aanleg-onderhoud-&amp;amp;-service',
+      'diensten/aanleg-onderhoud-&amp;-service',
+    )
 const address = (origin, path) => origin + encodeURI(path)
 
 /** Runs the task for every item, a few at a time. */

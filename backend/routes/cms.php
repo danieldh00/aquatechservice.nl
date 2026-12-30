@@ -29,6 +29,7 @@ use App\Domains\SearchConsole\ConnectionController;
 use App\Domains\SearchConsole\FiguresController;
 use App\Domains\Seo\SeoController;
 use App\Domains\Seo\SeoSuggestionController;
+use App\Domains\Seo\SitemapChoiceController;
 use App\Domains\Statistics\FiguresController as VisitFiguresController;
 use Illuminate\Support\Facades\Route;
 
@@ -84,6 +85,7 @@ Route::middleware(['auth', RequireMfa::class])->group(function (): void {
     Route::post(UpdateController::PATH, [UpdateController::class, 'store'])->middleware('throttle:20,10');
     Route::post(UpdateController::PATH.'/venster', [UpdateController::class, 'saveWindow']);
     Route::get(SeoController::PATH, SeoController::class);
+    Route::post(SitemapChoiceController::PATH, SitemapChoiceController::class);
     Route::post(SeoSuggestionController::PATH.'/{key}', SeoSuggestionController::class)->where('key', '(pages|services|projects):[0-9]{1,9}');
     Route::get(ConnectionController::PATH, [ConnectionController::class, 'show']);
     Route::post(ConnectionController::PATH, [ConnectionController::class, 'store'])->middleware('throttle:10,10');

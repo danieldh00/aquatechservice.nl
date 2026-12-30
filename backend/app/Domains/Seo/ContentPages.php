@@ -99,6 +99,8 @@ final readonly class ContentPages
                 'shows' => $shows === $id ? null : $rows[$shows]->name ?? '',
                 'title' => $page->meta_title,
                 'titleField' => 'meta_title',
+                'onSitemap' => $page->on_sitemap,
+                'ownAddress' => $path === null ? $this->site->ownAddress($page) : null,
             ], $builtTexts, $builtImages);
         }
 
@@ -133,7 +135,7 @@ final readonly class ContentPages
      * @param  list<string>  $textFields
      * @param  list<string>  $htmlFields
      * @param  list<string>  $imageFields
-     * @param  array{path: string|null, label?: string, shows?: string|null, title?: string|null, titleField?: string}  $page
+     * @param  array{path: string|null, label?: string, shows?: string|null, title?: string|null, titleField?: string, onSitemap?: bool|null, ownAddress?: string|null}  $page
      * @param  list<array{place: string, html: string}>  $texts
      * @param  list<array{place: string, path: string}>  $images
      */
@@ -173,6 +175,8 @@ final readonly class ContentPages
             heading: $heading,
             texts: [...$ownTexts, ...$texts],
             images: [...$ownImages, ...$images],
+            onSitemap: $page['onSitemap'] ?? null,
+            ownAddress: $page['ownAddress'] ?? null,
         );
     }
 }

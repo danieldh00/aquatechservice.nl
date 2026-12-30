@@ -125,7 +125,7 @@ final class Pages extends Resource
     public function fields(): array
     {
         return [
-            Field::text('name', 'Paginatitel', required: true, hint: 'Bepaalt het adres: hvtberegening_zwolle staat op /hvtberegening/zwolle. Alleen namen die beginnen met hvtberegening_ komen op de sitemap. Na het opslaan ligt de naam vast, want Google onthoudt het adres.'),
+            Field::text('name', 'Paginatitel', required: true, hint: 'Bepaalt het adres: hvtberegening_zwolle staat op /hvtberegening/zwolle. Namen die beginnen met hvtberegening_ komen vanzelf op de sitemap; andere zet u erop bij SEO-tips. Na het opslaan ligt de naam vast, want Google onthoudt het adres.'),
             Field::text('title', 'Titel'),
             Field::text('title2', 'Titel 2'),
             Field::text('title3', 'Titel 3'),
