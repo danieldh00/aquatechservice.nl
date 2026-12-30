@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import type { Editor } from 'tinymce'
+import { fetchImages, uploadImage } from '../builder/api'
+import ImageDialog from '../builder/ImageDialog.vue'
+import { imageUrl } from '../builder/shown'
 
 /**
  * The editor of the old CMS (TinyMCE) with the same buttons. The model changes only when the user changes something, so
@@ -14,6 +17,47 @@ const loading = ref(true)
 let editor: Editor | undefined
 let gone = false
 const isGone = (): boolean => gone
+
+/** Empty until somebody asks for a photo. */
+const images = ref<string[]>([])
+const uploadPath = ref('')
+let insert: ((address: string) => void) | undefined
+const choosing = ref(false)
+
+const addressOf = (path: string): string => encodeURI(imageUrl(path))
+const messageOf = (problem: unknown): string =>
+  problem instanceof Error ? problem.message : 'Uploaden is mislukt.'
+
+async function findImages(): Promise<void> {
+  if (uploadPath.value !== '') return
+  const found = await fetchImages()
+  images.value = found.images
+  uploadPath.value = found.uploadPath
+}
+
+/** A photo that is pasted or dropped in the text becomes a file of the site at once. */
+async function keepPasted(photo: Blob, name: string): Promise<string> {
+  await findImages()
+  const path = await uploadImage(
+    uploadPath.value,
+    new File([photo], name.replace(/^mceclip\d+/, 'foto'), { type: photo.type }),
+  )
+  images.value = [path, ...images.value]
+  return addressOf(path)
+}
+
+/** The button next to the address in the window of TinyMCE. */
+function choose(use: (address: string) => void): void {
+  findImages().then(
+    () => {
+      insert = use
+      choosing.value = true
+    },
+    (problem: unknown) => {
+      editor?.notificationManager.open({ text: messageOf(problem), type: 'error', timeout: 8000 })
+    },
+  )
+}
 
 onMounted(async () => {
   const { default: tinymce } = await import('../tinymce')
@@ -34,24 +78,32 @@ onMounted(async () => {
     iframe_aria_text: props.label,
     // Addresses stay as they were typed.
     convert_urls: false,
-    // A photo in a text is loaded again with every visit, and keeps the place where it was made.
-    paste_data_images: false,
+    // A photo inside the text itself is loaded again with every visit, so a pasted one is uploaded.
+    paste_data_images: true,
+    images_file_types: 'jpeg,jpg,png,webp,gif',
+    images_upload_handler: async (blob) => {
+      try {
+        return await keepPasted(blob.blob(), blob.filename())
+      } catch (problem) {
+        // Without the photo the text can still be saved.
+        // eslint-disable-next-line @typescript-eslint/only-throw-error
+        throw { message: messageOf(problem), remove: true }
+      }
+    },
+    file_picker_types: 'image',
+    file_picker_callback: (use) => {
+      choose(use)
+    },
     init_instance_callback: (instance) => {
-      instance.on('paste', ({ clipboardData }) => {
-        const isPhoto = [...(clipboardData?.files ?? [])].some((file) =>
-          file.type.startsWith('image/'),
-        )
-        // Text from Word comes with a picture of itself.
-        if (!isPhoto || clipboardData?.types.includes('text/html')) return
-        instance.notificationManager.open({
-          text: "Een foto plakken kan hier niet. Voeg hem toe bij de foto's.",
-          type: 'warning',
-          timeout: 8000,
-        })
-      })
       // Not on "init": then the editor has only tidied the HTML.
       instance.on('change input undo redo', () => {
-        model.value = instance.getContent()
+        const text = instance.getContent()
+        model.value = text
+        // The address of the file comes after the upload.
+        if (!/<img[^>]+src="(?:data|blob):/i.test(text)) return
+        void instance.uploadImages().then(() => {
+          if (!isGone()) model.value = instance.getContent()
+        })
       })
     },
   })
@@ -71,5 +123,13 @@ onBeforeUnmount(() => {
   <div>
     <textarea :id="id" ref="box" :value="model" rows="12" :aria-label="label" :hidden="loading" />
     <p v-if="loading" class="hint">Editor laden…</p>
+    <ImageDialog
+      v-if="choosing"
+      v-model:images="images"
+      title="Foto in de tekst"
+      :upload-path="uploadPath"
+      @choose="insert?.(addressOf($event))"
+      @close="choosing = false"
+    />
   </div>
 </template>

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Builder;
 
+use App\Domains\Cms\TextPhotos;
 use App\Domains\Site\Models\Page;
 use App\Domains\Site\PageCache;
 use Closure;
@@ -14,6 +15,8 @@ use Illuminate\Support\Facades\DB;
  */
 final class Layouts
 {
+    private const array VERSIONS = ['draft', 'published', 'previous'];
+
     public static function of(int $pageId): ?PageLayout
     {
         return PageLayout::query()->where('page_id', $pageId)->first();
@@ -88,6 +91,41 @@ final class Layouts
         PageCache::clear();
 
         return $layout;
+    }
+
+    /**
+     * Gives a photo in the texts its alt text, in every version that is kept. An editor that has the page open hears of it as
+     * of a change by somebody else.
+     */
+    public static function describePhoto(Page $page, string $path, string $alt): void
+    {
+        /**
+         * @param  list<array<string, mixed>>|null  $blocks
+         * @return list<array<string, mixed>>|null
+         */
+        $describe = static function (?array $blocks) use ($path, $alt): ?array {
+            if ($blocks !== null) {
+                array_walk_recursive($blocks, static function (mixed &$value) use ($path, $alt): void {
+                    $value = is_string($value) ? TextPhotos::describe($value, $path, $alt) : $value;
+                });
+            }
+
+            /** @var list<array<string, mixed>>|null */
+            return $blocks;
+        };
+        $layout = self::of($page->id);
+        if ($layout === null || array_filter(self::VERSIONS, static fn (string $name): bool => $describe($layout->$name) !== $layout->$name) === []) {
+            return;
+        }
+        self::change($page, false, static function (?PageLayout $layout) use ($describe): PageLayout {
+            $layout ?? throw self::nothing();
+            foreach (self::VERSIONS as $name) {
+                $layout->$name = $describe($layout->$name);
+            }
+
+            return $layout;
+        });
+        PageCache::clear();
     }
 
     /** Back to the page of the ordinary editor. The blocks stay, for later. */

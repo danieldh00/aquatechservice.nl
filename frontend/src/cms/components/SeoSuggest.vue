@@ -77,7 +77,8 @@ function fill(field: string, text: string): void {
           <dd>
             <p class="copy">{{ alt.text }}</p>
             <p class="hint">
-              Zet deze zelf bij de afbeelding, in het veld Alternatieve beschrijving.
+              Kopieer hem en zet hem bij
+              <Link href="/project/cms/images?toon=zonder-alt">Afbeeldingen</Link> bij deze foto.
             </p>
           </dd>
         </template>

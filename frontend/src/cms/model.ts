@@ -166,6 +166,29 @@ export interface SeoFinding extends SeoCheck {
   detail: string
 }
 
+/** A page where a visitor sees a photo. */
+export interface PhotoPage {
+  key: string
+  label: string
+  editPath: string
+  places: string[]
+  /** Null when the photo is in none of its texts. */
+  alt: string | null
+  /** Whether one of its texts shows the photo without one. */
+  noAlt: boolean
+  /** Only for a photo that was added to a service. */
+  destroyPath: string | null
+}
+
+export interface SitePhoto {
+  /** Inside /storage/. */
+  path: string
+  url: string
+  /** In bytes; null when the file is not there. */
+  size: number | null
+  pages: PhotoPage[]
+}
+
 export interface SeoGroup extends SeoCheck {
   pages: {
     label: string

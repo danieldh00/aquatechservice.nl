@@ -2,6 +2,9 @@
 
 namespace App\Domains\Seo;
 
+use App\Domains\Builder\Blocks;
+use App\Domains\Cms\Images;
+use App\Domains\Cms\TextPhotos;
 use Dom\HTMLDocument;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
@@ -162,7 +165,7 @@ final readonly class SeoSuggester
     }
 
     /**
-     * The images without an alt text that are in a text itself. Others are files of the web server, out of reach here.
+     * The images without an alt text in the texts. Those of the old site are files of the web server, out of reach here.
      *
      * @return list<array{place: string, number: int, source: array{type: string, media_type: string, data: string}}>
      */
@@ -175,16 +178,32 @@ final readonly class SeoSuggester
             }
             $document = HTMLDocument::createFromString("<!DOCTYPE html><body>{$html}</body>", LIBXML_NOERROR, 'UTF-8');
             foreach ($document->querySelectorAll('img') as $index => $image) {
-                if (trim($image->getAttribute('alt') ?? '') === ''
-                    && preg_match('~^data:(image/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$~', $image->getAttribute('src') ?? '', $match) === 1
-                    && strlen($match[2]) <= self::MAX_IMAGE
-                ) {
-                    $images[] = ['place' => $place, 'number' => $index + 1, 'source' => ['type' => 'base64', 'media_type' => $match[1], 'data' => $match[2]]];
+                $photo = count($images) < self::MAX_IMAGES && trim($image->getAttribute('alt') ?? '') === '' ? $this->photo($image->getAttribute('src') ?? '') : null;
+                if ($photo !== null) {
+                    $images[] = ['place' => $place, 'number' => $index + 1, 'source' => ['type' => 'base64', ...$photo]];
                 }
             }
         }
 
-        return array_slice($images, 0, self::MAX_IMAGES);
+        return $images;
+    }
+
+    /** @return array{media_type: string, data: string}|null */
+    private function photo(string $source): ?array
+    {
+        if (preg_match('~^data:(image/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$~', $source, $match) === 1) {
+            return strlen($match[2]) > self::MAX_IMAGE ? null : ['media_type' => $match[1], 'data' => $match[2]];
+        }
+        $path = TextPhotos::path($source);
+        $file = $path === null || preg_match(Blocks::IMAGE, $path) !== 1 ? null : Images::path($path);
+        // Base64 takes four characters for three bytes.
+        if ($file === null || filesize($file) > self::MAX_IMAGE / 4 * 3) {
+            return null;
+        }
+        $type = getimagesize($file)['mime'] ?? '';
+
+        return in_array($type, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true)
+            ? ['media_type' => $type, 'data' => base64_encode((string) file_get_contents($file))] : null;
     }
 
     /** @return array<string, mixed> */

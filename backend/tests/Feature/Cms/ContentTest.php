@@ -34,8 +34,8 @@ final class ContentTest extends TestCase
         User::query()->create(['name' => 'Collega', 'email' => 'collega@example.com', 'password' => 'geheim-wachtwoord']);
         $this->get('/dashboard')->assertOk();
         foreach (Resource::all() as $resource) {
-            $this->get($resource->indexPath())->assertOk()
-                ->assertInertia(static fn (AssertableInertia $page) => $page->component('ResourceIndex', false)->has('rows')->has('columns.0'));
+            $this->get($resource->indexPath())->assertOk()->assertInertia(static fn (AssertableInertia $page) => $resource->hasOwnList()
+                ? $page->component('ImagesPage', false) : $page->component('ResourceIndex', false)->has('rows')->has('columns.0'));
             if ($resource->createPath() !== null) {
                 $this->get($resource->createPath())->assertOk();
             }

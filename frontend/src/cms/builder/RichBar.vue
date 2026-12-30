@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { inject, ref } from 'vue'
+import { EDITOR_KEY } from './editor-key'
 import ImageDialog from './ImageDialog.vue'
 import LinkDialog from './LinkDialog.vue'
 import { imageUrl } from './shown'
@@ -11,6 +12,10 @@ import { imageUrl } from './shown'
  */
 const props = defineProps<{ area: HTMLElement }>()
 const emit = defineEmits<{ asking: [open: boolean] }>()
+
+const editor = inject(EDITOR_KEY)
+if (editor === undefined) throw new Error('RichBar stands outside the page builder')
+const { images, uploadPath } = editor
 
 const LAYOUT: [command: string, label: string][] = [
   ['bold', 'Vet'],
@@ -122,6 +127,8 @@ function closeImages(): void {
     <LinkDialog v-if="dialog === 'link'" :start="link" @choose="addLink" @close="back" />
     <ImageDialog
       v-if="dialog === 'image'"
+      v-model:images="images"
+      :upload-path="uploadPath"
       title="Afbeelding in de tekst"
       @choose="image = $event"
       @close="closeImages"
