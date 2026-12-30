@@ -37,7 +37,11 @@ On `/login`, with the screens and the addresses of the old CMS and the look of t
 - `frontend/src/cms/`: its own Vite entry, so the public site loads nothing of it.
 - Uploaded images are in `backend/storage/app/public/images`, on the volume `app`.
 - The admin makes a photo at most 2000 pixels before it is uploaded (`shrink-photo.ts`), and the server takes out where and with which
-  phone it was made (`App\Domains\Cms\PhotoMetadata`). A photo cannot be pasted into a text; those of the old site stay.
+  phone it was made (`App\Domains\Cms\PhotoMetadata`).
+- Afbeeldingen (`ImagesController`) shows every photo of the site with the pages where a visitor sees it, those inside a text too, and
+  takes the alt text of the ones in a text. That alt text goes in all texts of that page with this photo (`TextPhotos`).
+- A photo in a text is always a file: the editor uploads one that is pasted, and a migration made files of those that the old CMS kept
+  inside the text.
 - Under Versie en updates (`App\Domains\Updates`) the server can be asked to look for a new version or to install it; how that
   works is in `vps/README.md`. Without `SITE_UPDATE_PATH`, as in development, the screen only says that it is not set up.
 

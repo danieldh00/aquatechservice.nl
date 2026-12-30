@@ -23,6 +23,9 @@ const DETAILS = ['address', 'contact', 'hours']
 
 export const imageUrl = (path: string): string => (path === '' ? '' : `/storage/${path}`)
 
+/** The name of an image without the folder and the times that the old site put in front. */
+export const nameOf = (path: string): string => path.replace(/^images\/(?:\d{9,}_)*/, '')
+
 /** The text as a browser puts it on the page; only the example needs that. */
 function rich(raw: string, inParagraph: boolean, editing: boolean): RichText {
   if (editing) return { html: '', nodes: 1, raw, inParagraph }

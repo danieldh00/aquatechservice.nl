@@ -29,6 +29,12 @@ abstract class Resource
 
     abstract public function indexPath(): string;
 
+    /** Whether another controller makes the screen at indexPath(). */
+    public function hasOwnList(): bool
+    {
+        return false;
+    }
+
     /** Null when the CMS cannot add items. */
     abstract public function createPath(): ?string;
 

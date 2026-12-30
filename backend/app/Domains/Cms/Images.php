@@ -30,11 +30,18 @@ final class Images
     /** @return string The path inside /storage/, as the image columns hold it. */
     public static function store(UploadedFile $file): string
     {
-        $name = Str::limit(Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)), 100, '');
+        $photo = PhotoMetadata::remove($file->getContent()) ?? throw new RuntimeException('Cannot read the image.');
+
+        return self::put($photo, pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME), $file->extension() ?? 'jpg');
+    }
+
+    /** @return string As store(), for a photo that went through PhotoMetadata already. */
+    public static function put(string $photo, string $name, string $extension): string
+    {
+        $name = Str::limit(Str::slug($name), 100, '');
         // Not the time alone: two files with one name can arrive in the same second.
-        $name = now()->timestamp.'_'.($name === '' ? 'foto' : $name).'-'.Str::lower(Str::random(4)).'.'.$file->extension();
-        $photo = PhotoMetadata::remove($file->getContent());
-        if ($photo === null || ! Storage::disk('public')->put("images/{$name}", $photo)) {
+        $name = now()->timestamp.'_'.($name === '' ? 'foto' : $name).'-'.Str::lower(Str::random(4)).'.'.$extension;
+        if (! Storage::disk('public')->put("images/{$name}", $photo)) {
             throw new RuntimeException('Cannot store the image.');
         }
 

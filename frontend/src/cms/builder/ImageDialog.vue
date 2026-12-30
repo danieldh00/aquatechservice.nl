@@ -1,26 +1,21 @@
 <script setup lang="ts">
-import { computed, inject, ref, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiDialog from '../components/ui/UiDialog.vue'
 import { ApiError, uploadImage } from './api'
-import { EDITOR_KEY } from './editor-key'
-import { imageUrl } from './shown'
+import { imageUrl, nameOf } from './shown'
 
-/** All images of the site to choose from, and uploading a new one. */
-defineProps<{ title: string }>()
+/** All images of the site to choose from, and uploading a new one; it is added to the list. */
+const props = defineProps<{ title: string; uploadPath: string }>()
+/** Paths inside /storage/, newest first. */
+const images = defineModel<string[]>('images', { required: true })
 const emit = defineEmits<{ choose: [path: string]; close: [] }>()
-
-const editor = inject(EDITOR_KEY)
-if (editor === undefined) throw new Error('ImageDialog stands outside the page builder')
-const { images, uploadPath } = editor
 
 const search = ref('')
 const uploading = ref(false)
 const error = ref('')
 const input = useTemplateRef<HTMLInputElement>('input')
 
-/** Without the folder and the times that the old site put in front. */
-const nameOf = (path: string): string => path.replace(/^images\/(?:\d{9,}_)*/, '')
 const found = computed(() => {
   const words = search.value.toLowerCase().split(/\s+/)
   return images.value.filter((path) => {
@@ -41,7 +36,7 @@ async function upload(): Promise<void> {
   uploading.value = true
   error.value = ''
   try {
-    const path = await uploadImage(uploadPath, file)
+    const path = await uploadImage(props.uploadPath, file)
     images.value = [path, ...images.value]
     choose(path)
   } catch (problem) {
@@ -94,3 +89,56 @@ async function upload(): Promise<void> {
     </template>
   </UiDialog>
 </template>
+
+<style scoped>
+.live-images-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.live-images-bar .input {
+  flex: 1;
+  min-width: 160px;
+}
+
+.live-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+.live-image {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  min-width: 0;
+  padding: 4px;
+  border: 2px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.live-image:hover {
+  border-color: var(--at-teal);
+}
+
+.live-image img {
+  width: 100%;
+  height: 100px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.live-image span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>

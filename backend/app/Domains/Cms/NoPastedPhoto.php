@@ -7,7 +7,7 @@ use Illuminate\Contracts\Validation\ValidationRule;
 
 /**
  * A photo inside a text is a part of the page itself: every visit loads all of it again, and it keeps the place where it was made
- * (PhotoMetadata). Some texts of the old site have one; those may stay.
+ * (PhotoMetadata). The editor uploads a pasted photo, so this stops what gets past it. One that is in the text already may stay.
  */
 final readonly class NoPastedPhoto implements ValidationRule
 {
@@ -21,7 +21,7 @@ final readonly class NoPastedPhoto implements ValidationRule
         preg_match_all('~data:image/[^"\'>)]++~i', $squeeze(is_string($value) ? $value : ''), $photos);
         foreach ($photos[0] as $photo) {
             if (! str_contains($current, $photo)) {
-                $fail("Er staat een geplakte foto in de tekst. Haal hem weg en voeg hem toe bij de foto's.");
+                $fail('Er staat een geplakte foto in de tekst. Haal hem weg en voeg hem toe met de knop Afbeelding.');
 
                 return;
             }

@@ -277,6 +277,11 @@ async function compareHtml(browser, paths) {
         origins,
       })
       const after = await page.evaluate(outline, { html, origins })
+      // A photo inside the text itself became a file (migration 2026_12_30_000006), so only its address may differ.
+      before.forEach((line, number) => {
+        const file = / src=(\/storage\/images\/\d+_[a-z-]+-\w{4}\.webp)(?=[ >])/.exec(after[number])
+        if (file) before[number] = line.replace(/(?<= src=)data:image\/[^ >]+/, file[1])
+      })
       if (!html.includes('data-server-rendered')) fail(path, 'not rendered on the server')
       const index = before.findIndex((line, number) => line !== after[number])
       if (index >= 0 || before.length !== after.length) {

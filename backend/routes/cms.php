@@ -9,6 +9,7 @@ use App\Domains\Cms\Http\ContactImportController;
 use App\Domains\Cms\Http\ContactRequestController;
 use App\Domains\Cms\Http\DashboardController;
 use App\Domains\Cms\Http\GraphSetupController;
+use App\Domains\Cms\Http\ImagesController;
 use App\Domains\Cms\Http\LoginController;
 use App\Domains\Cms\Http\MfaController;
 use App\Domains\Cms\Http\MicrosoftLoginController;
@@ -135,11 +136,15 @@ Route::middleware(['auth', RequireMfa::class])->group(function (): void {
         });
     });
 
+    Route::get(ImagesController::PATH, [ImagesController::class, 'index']);
+    Route::get(ImagesController::PATH.'/lijst', [ImagesController::class, 'paths']);
+    Route::post(ImagesController::PATH.'/alt', [ImagesController::class, 'describe'])->middleware('throttle:60,1,afbeelding-alt');
+
     foreach (Resource::all() as $resource) {
         // A path for item 0 becomes one with a parameter.
         $item = static fn (?string $path): ?string => $path === null ? null : str_replace('/0', '/{id}', $path);
         $routes = [
-            ['GET', $resource->indexPath(), 'index'],
+            ['GET', $resource->hasOwnList() ? null : $resource->indexPath(), 'index'],
             ['GET', $resource->createPath(), 'create'],
             ['POST', $resource->storePath(), 'store'],
             ['GET', $item($resource->editPath(0)), 'edit'],

@@ -59,6 +59,11 @@ const subtitle = computed(
     </ul>
     <UiCard v-for="group in groups" :key="group.check">
       <SeoTip :check="group">
+        <p v-if="group.check === 'missing-alt'">
+          <Link href="/project/cms/images?toon=zonder-alt"
+            >Alt-teksten invullen bij Afbeeldingen</Link
+          >
+        </p>
         <details :open="group.pages.length <= 5">
           <summary>
             {{ group.pages.length }} {{ group.pages.length === 1 ? 'pagina' : "pagina's" }}
