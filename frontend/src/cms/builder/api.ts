@@ -83,3 +83,22 @@ export async function uploadImage(path: string, file: File): Promise<string> {
   data.append('photo', await smallPhoto(file, true))
   return ((await call(path, data)) as { path: string }).path
 }
+
+/** Makes a photo of the site lighter in this browser, and shows that one everywhere. */
+export async function lightenPhoto(
+  path: string,
+  photo: { path: string; url: string },
+): Promise<void> {
+  const answer = await fetch(photo.url).catch(() => null)
+  if (answer?.ok !== true) throw new ApiError('De foto kon niet worden opgehaald.')
+  const blob = await answer.blob()
+  const file = new File([blob], 'foto', { type: blob.type })
+  const small = await smallPhoto(file, true)
+  if (small === file) throw new ApiError('Deze foto kan niet lichter.')
+  if (small.type !== 'image/webp')
+    throw new ApiError('Deze browser kan geen WebP maken. Gebruik Chrome, Edge of Firefox.')
+  const data = new FormData()
+  data.append('path', photo.path)
+  data.append('photo', small, 'foto.webp')
+  await call(path, data)
+}

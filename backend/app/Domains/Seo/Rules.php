@@ -24,4 +24,10 @@ final class Rules
 
     /** A shorter sentence can be the same by chance. */
     public const int WORDS_IN_SENTENCE = 4;
+
+    /** @param  int|null  $size  In bytes */
+    public static function isLarge(?int $size): bool
+    {
+        return $size !== null && intdiv($size, 1000) >= self::LARGE_IMAGE_KB;
+    }
 }

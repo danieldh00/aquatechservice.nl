@@ -61,11 +61,22 @@ final class TextPhotos
     /** The text with this alt text at every place where it shows the photo; exactly the same text when it does not. */
     public static function describe(string $html, string $path, string $alt): string
     {
+        return self::change($html, $path, 'alt', $alt);
+    }
+
+    /** The value of an image field or a text with another photo in place of this one; exactly the same when it does not show it. */
+    public static function replace(string $value, string $from, string $to): string
+    {
+        return $value === $from ? $to : self::change($value, $from, 'src', (string) Images::url($to));
+    }
+
+    private static function change(string $html, string $path, string $attribute, string $value): string
+    {
         $document = self::read($html);
         $changed = false;
         foreach ($document?->querySelectorAll('img') ?? [] as $image) {
-            if (self::path($image->getAttribute('src') ?? '') === $path && $image->getAttribute('alt') !== $alt) {
-                $image->setAttribute('alt', $alt);
+            if (self::path($image->getAttribute('src') ?? '') === $path && $image->getAttribute($attribute) !== $value) {
+                $image->setAttribute($attribute, $value);
                 $changed = true;
             }
         }

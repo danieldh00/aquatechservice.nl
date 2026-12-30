@@ -139,6 +139,11 @@ Route::middleware(['auth', RequireMfa::class])->group(function (): void {
     Route::get(ImagesController::PATH, [ImagesController::class, 'index']);
     Route::get(ImagesController::PATH.'/lijst', [ImagesController::class, 'paths']);
     Route::post(ImagesController::PATH.'/alt', [ImagesController::class, 'describe'])->middleware('throttle:60,1,afbeelding-alt');
+    // All heavy photos at once are as many requests.
+    Route::middleware('throttle:60,1,afbeelding-lichter')->group(static function (): void {
+        Route::post(ImagesController::PATH.'/lichter', [ImagesController::class, 'lighten']);
+        Route::post(ImagesController::PATH.'/origineel', [ImagesController::class, 'putBack']);
+    });
 
     foreach (Resource::all() as $resource) {
         // A path for item 0 becomes one with a parameter.

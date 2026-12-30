@@ -42,6 +42,9 @@ On `/login`, with the screens and the addresses of the old CMS and the look of t
   takes the alt text of the ones in a text. That alt text goes in all texts of that page with this photo (`TextPhotos`).
 - A photo in a text is always a file: the editor uploads one that is pasted, and a migration made files of those that the old CMS kept
   inside the text.
+- The browser of the admin makes a WebP of every photo before the upload (`shrink-photo.ts`), lighter than what the SEO tips call heavy when that
+  can be done; so the server never has to open a large photo. The button Lichter maken at Afbeeldingen does the same with a photo that is
+  there already and shows the new file at every place (`LighterPhoto`). The original stays at its address and can be put back.
 - Under Versie en updates (`App\Domains\Updates`) the server can be asked to look for a new version or to install it; how that
   works is in `vps/README.md`. Without `SITE_UPDATE_PATH`, as in development, the screen only says that it is not set up.
 
