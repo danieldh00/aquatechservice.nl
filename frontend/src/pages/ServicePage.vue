@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
 import type { Banner, ImageBlock, Intro } from '../site/model'
+import { usePhotoViewer } from '../site/photo-viewer'
 import ContentPage from '../components/ContentPage.vue'
 import ImageBlocks from '../components/ImageBlocks.vue'
 import SectionTitle from '../components/SectionTitle.vue'
@@ -13,8 +13,7 @@ defineProps<{
   blocks: ImageBlock[]
 }>()
 
-// The library listens to every link with data-lightbox by itself.
-onMounted(() => import('lightbox2'))
+usePhotoViewer()
 </script>
 
 <template>

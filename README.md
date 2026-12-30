@@ -243,7 +243,7 @@ The site is then on http://127.0.0.1:8000. For work on the Vue side, `npm run de
 ## Checks
 - `backend/`: `vendor/bin/pint --test`, `vendor/bin/phpstan analyse`, `php artisan test`
 - `frontend/`: `npm run lint`, `npm run type-check`, `npm test`
-- `npm run compare` in `frontend/`, with the site running: every page against the old one, in HTML and in screenshots, and that none is wider than a phone
+- `npm run compare` in `frontend/`, with the site running: every page against the old one, in HTML and in screenshots, and what the old one did wrong on a phone
   (once `npx playwright install chromium`). The options are at the top of `scripts/compare.mjs`.
 - `ops/smoke-test.sh`: builds the containers, starts them and asks for a few pages
 
