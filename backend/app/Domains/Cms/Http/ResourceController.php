@@ -3,6 +3,7 @@
 namespace App\Domains\Cms\Http;
 
 use App\Domains\Cms\Images;
+use App\Domains\Cms\NoPastedPhoto;
 use App\Domains\Cms\Resources\Field;
 use App\Domains\Cms\Resources\Resource;
 use App\Domains\Seo\SeoSuggester;
@@ -177,8 +178,13 @@ final readonly class ResourceController
         foreach ($fields as $field) {
             // An image that is there already may stay: then no new file comes along.
             $required = $field->required && ! ($field->type === 'image' && $item->exists);
-            $options = $field->type === 'select' ? ['in:'.implode(',', array_keys($field->options))] : [];
-            $rules[$field->name] = [$required ? 'required' : 'nullable', ...$field->rules, ...$options, ...($extra[$field->name] ?? [])];
+            $current = $item->getAttribute($field->name);
+            $more = match ($field->type) {
+                'select' => ['in:'.implode(',', array_keys($field->options))],
+                'html' => [new NoPastedPhoto(is_string($current) ? $current : null)],
+                default => [],
+            };
+            $rules[$field->name] = [$required ? 'required' : 'nullable', ...$field->rules, ...$more, ...($extra[$field->name] ?? [])];
             $labels[$field->name] = $field->label;
         }
         $request->validate($rules, attributes: $labels);

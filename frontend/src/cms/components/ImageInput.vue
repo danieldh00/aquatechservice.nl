@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
 import FileInput from '../../components/FileInput.vue'
+import { smallPhoto } from '../../site/shrink-photo'
 
-/** Picks an image and shows it: the new one, or else the one that is there. */
+/** Picks an image, makes it fit for the site and shows it: the new one, or else the one that is there. */
 defineProps<{ id: string; current: string | null; describedBy?: string; invalid?: boolean }>()
 const file = defineModel<File | null>({ required: true })
 
@@ -17,8 +18,13 @@ watch(file, (value) => {
 })
 onBeforeUnmount(clear)
 
-function onPick(event: Event): void {
-  file.value = (event.target as HTMLInputElement).files?.[0] ?? null
+async function onPick(event: Event): Promise<void> {
+  const picked = (event.target as HTMLInputElement).files?.[0] ?? null
+  file.value = picked
+  if (picked === null) return
+  const small = await smallPhoto(picked, true)
+  // Meanwhile somebody can choose another one.
+  if (file.value === picked) file.value = small
 }
 </script>
 

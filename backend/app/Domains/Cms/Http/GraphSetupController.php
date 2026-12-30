@@ -2,6 +2,8 @@
 
 namespace App\Domains\Cms\Http;
 
+use App\Domains\Cms\AccountMails;
+use App\Domains\Cms\OwnerCheck;
 use App\Domains\Cms\User;
 use App\Domains\Contact\MailQueue;
 use App\Domains\Mail\GraphSetup;
@@ -18,11 +20,17 @@ final readonly class GraphSetupController
 
     public function __construct(private GraphSetup $setup) {}
 
-    public function start(Request $request, #[CurrentUser] User $user): JsonResponse
+    /** Whoever connects another Microsoft 365 gets all mail of the site, so an open session is not enough. */
+    public function start(Request $request, #[CurrentUser] User $user, OwnerCheck $owner, AccountMails $mails): JsonResponse
     {
         $request->validate(['sender' => ['required', 'string', 'email:rfc,filter', 'max:255', 'regex:'.GraphSetup::PLAIN_ADDRESS], 'reach' => ['required', 'in:all,sender']], attributes: ['sender' => 'mailbox van de afzender', 'reach' => 'mag mailen vanuit']);
+        $owner->check($request, $user);
         try {
-            return response()->json(['login' => $this->setup->start($user->id, $request->string('sender')->toString(), $request->input('reach') === 'sender')]);
+            $login = $this->setup->start($user->id, $request->string('sender')->toString(), $request->input('reach') === 'sender');
+            // Now, because later the mail would go through the new connection.
+            $mails->connecting($user);
+
+            return response()->json(['login' => $login]);
         } catch (MailFailed $failed) {
             return response()->json(['error' => $failed->getMessage()]);
         }

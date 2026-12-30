@@ -34,7 +34,21 @@ onMounted(async () => {
     iframe_aria_text: props.label,
     // Addresses stay as they were typed.
     convert_urls: false,
+    // A photo in a text is loaded again with every visit, and keeps the place where it was made.
+    paste_data_images: false,
     init_instance_callback: (instance) => {
+      instance.on('paste', ({ clipboardData }) => {
+        const isPhoto = [...(clipboardData?.files ?? [])].some((file) =>
+          file.type.startsWith('image/'),
+        )
+        // Text from Word comes with a picture of itself.
+        if (!isPhoto || clipboardData?.types.includes('text/html')) return
+        instance.notificationManager.open({
+          text: "Een foto plakken kan hier niet. Voeg hem toe bij de foto's.",
+          type: 'warning',
+          timeout: 8000,
+        })
+      })
       // Not on "init": then the editor has only tidied the HTML.
       instance.on('change input undo redo', () => {
         model.value = instance.getContent()

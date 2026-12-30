@@ -2,6 +2,7 @@
 import { onBeforeUnmount, ref } from 'vue'
 import { router, useHttp } from '@inertiajs/vue3'
 import type { Connection } from '../model'
+import OwnerCheck from './OwnerCheck.vue'
 import UiAlert from './ui/UiAlert.vue'
 import UiButton from './ui/UiButton.vue'
 import UiCard from './ui/UiCard.vue'
@@ -28,12 +29,17 @@ const reaches = [
   { value: 'all', label: 'Elke mailbox in Microsoft 365' },
   { value: 'sender', label: 'Alleen deze mailbox' },
 ]
-const start = useHttp<{ sender: string; reach: string }, Answer>({
+const start = useHttp<
+  { sender: string; reach: string; own_password: string; code: string },
+  Answer
+>({
   sender: props.connection.sender,
   reach:
     props.connection.limited || props.connection.waiting || props.connection.oldPermission
       ? 'sender'
       : 'all',
+  own_password: '',
+  code: '',
 })
 const ask = useHttp<Record<string, never>, Answer>({})
 const login = ref<Login | null>(null)
@@ -57,6 +63,8 @@ async function connect(): Promise<void> {
   try {
     const { login: started, error: refused } = await start.post(props.connection.path)
     if (mine !== round) return
+    start.own_password = ''
+    start.code = ''
     if (!started) throw new Error(refused)
     login.value = started
     const end = Date.now() + started.seconds * 1000
@@ -153,6 +161,12 @@ onBeforeUnmount(() => {
           jullie Microsoft 365.</UiAlert
         >
       </details>
+      <OwnerCheck
+        v-if="!login"
+        v-model:password="start.own_password"
+        v-model:code="start.code"
+        :errors="start.errors"
+      />
       <div v-if="login" class="login" role="status">
         <p>
           Open

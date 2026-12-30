@@ -60,6 +60,7 @@ Route::middleware(['auth', RequireMfa::class.':setup'])->group(function (): void
 Route::middleware(['auth', RequireMfa::class])->group(function (): void {
     Route::delete('/gebruikers/{id}/mfa', [MfaController::class, 'removeOfColleague'])->where('id', '[0-9]{1,9}');
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/sessie', [LoginController::class, 'alive']);
     Route::get(VisitFiguresController::PATH, VisitFiguresController::class);
     Route::get(SettingsController::PATH, [SettingsController::class, 'contact']);
     Route::post(SettingsController::PATH, [SettingsController::class, 'saveContact']);

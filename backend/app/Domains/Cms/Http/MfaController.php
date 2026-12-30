@@ -4,7 +4,7 @@ namespace App\Domains\Cms\Http;
 
 use App\Domains\Cms\AccountMails;
 use App\Domains\Cms\Mfa;
-use App\Domains\Cms\OwnPassword;
+use App\Domains\Cms\OwnerCheck;
 use App\Domains\Cms\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -25,7 +25,7 @@ final readonly class MfaController
     /** Shows the recovery codes on the next screen, and only there. */
     private const string SHOW_CODES = 'mfa_show_codes';
 
-    public function __construct(private Mfa $mfa, private AccountMails $mails) {}
+    public function __construct(private Mfa $mfa, private OwnerCheck $owner, private AccountMails $mails) {}
 
     /** @return array{enabled: bool, recoveryLeft: int, setup: array{qr: string, key: string}|null, codes: list<string>|null} */
     public function props(Request $request, User $user): array
@@ -43,7 +43,7 @@ final readonly class MfaController
     /** Also for another phone: the old app works until the new one is confirmed. */
     public function start(Request $request, #[CurrentUser] User $user): RedirectResponse
     {
-        $this->confirmUser($request, $user);
+        $this->owner->check($request, $user, 'current_password');
         $request->session()->put(self::SETUP, Crypt::encryptString($this->mfa->newSecret()));
 
         return redirect(AccountController::PATH);
@@ -81,7 +81,7 @@ final readonly class MfaController
     public function renewCodes(Request $request, #[CurrentUser] User $user): RedirectResponse
     {
         abort_unless($user->hasMfa(), 403);
-        $this->confirmUser($request, $user);
+        $this->owner->check($request, $user, 'current_password');
         $this->mfa->renewRecoveryCodes($user);
 
         return redirect(AccountController::PATH)->with(self::SHOW_CODES, true);
@@ -91,25 +91,13 @@ final readonly class MfaController
     {
         abort_if($id === $user->id, 403);
         $colleague = User::query()->findOrFail($id);
-        $this->confirmUser($request, $user, 'own_password');
+        $this->owner->check($request, $user);
         $colleague->removeMfa();
         $colleague->unlinkMicrosoft();
         $colleague->save();
         $this->mails->changed($colleague, "{$user->name} heeft MFA van je account uitgezet. Een gekoppeld Microsoft-account is ontkoppeld.");
 
         return back()->with('status', "MFA van {$colleague->name} is uitgezet en een Microsoft-account is ontkoppeld. Bij de volgende keer inloggen wordt het opnieuw ingesteld.");
-    }
-
-    /** An open session is not enough to change how somebody signs in: that takes the password and, when there is one, a code. */
-    public function confirmUser(Request $request, User $user, string $password = 'current_password'): void
-    {
-        $request->validate([
-            $password => ['required', new OwnPassword],
-            'code' => [$user->hasMfa() ? 'required' : 'nullable', 'string', 'max:50'],
-        ]);
-        if ($user->hasMfa()) {
-            $this->mfa->check($user, $request->string('code')->toString());
-        }
     }
 
     private function setup(Request $request): ?string

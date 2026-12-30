@@ -209,7 +209,7 @@ final class ContactTest extends TestCase
         $this->get('/contact/index')->assertInertia(static fn (AssertableInertia $page) => $page->where('rows.0.cells.name', 'Test Bezoeker')->where('createPath', null));
         $this->delete("/contact/{$request->id}/destroy")->assertRedirect('/contact/index');
         Storage::disk('local')->assertExists((string) $request->photo);
-        $this->post('/archief/verwijderen', ['items' => ["inzending:{$request->id}"]])->assertRedirect();
+        $this->post('/archief/verwijderen', ['items' => ["inzending:{$request->id}"], 'own_password' => 'geheim-wachtwoord'])->assertSessionHasNoErrors();
         Storage::disk('local')->assertMissing((string) $request->photo);
         $this->assertSame(0, ContactRequest::query()->count());
     }
@@ -291,7 +291,7 @@ final class ContactTest extends TestCase
         $this->actingAs($this->user());
         $settings = app(Settings::class);
         $settings->save([Settings::CLIENT_SECRET => 'heel-geheim', Settings::CLIENT_ID => 'client', Settings::SENDER => 'info@example.com']);
-        $values = [Settings::RECIPIENTS => "een@example.com\ntwee@example.com", Settings::SEND_COPY => ''];
+        $values = [Settings::RECIPIENTS => "een@example.com\ntwee@example.com", Settings::SEND_COPY => '', 'own_password' => 'geheim-wachtwoord'];
         $this->post('/instellingen', [...$values, Settings::CLIENT_SECRET => 'anders', Settings::CLIENT_ID => 'anders', Settings::SENDER => 'anders@example.com'])->assertSessionHasNoErrors();
 
         $this->assertSame(['heel-geheim', 'client', 'info@example.com'], [$settings->get(Settings::CLIENT_SECRET), $settings->get(Settings::CLIENT_ID), $settings->get(Settings::SENDER)]);
@@ -308,7 +308,7 @@ final class ContactTest extends TestCase
     {
         $this->actingAs($this->user());
         $this->post('/instellingen/metingen', [Settings::ANALYTICS_ID => 'G-ABC123', Settings::RECIPIENTS => 'anders@example.com'])->assertSessionHasNoErrors();
-        $this->post('/instellingen', [Settings::RECIPIENTS => 'een@example.com', Settings::ANALYTICS_ID => 'G-ANDERS'])->assertSessionHasNoErrors();
+        $this->post('/instellingen', [Settings::RECIPIENTS => 'een@example.com', Settings::ANALYTICS_ID => 'G-ANDERS', 'own_password' => 'geheim-wachtwoord'])->assertSessionHasNoErrors();
 
         $settings = app(Settings::class);
         $this->assertSame(['G-ABC123', ['een@example.com']], [$settings->get(Settings::ANALYTICS_ID), $settings->recipients()]);

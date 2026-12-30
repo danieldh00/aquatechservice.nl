@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Head, router } from '@inertiajs/vue3'
+import { Head, router, useForm } from '@inertiajs/vue3'
 import type { Option, Pages, Row } from '../model'
-import { askDelete } from '../components/ui/ask-confirm'
 import DataTable from '../components/DataTable.vue'
 import ListFilters from '../components/ListFilters.vue'
+import OwnerCheck from '../components/OwnerCheck.vue'
 import SelectionBar from '../components/SelectionBar.vue'
 import TablePager from '../components/TablePager.vue'
 import UiButton from '../components/ui/UiButton.vue'
+import UiDialog from '../components/ui/UiDialog.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
 
 /** What was deleted in the CMS: put it back, or delete it for good. */
@@ -51,10 +52,10 @@ function show(page = 1): void {
   router.get(props.path, query, { preserveState: true })
 }
 
-function send(action: 'terugzetten' | 'verwijderen', items: Row['id'][]): void {
+function restore(items: Row['id'][]): void {
   busy.value = true
   router.post(
-    `${props.path}/${action}`,
+    `${props.path}/terugzetten`,
     { items },
     {
       preserveScroll: true,
@@ -65,9 +66,29 @@ function send(action: 'terugzetten' | 'verwijderen', items: Row['id'][]): void {
   )
 }
 
-async function destroy(items: Row['id'][], what: string): Promise<void> {
-  const text = "Ook de foto's die erbij horen gaan weg."
-  if (await askDelete(what, text, 'definitief verwijderen')) send('verwijderen', items)
+/** What the dialog is about to delete for good; null when it is closed. */
+const deleting = ref<string | null>(null)
+const deletion = useForm<{ items: Row['id'][]; own_password: string; code: string }>({
+  items: [],
+  own_password: '',
+  code: '',
+})
+
+function ask(items: Row['id'][], what: string): void {
+  deletion.reset()
+  deletion.clearErrors()
+  deletion.items = items
+  deleting.value = what
+}
+
+function destroy(): void {
+  deletion.post(`${props.path}/verwijderen`, {
+    preserveScroll: true,
+    onSuccess: () => {
+      deleting.value = null
+      deletion.reset()
+    },
+  })
 }
 </script>
 
@@ -84,13 +105,13 @@ async function destroy(items: Row['id'][], what: string): Promise<void> {
   />
 
   <SelectionBar :active="selected.length > 0">
-    <UiButton :disabled="selected.length === 0 || busy" @click="send('terugzetten', selected)">{{
+    <UiButton :disabled="selected.length === 0 || busy" @click="restore(selected)">{{
       selected.length === 0 ? 'Selectie terugzetten' : `${count} terugzetten`
     }}</UiButton>
     <UiButton
       variant="danger"
       :disabled="selected.length === 0 || busy"
-      @click="destroy(selected, count)"
+      @click="ask(selected, count)"
       >{{
         selected.length === 0
           ? 'Selectie definitief verwijderen'
@@ -100,14 +121,34 @@ async function destroy(items: Row['id'][], what: string): Promise<void> {
   </SelectionBar>
   <DataTable v-model:selected="selected" label="Archief" :columns="columns" :rows="rows" selectable>
     <template #actions="{ row }">
-      <UiButton :disabled="busy" @click="send('terugzetten', [row.id])">Terugzetten</UiButton>
+      <UiButton :disabled="busy" @click="restore([row.id])">Terugzetten</UiButton>
       <UiButton
         variant="danger"
         :disabled="busy"
-        @click="destroy([row.id], String(row.cells.name ?? 'Item'))"
+        @click="ask([row.id], String(row.cells.name ?? 'Item'))"
         >Definitief verwijderen</UiButton
       >
     </template>
   </DataTable>
   <TablePager :pages="pages" @go="show" />
+  <UiDialog
+    :open="deleting !== null"
+    :title="`${deleting ?? ''} definitief verwijderen`"
+    @update:open="deleting = null"
+  >
+    <form id="delete-for-good" class="stack" novalidate @submit.prevent="destroy">
+      <p>Ook de foto's die erbij horen gaan weg. Dit is niet terug te draaien.</p>
+      <OwnerCheck
+        v-model:password="deletion.own_password"
+        v-model:code="deletion.code"
+        :errors="deletion.errors"
+      />
+    </form>
+    <template #actions>
+      <UiButton @click="deleting = null">Annuleren</UiButton>
+      <UiButton type="submit" form="delete-for-good" variant="danger" :busy="deletion.processing"
+        >Definitief verwijderen</UiButton
+      >
+    </template>
+  </UiDialog>
 </template>
