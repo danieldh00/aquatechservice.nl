@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
-import { MENU, PHONE } from '../site/company'
+import { MENU, useCompany } from '../site/company'
 import MobileMenu from './MobileMenu.vue'
 
 const { path } = defineProps<{
@@ -8,6 +8,7 @@ const { path } = defineProps<{
   path: string
 }>()
 
+const company = useCompany()
 const mobileMenu = useTemplateRef('mobileMenu')
 
 /** Whether the page belongs to this menu item. Project pages belong to Projecten; location pages to no item. */
@@ -20,7 +21,7 @@ function isActive(item: string): boolean {
 <template>
   <div class="topbar animate__animated animate__fadeInDown">
     <div class="topbar_inner">
-      <a :href="`tel:${PHONE}`" class="item">
+      <a :href="`tel:${company.tel}`" class="item">
         <i class="fa-solid fa-phone-volume"></i>
         <p>Direct een afspraak maken?</p>
       </a>

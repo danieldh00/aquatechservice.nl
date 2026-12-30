@@ -64,6 +64,8 @@ Route::middleware(['auth', RequireMfa::class])->group(function (): void {
     Route::get(VisitFiguresController::PATH, VisitFiguresController::class);
     Route::get(SettingsController::PATH, [SettingsController::class, 'contact']);
     Route::post(SettingsController::PATH, [SettingsController::class, 'saveContact']);
+    Route::get(SettingsController::COMPANY, [SettingsController::class, 'company']);
+    Route::post(SettingsController::COMPANY, [SettingsController::class, 'saveCompany']);
     Route::get(SettingsController::MEASURING, [SettingsController::class, 'measuring']);
     Route::post(SettingsController::MEASURING, [SettingsController::class, 'saveMeasuring']);
     Route::get(TurnstileController::PATH, [TurnstileController::class, 'show']);

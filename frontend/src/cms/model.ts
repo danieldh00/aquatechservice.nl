@@ -26,7 +26,16 @@ export interface FormField {
   name: string
   label: string
   type:
-    'text' | 'textarea' | 'html' | 'image' | 'number' | 'select' | 'slug' | 'checkbox' | 'password'
+    | 'text'
+    | 'textarea'
+    | 'html'
+    | 'image'
+    | 'number'
+    | 'select'
+    | 'slug'
+    | 'checkbox'
+    | 'password'
+    | 'links'
   /** Fields with the same section share a card that folds; '' is the open card at the top. */
   section: string
   hint: string | null

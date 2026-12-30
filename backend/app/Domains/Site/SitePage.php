@@ -6,13 +6,15 @@ namespace App\Domains\Site;
  * One public page, ready to draw: the Vue component, its data and what belongs in <head>.
  *
  * The shape of $props per component is in frontend/src/site/model.ts.
+ *
+ * @phpstan-import-type Company from CompanyDetails
  */
 final readonly class SitePage
 {
     /**
      * @param  array<string, mixed>  $props
      * @param  array{title: string, description: string|null, keywords: string|null, author: string|null}  $seo
-     * @param  array{services: list<array{path: string, label: string}>, locations: list<array{path: string, label: string}>}  $footer
+     * @param  array{company: Company, services: list<array{path: string, label: string}>, locations: list<array{path: string, label: string}>}  $footer
      */
     public function __construct(
         public string $component,

@@ -50,6 +50,22 @@ export interface ImageBlock {
   text: RichText
 }
 
+/** What can be set under Instellingen, Footer en bedrijfsgegevens (CompanyDetails.php). */
+export interface Company {
+  /** As people write it, and as a phone dials it. */
+  phone: string
+  tel: string
+  email: string
+  street: string
+  postcode: string
+  city: string
+  kvk: string
+  /** Only the accounts that are filled in. */
+  social: { icon: string; name: string; url: string }[]
+  pages: Link[]
+  documents: Link[]
+}
+
 /** What every page gets, for <head> and the footer. */
 export type SharedProps = PageProps & {
   seo: {
@@ -59,7 +75,7 @@ export type SharedProps = PageProps & {
     author: string | null
     canonical: string
   }
-  footer: { services: Link[]; locations: Link[] }
+  footer: { company: Company; services: Link[]; locations: Link[] }
 }
 
 /** The homepage and the location pages. */

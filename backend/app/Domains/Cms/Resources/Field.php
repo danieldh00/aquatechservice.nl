@@ -8,7 +8,7 @@ use App\Domains\Cms\Images;
 final readonly class Field
 {
     /**
-     * @param  'text'|'textarea'|'html'|'image'|'number'|'select'|'slug'|'checkbox'|'password'  $type
+     * @param  'text'|'textarea'|'html'|'image'|'number'|'select'|'slug'|'checkbox'|'password'|'links'  $type
      * @param  list<mixed>  $rules
      * @param  array<int|string, string>  $options  Choices of a select, by value
      * @param  bool  $saved  False when it is only checked and no column of the item
@@ -33,6 +33,12 @@ final readonly class Field
     public static function textarea(string $name, string $label, bool $required = false, string $section = '', ?string $hint = null): self
     {
         return new self($name, $label, 'textarea', ['string', 'max:20000'], $section, $hint, $required);
+    }
+
+    /** A list of links, as text with one per line: "text | address". */
+    public static function links(string $name, string $label, string $section = '', ?string $hint = null): self
+    {
+        return new self($name, $label, 'links', ['string', 'max:5000'], $section, $hint, true);
     }
 
     public static function html(string $name, string $label): self

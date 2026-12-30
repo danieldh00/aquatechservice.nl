@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { DOCUMENTS } from '../site/company'
+import { computed, onMounted, ref } from 'vue'
+import { useCompany } from '../site/company'
 import { useMeasuring } from '../site/measuring'
 
 /** Asks whether the site may measure the visit. Refusing is as easy as agreeing. */
 const { asking, choice, services, start, answer } = useMeasuring()
-const privacy = DOCUMENTS.find((document) => document.label === 'Privacyverklaring')
+const company = useCompany()
+/** The admin does not let anybody take this link away (CompanyForm.php). */
+const privacy = computed(() => company.value.documents.find(({ label }) => /privacy/i.test(label)))
 
 const more = ref(false)
 

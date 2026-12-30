@@ -26,16 +26,11 @@ class StructuredDataTest extends TestCase
         $this->assertSame('WebSite', $website['@type']);
         $this->assertSame($company, $this->graph('/over-ons')[0]);
 
-        // The same facts as the visitor sees.
-        $footer = file_get_contents(base_path('../frontend/src/components/SiteFooter.vue'))
-            .file_get_contents(base_path('../frontend/src/site/company.ts'));
-        foreach (['address.streetAddress', 'address.postalCode', 'address.addressLocality', 'identifier.value', 'email', 'sameAs.0'] as $key) {
-            $value = data_get($company, $key);
-            $this->assertIsString($value);
-            $this->assertStringContainsString($value, $footer);
-        }
-        $this->assertIsString($company['telephone']);
-        $this->assertStringContainsString(str_replace('+31', '0', $company['telephone']), $footer);
+        // CompanyDetailsTest changes these and compares them with what a visitor sees.
+        $this->assertSame(['+31647212019', 'info@aquatechservice.nl', 'Oenenburgweg 218', '8072 GP', 'Nunspeet', '88438252', ['https://www.instagram.com/hvtberegening/']], [
+            $company['telephone'], $company['email'], data_get($company, 'address.streetAddress'), data_get($company, 'address.postalCode'),
+            data_get($company, 'address.addressLocality'), data_get($company, 'identifier.value'), $company['sameAs'],
+        ]);
     }
 
     public function test_a_service_and_a_place(): void

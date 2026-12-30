@@ -80,6 +80,33 @@ final class Settings
     /** When the site updates by itself (App\Domains\Updates\UpdateWindow); the update script reads it from the database. */
     public const string UPDATE_WINDOW = 'update_window';
 
+    /** What the header, the footer and the contact block show of the company (App\Domains\Site\CompanyDetails). */
+    public const string PHONE = 'company_phone';
+
+    public const string EMAIL = 'company_email';
+
+    public const string STREET = 'company_street';
+
+    public const string POSTCODE = 'company_postcode';
+
+    public const string CITY = 'company_city';
+
+    public const string KVK = 'company_kvk';
+
+    /** Addresses of the accounts, and a phone number for WhatsApp; '' for none. */
+    public const string INSTAGRAM = 'social_instagram';
+
+    public const string FACEBOOK = 'social_facebook';
+
+    public const string LINKEDIN = 'social_linkedin';
+
+    public const string WHATSAPP = 'social_whatsapp';
+
+    /** Links in the footer, one per line: "text | address". */
+    public const string FOOTER_PAGES = 'footer_pages';
+
+    public const string FOOTER_DOCUMENTS = 'footer_documents';
+
     private const array DEFAULTS = [
         self::SUBJECT => 'Nieuwe aanvraag via aquatechservice.nl',
         self::SEND_COPY => '1',
@@ -87,6 +114,15 @@ final class Settings
         self::COPY_TEXT => 'Bedankt voor uw aanvraag. Wij nemen zo snel mogelijk contact met u op.',
         // The account of the old site.
         self::ANALYTICS_ID => 'G-2NH9WDVCWF',
+        self::PHONE => '06-47212019',
+        self::EMAIL => 'info@aquatechservice.nl',
+        self::STREET => 'Oenenburgweg 218',
+        self::POSTCODE => '8072 GP',
+        self::CITY => 'Nunspeet',
+        self::KVK => '88438252',
+        self::INSTAGRAM => 'https://www.instagram.com/hvtberegening/',
+        self::FOOTER_PAGES => "Home | /\nOver ons | /over-ons\nDiensten | /diensten\nContact | /contact\nSitemap | /sitemap",
+        self::FOOTER_DOCUMENTS => "Algemene voorwaarden | /pdf/algemene-voorwaarden-aquatech-service.pdf\nPrivacyverklaring | /pdf/privacyverklaring-aquatech-service.pdf",
     ];
 
     /** Never shown again after saving, and encrypted in the database. */
