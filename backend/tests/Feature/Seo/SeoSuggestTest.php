@@ -201,6 +201,14 @@ final class SeoSuggestTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_a_kept_proposal_for_a_photo_cannot_be_asked_without_end_either(): void
+    {
+        foreach (range(1, 20) as $ignored) {
+            $this->postJson('/project/cms/images/voorstel')->assertUnprocessable();
+        }
+        $this->postJson('/project/cms/images/voorstel')->assertTooManyRequests();
+    }
+
     public function test_one_question_at_a_time_so_that_the_site_keeps_its_workers(): void
     {
         $this->useKey();
