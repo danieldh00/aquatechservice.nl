@@ -4,11 +4,14 @@ import { shrinkPhoto, smallPhoto } from './shrink-photo'
 /** What the browser makes of a photo, which jsdom cannot. */
 let width = 4000
 let result: { size: number; type?: string } | null = { size: 10 }
+/** Size of a WebP by its longest side, for a photo that is hard to make smaller. */
+let webpSize: ((side: number) => number) | null = null
 let decoded: () => Promise<void> = () => Promise.resolve()
 
 beforeEach(() => {
   width = 4000
   result = { size: 10 }
+  webpSize = null
   decoded = () => Promise.resolve()
   vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: vi.fn() })
   vi.stubGlobal(
@@ -30,7 +33,8 @@ beforeEach(() => {
     type,
   ) {
     sizes.push([this.width, this.height])
-    done(result && new Blob(['x'.repeat(result.size)], { type: result.type ?? type }))
+    const size = webpSize?.(this.width) ?? result?.size
+    done(result && new Blob(['x'.repeat(size ?? 0)], { type: result.type ?? type }))
   })
 })
 afterEach(() => {
@@ -49,22 +53,44 @@ test('a photo of a phone becomes a small JPEG', async () => {
   expect(sizes).toEqual([[2000, 1000]])
 })
 
-test('in the admin a PNG or WebP keeps its kind, for a transparent background', async () => {
+test('for the site every photo becomes a WebP', async () => {
   for (const type of ['image/png', 'image/webp', 'image/jpeg']) {
     const small = await smallPhoto(photo(type), true)
-    expect([small.name, small.type]).toEqual(['tuin.foto.png', type])
+    expect([small.name, small.type]).toEqual([
+      type === 'image/webp' ? 'tuin.foto.png' : 'tuin.foto.webp',
+      'image/webp',
+    ])
   }
+})
+
+test('a browser that cannot make a WebP keeps the kind', async () => {
   // Safari makes a PNG when it is asked for a WebP.
   result = { size: 10, type: 'image/png' }
+  expect((await smallPhoto(photo('image/png'), true)).type).toBe('image/png')
   const webp = photo('image/webp')
   expect(await smallPhoto(webp, true)).toBe(webp)
+})
+
+test('it gets smaller until it is light enough, and no further than needed', async () => {
+  webpSize = (side) => side * 200
+  expect((await smallPhoto(photo('image/webp'), true)).size).toBe(280_000)
+  expect(sizes.map(([side]) => side)).toEqual([2000, 2000, 1600, 1400])
+  // Never light enough: the lightest there is.
+  webpSize = (side) => side * 400
+  expect((await smallPhoto(photo('image/webp'), true)).size).toBe(400_000)
+})
+
+test('a WebP that moves stays as it is', async () => {
+  const head = 'RIFF\0\0\0\0WEBPVP8X\0\0\0\0\x02'
+  const moving = new File([head + 'x'.repeat(600_000)], 'a.webp', { type: 'image/webp' })
+  expect(await smallPhoto(moving, true)).toBe(moving)
 })
 
 test('what is small enough, no photo, or does not get smaller stays as it is', async () => {
   const gif = photo('image/gif')
   expect(await smallPhoto(gif, true)).toBe(gif)
   width = 1500
-  const small = photo('image/jpeg', 400_000)
+  const small = photo('image/jpeg', 200_000)
   expect(await smallPhoto(small, true)).toBe(small)
   expect(sizes).toEqual([])
 

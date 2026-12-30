@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
 /**
- * Lets AI write a proposal for what the tips of a page ask for. Only the stored content of that page goes to Anthropic.
+ * Lets AI write a proposal for what the tips of a page ask for. Only the stored content of that page goes to Anthropic, with its photos
+ * that need an alt text.
  * Nothing is saved: the user reads a proposal, puts it in the form and saves that. The answer counts as untrusted text.
  *
  * @phpstan-type Suggestion array{title: string, description: string, alts: list<array{place: string, number: int, text: string}>, questions: list<string>, dropped: bool}
@@ -30,6 +31,9 @@ final readonly class SeoSuggester
     private const int MAX_IMAGE = 4_000_000;
 
     private const int DAYS_KEPT = 30;
+
+    /** In seconds: longer than ClaudeApi waits. After a crash the next question can start then. */
+    private const int LONGEST = 70;
 
     /** What a tip asks for. A tip that is not here has no text as its answer. */
     private const array ASKS = [
@@ -56,6 +60,11 @@ final readonly class SeoSuggester
         TEXT;
 
     public function __construct(private ContentPages $content, private SeoTips $tips, private ClaudeApi $claude) {}
+
+    public function isReady(): bool
+    {
+        return $this->claude->isReady();
+    }
 
     /** @return array{path: string, ready: bool}|null Null when AI has nothing to add to the tips. */
     public function offer(Model $item): ?array
@@ -86,6 +95,40 @@ final readonly class SeoSuggester
             throw new AiFailed('De foto\'s zonder alt-tekst zijn niet geschikt om mee te sturen. Beschrijf ze zelf.');
         }
 
+        return $this->write($page, $asks, $images, $again);
+    }
+
+    /**
+     * A proposal for the alt text of one photo in the texts of a page.
+     *
+     * @param  string  $path  Inside /storage/
+     *
+     * @throws AiFailed
+     */
+    public function alt(string $key, string $path, bool $again): string
+    {
+        $page = $this->content->find($key) ?? throw new AiFailed('Deze pagina bestaat niet meer.');
+        foreach ($page->texts as ['place' => $place, 'html' => $html]) {
+            if (in_array($path, array_column(TextPhotos::in($html), 'path'), true)) {
+                $photo = $this->photo((string) Images::url($path)) ?? throw new AiFailed('Deze foto is niet geschikt om mee te sturen. Beschrijf hem zelf.');
+                $answer = $this->write($page, ['alts'], [['place' => $place, 'number' => 1, 'source' => ['type' => 'base64', ...$photo]]], $again);
+
+                return $answer['alts'][0]['text'] ?? throw new AiFailed('De AI gaf geen bruikbaar voorstel. Probeer het opnieuw.');
+            }
+        }
+
+        throw new AiFailed('Deze foto staat niet meer in een tekst van deze pagina.');
+    }
+
+    /**
+     * @param  list<string>  $asks
+     * @param  list<array{place: string, number: int, source: array{type: string, media_type: string, data: string}}>  $images
+     * @return Suggestion
+     *
+     * @throws AiFailed
+     */
+    private function write(ContentPage $page, array $asks, array $images, bool $again): array
+    {
         $question = $this->question($page, $asks);
         $kept = 'seo-ai.'.hash('xxh128', serialize([$this->claude->model(), self::SYSTEM, $question, $images]));
         $known = $again ? null : Cache::get($kept);
@@ -94,14 +137,23 @@ final readonly class SeoSuggester
             return $known;
         }
 
-        // Counted before the answer: a request that fails can cost money too.
-        if (! RateLimiter::attempt('seo-ai', self::PER_DAY, static fn (): bool => true, 86400)) {
-            throw new AiFailed('Er zijn vandaag al '.self::PER_DAY.' voorstellen gevraagd. Morgen kan het weer.');
+        // An answer can take most of a minute, and the site has only a few workers of PHP.
+        $turn = Cache::lock('seo-ai.busy', self::LONGEST);
+        if (! $turn->get()) {
+            throw new AiFailed('Er wordt al een voorstel geschreven. Probeer het zo nog eens.');
         }
-        $answer = $this->claude->ask(self::SYSTEM, [
-            ...array_map(static fn (array $image): array => ['type' => 'image', 'source' => $image['source']], $images),
-            ['type' => 'text', 'text' => $question],
-        ], self::schema());
+        try {
+            // Counted before the answer: a request that fails can cost money too.
+            if (! RateLimiter::attempt('seo-ai', self::PER_DAY, static fn (): bool => true, 86400)) {
+                throw new AiFailed('Er zijn vandaag al '.self::PER_DAY.' voorstellen gevraagd. Morgen kan het weer.');
+            }
+            $answer = $this->claude->ask(self::SYSTEM, [
+                ...array_map(static fn (array $image): array => ['type' => 'image', 'source' => $image['source']], $images),
+                ['type' => 'text', 'text' => $question],
+            ], self::schema());
+        } finally {
+            $turn->release();
+        }
         $suggestion = $this->clean($answer, $asks, $images, $this->material($page));
         Cache::put($kept, $suggestion, now()->addDays(self::DAYS_KEPT));
 

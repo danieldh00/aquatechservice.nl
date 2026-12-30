@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { PhotoPage, SitePhoto } from './model'
-import { filterIn, findPhotos, sizeOf } from './photos'
+import { canBeLighter, filterIn, findPhotos, sizeOf } from './photos'
 
 const page = (label: string, alt: string | null, noAlt = false): PhotoPage => ({
   key: 'pages:1',
@@ -16,6 +16,8 @@ const photo = (name: string, ...pages: PhotoPage[]): SitePhoto => ({
   url: `/storage/images/1767100000_${name}`,
   size: 48_163,
   pages,
+  heavy: false,
+  originalSize: null,
 })
 const photos = [
   photo('pomp.webp', page('Bronpomp vervangen', '', true), page('Contact', 'Een pomp')),
@@ -44,4 +46,15 @@ test('the filter comes from the address', () => {
 test('the size', () => {
   expect(sizeOf(photo('a.png'))).toBe('48 kB')
   expect(sizeOf({ ...photo('a.png'), size: null })).toBe('Bestand ontbreekt')
+})
+
+test('what can be made lighter', () => {
+  const heavy = { ...photo('tuin.jpg', page('Over ons', null)), size: 412_000, heavy: true }
+  expect(names([...photos, heavy, { ...heavy, pages: [] }], 'zwaar', '')).toEqual(['tuin.jpg'])
+  expect(canBeLighter(heavy)).toBe(true)
+  expect(canBeLighter({ ...heavy, heavy: false })).toBe(false)
+  expect(canBeLighter({ ...heavy, path: 'images/1_a.GIF' })).toBe(false)
+  const done = { ...heavy, originalSize: 952_443 }
+  expect(canBeLighter(done)).toBe(false)
+  expect(sizeOf(done)).toBe('412 kB, was 952 kB')
 })

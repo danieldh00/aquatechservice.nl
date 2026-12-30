@@ -246,7 +246,7 @@ final readonly class SeoTips
                     }
                 } elseif (($this->links->target($source, $page->path ?? '/')['state'] ?? 'ok') === 'broken') {
                     $tips[] = $this->tip(Check::MissingImage, $place, "{$name} ({$source}) is er niet.");
-                } elseif (($path = TextPhotos::path($source)) !== null && intdiv($this->files->size("storage/{$path}") ?? 0, 1000) >= Rules::LARGE_IMAGE_KB) {
+                } elseif (($path = TextPhotos::path($source)) !== null && Rules::isLarge($this->files->size("storage/{$path}"))) {
                     $tips[] = $this->tip(Check::LargeImage, $place, "{$name} is ".intdiv($this->files->size("storage/{$path}") ?? 0, 1000).' kB.');
                 }
             }
@@ -283,7 +283,7 @@ final readonly class SeoTips
             $size = $this->files->size("storage/{$path}");
             if ($size === null) {
                 $tips[] = $this->tip(Check::MissingImage, $place, basename($path).' is er niet.');
-            } elseif (intdiv($size, 1000) >= Rules::LARGE_IMAGE_KB) {
+            } elseif (Rules::isLarge($size)) {
                 $tips[] = $this->tip(Check::LargeImage, $place, basename($path).' is '.intdiv($size, 1000).' kB.');
             }
         }

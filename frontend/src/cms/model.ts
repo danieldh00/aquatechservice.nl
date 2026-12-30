@@ -187,6 +187,10 @@ export interface SitePhoto {
   /** In bytes; null when the file is not there. */
   size: number | null
   pages: PhotoPage[]
+  /** Whether the SEO tips call it heavy. */
+  heavy: boolean
+  /** In bytes; null for a photo that was not made lighter. */
+  originalSize: number | null
 }
 
 export interface SeoGroup extends SeoCheck {

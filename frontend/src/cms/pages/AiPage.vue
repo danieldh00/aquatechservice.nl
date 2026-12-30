@@ -39,9 +39,10 @@ async function removeKey(): Promise<void> {
   />
   <UiCard title="Wat er gebeurt">
     <p>
-      Alleen als je op de knop drukt, gaat de tekst van die ene pagina naar Anthropic. Aanvragen van
-      bezoekers gaan er nooit heen. Een voorstel wijzigt niets: je vult het zelf in en slaat het op.
-      Je betaalt Anthropic per voorstel; er gaan er hooguit 100 per dag uit.
+      Alleen als je op de knop drukt, gaat de tekst van die ene pagina naar Anthropic, voor een
+      alt-tekst met de foto erbij. Aanvragen van bezoekers gaan er nooit heen. Een voorstel wijzigt
+      niets: je vult het zelf in en slaat het op. Je betaalt Anthropic per voorstel; er gaan er
+      hooguit 100 per dag uit.
     </p>
   </UiCard>
   <form class="stack" novalidate @submit.prevent="save">

@@ -42,6 +42,9 @@ On `/login`, with the screens and the addresses of the old CMS and the look of t
   takes the alt text of the ones in a text. That alt text goes in all texts of that page with this photo (`TextPhotos`).
 - A photo in a text is always a file: the editor uploads one that is pasted, and a migration made files of those that the old CMS kept
   inside the text.
+- The browser of the admin makes a WebP of every photo before the upload (`shrink-photo.ts`), lighter than what the SEO tips call heavy when that
+  can be done; so the server never has to open a large photo. The button Lichter maken at Afbeeldingen does the same with a photo that is
+  there already and shows the new file at every place (`LighterPhoto`). The original stays at its address and can be put back.
 - Under Versie en updates (`App\Domains\Updates`) the server can be asked to look for a new version or to install it; how that
   works is in `vps/README.md`. Without `SITE_UPDATE_PATH`, as in development, the screen only says that it is not set up.
 
@@ -138,8 +141,9 @@ A page whose name does not start with `beregening_` is on no list. The tip "Geen
 the sitemap, at the address that already shows it, or to ignore it (`SitemapChoiceController`, `pages.on_sitemap`).
 
 AI can write a proposal for the title, the description and alt texts (`SeoSuggester`), with the API of Anthropic and the key and
-model from Instellingen, AI-voorstellen. Only when the user clicks, at most 100 times a day, and kept for the same content. Only
-the stored content of that one page goes to Anthropic, never a contact request. The answer is untrusted text: it is cleaned, a
+model from Instellingen, AI-voorstellen. At Afbeeldingen it does so for
+one photo. Only when the user clicks, one at a time, at most 100 times a day, and kept for the same content. Only the stored content of
+that one page goes to Anthropic, with its photos that need an alt text, never a contact request. The answer is untrusted text: it is cleaned, a
 proposal with a number that is not on the page is dropped, and nothing is saved until the user saves the form.
 
 ## Google Search Console
