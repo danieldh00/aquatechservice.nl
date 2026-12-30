@@ -88,6 +88,7 @@ const oldFile = (path) => {
  * The new footer shows the current year. The copy was made in 2026, so the old page has to show the current year too.
  * Two links of the old site had "&" coded twice and went to a page that does not exist; those are repaired.
  * Daniël chose on 2026-12-30 to replace the mail addresses at the old domain; the phone link next to them had a 0 too many.
+ * The same day he had the name of the maker of the old site taken out of the footer.
  */
 const readOldPage = async (path) =>
   (await readFile(oldFile(path), 'utf8'))
@@ -98,6 +99,7 @@ const readOldPage = async (path) =>
     )
     .replaceAll('@hvtberegening.nl', '@aquatechservice.nl')
     .replaceAll('tel:+310647212019', 'tel:+31647212019')
+    .replace(/ - Realisatie door <a [^>]*>V&G Online Marketing<\/a>/, '')
 const address = (origin, path) => origin + encodeURI(path)
 
 /** Runs the task for every item, a few at a time. */
