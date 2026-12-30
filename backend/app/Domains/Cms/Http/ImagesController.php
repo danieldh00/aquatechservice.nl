@@ -106,7 +106,10 @@ final readonly class ImagesController
                 $item->setAttribute($field, TextPhotos::describe($text, $path, $alt));
             }
         }
-        $item->save();
+        // Also saving nothing clears the kept pages.
+        if ($item->isDirty()) {
+            $item->save();
+        }
     }
 
     /** @return array<string, array<string, Place>> By the path of the photo and the key of the page */

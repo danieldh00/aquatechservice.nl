@@ -10,6 +10,7 @@ use App\Domains\Seo\SeoTips;
 use App\Domains\Site\Models\Page;
 use App\Domains\Site\Models\Project;
 use App\Domains\Site\Models\Service;
+use App\Domains\Site\PageCache;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -138,6 +139,32 @@ final class ImagesTest extends TestCase
         $this->post('/project/cms/images/alt', ['key' => ['a'], 'path' => ['b'], 'alt' => ['c']])->assertSessionHasErrors(['key', 'path', 'alt']);
         $this->alt("pages:{$page->id}", 'images/niet-hier.png', 'a')->assertSessionHasNoErrors();
         $this->assertSame('<img src="/storage/'.self::PHOTO.'">', $page->refresh()->text1);
+    }
+
+    public function test_the_same_alt_text_again_keeps_the_pages_and_there_is_a_limit(): void
+    {
+        $page = $this->page('<img src="/storage/'.self::PHOTO.'">');
+        $first = PageCache::version();
+        $this->alt("pages:{$page->id}", self::PHOTO, 'Een pomp')->assertRedirect();
+        $changed = PageCache::version();
+        $this->assertNotSame($first, $changed);
+        for ($i = 2; $i <= 60; $i++) {
+            $this->alt("pages:{$page->id}", self::PHOTO, 'Een pomp')->assertRedirect();
+        }
+        $this->assertSame($changed, PageCache::version());
+
+        $this->alt("pages:{$page->id}", self::PHOTO, 'Te veel')->assertTooManyRequests();
+        $this->assertStringContainsString('alt="Een pomp"', $page->refresh()->text1 ?? '');
+    }
+
+    public function test_a_visitor_cannot_see_or_change_the_photos(): void
+    {
+        $page = $this->page('<img src="/storage/'.self::PHOTO.'">');
+        auth()->logout();
+        $this->get('/project/cms/images')->assertRedirect('/login');
+        $this->get('/project/cms/images/lijst')->assertRedirect('/login');
+        $this->alt("pages:{$page->id}", self::PHOTO, 'a')->assertRedirect('/login');
+        $this->assertStringNotContainsString('alt=', $page->refresh()->text1 ?? '');
     }
 
     private function page(string $text): Page
