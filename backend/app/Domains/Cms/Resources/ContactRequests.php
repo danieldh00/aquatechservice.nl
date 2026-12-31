@@ -118,6 +118,7 @@ final class ContactRequests extends Resource
             'origin' => $item->origin(),
             'status' => $item->mailStatus(),
             'error' => $item->mailProblem(),
+            'hub' => $item->hubStatus(),
             'resendPath' => "/contact/mail/{$item->id}",
         ]] : [];
     }

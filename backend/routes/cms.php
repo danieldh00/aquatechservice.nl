@@ -22,6 +22,7 @@ use App\Domains\Cms\Http\UpdateController;
 use App\Domains\Cms\MicrosoftLogin;
 use App\Domains\Cms\Resources\ContactRequests;
 use App\Domains\Cms\Resources\Resource;
+use App\Domains\Contact\HubController;
 use App\Domains\Contact\TurnstileController;
 use App\Domains\Locations\Http\BulkPagesController;
 use App\Domains\Locations\Http\DraftsController;
@@ -79,6 +80,9 @@ Route::middleware(['auth', RequireMfa::class])->group(function (): void {
     Route::post(TokenController::PATH, [TokenController::class, 'store'])->middleware('throttle:10,10,statusmonitor');
     Route::delete(TokenController::PATH, [TokenController::class, 'destroy']);
     Route::get(GraphSetupController::PATH, [SettingsController::class, 'microsoft']);
+    Route::get(HubController::PATH, [HubController::class, 'show']);
+    Route::post(HubController::PATH, [HubController::class, 'save'])->middleware('throttle:10,10');
+    Route::delete(HubController::PATH, [HubController::class, 'remove']);
     Route::get(SettingsController::AI, [SettingsController::class, 'ai']);
     Route::post(SettingsController::AI, [SettingsController::class, 'saveAi']);
     Route::delete(SettingsController::AI, [SettingsController::class, 'removeAiKey']);

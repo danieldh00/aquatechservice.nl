@@ -25,6 +25,13 @@ final class Settings
 
     public const string TURNSTILE_SECRET = 'turnstile_secret';
 
+    /** The AquaTech Hub that gets the requests too (App\Domains\Contact\Hub), and since when. */
+    public const string HUB_ADDRESS = 'hub_address';
+
+    public const string HUB_TOKEN = 'hub_token';
+
+    public const string HUB_SINCE = 'hub_since';
+
     public const string TENANT_ID = 'graph_tenant_id';
 
     public const string CLIENT_ID = 'graph_client_id';
@@ -136,7 +143,7 @@ final class Settings
     ];
 
     /** Never shown again after saving, and encrypted in the database. */
-    public const array SECRETS = [self::CLIENT_SECRET, self::WAITING_CONNECTION, self::AI_KEY, self::SEARCH_KEY, self::CLARITY_TOKEN, self::TURNSTILE_SECRET];
+    public const array SECRETS = [self::CLIENT_SECRET, self::WAITING_CONNECTION, self::AI_KEY, self::SEARCH_KEY, self::CLARITY_TOKEN, self::TURNSTILE_SECRET, self::HUB_TOKEN];
 
     /** @var array<string, string>|null */
     private ?array $saved = null;

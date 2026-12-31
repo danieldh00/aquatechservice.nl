@@ -33,6 +33,7 @@ function resend(): void {
     </template>
     <p>Herkomst: {{ origin ?? 'niet bekend' }}</p>
     <p v-if="error">{{ error }}</p>
+    <p v-if="hub">{{ hub }}</p>
     <a v-if="photo" :href="photo" target="_blank" rel="noopener"
       ><img :src="photo" alt="Foto van de bezoeker"
     /></a>

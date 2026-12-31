@@ -3,6 +3,7 @@
 use App\Domains\Clarity\UpdateCommand as ClarityUpdateCommand;
 use App\Domains\Cms\Http\CmsPage;
 use App\Domains\Cms\MakeUserCommand;
+use App\Domains\Contact\HubCommand;
 use App\Domains\Contact\MailCommand;
 use App\Domains\SearchConsole\UpdateCommand;
 use App\Domains\Settings\Settings;
@@ -39,7 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo('/dashboard');
         $middleware->web(append: [HandleInertiaRequests::class]);
     })
-    ->withCommands([MakeUserCommand::class, UpdateCommand::class, ClarityUpdateCommand::class, PruneCacheCommand::class, MailCommand::class])
+    ->withCommands([MakeUserCommand::class, UpdateCommand::class, ClarityUpdateCommand::class, PruneCacheCommand::class, HubCommand::class, MailCommand::class])
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),

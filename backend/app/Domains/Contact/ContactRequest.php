@@ -18,7 +18,7 @@ class ContactRequest extends Model
     /** The numbers in the old CMS of imported requests that were deleted for good: a new import leaves them out. */
     public const string DELETED_OLD = 'deleted_old_contact_requests';
 
-    protected $casts = ['mailed_at' => 'datetime', 'mail_due_at' => 'datetime', 'mail_attempts' => 'integer'];
+    protected $casts = ['mailed_at' => 'datetime', 'mail_due_at' => 'datetime', 'mail_attempts' => 'integer', 'hub_due_at' => 'datetime', 'hub_attempts' => 'integer'];
 
     protected static function booted(): void
     {
@@ -53,6 +53,16 @@ class ContactRequest extends Model
         return $this->mail_error === null || $this->mailed_at !== null || $this->mail_due_at?->isFuture() !== true
             ? $this->mail_error
             : "{$this->mail_error} Volgende poging: {$this->mail_due_at->timezone('Europe/Amsterdam')->format('d-m-Y H:i')}.";
+    }
+
+    /** For the CMS: the number in the Hub, or why it is not there yet; null when there is nothing to say. */
+    public function hubStatus(): ?string
+    {
+        return match (true) {
+            $this->hub_number !== null => "In de Hub als {$this->hub_number}.",
+            $this->hub_error !== null => "Nog niet in de Hub. {$this->hub_error}",
+            default => null,
+        };
     }
 
     /** For the CMS: whether the mail about this request went out. */

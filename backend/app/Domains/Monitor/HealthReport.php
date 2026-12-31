@@ -17,6 +17,7 @@ final readonly class HealthReport
         'database' => 'De database geeft geen antwoord. Bezoekers zien alleen nog bewaarde pagina\'s.',
         'pagina-opbouw' => 'De server bouwt geen pagina\'s op. De browser doet dat nu.',
         'mail' => 'Een aanvraag wacht langer dan een uur op de mail. Zie het dashboard van het beheer.',
+        'hub' => 'Een aanvraag wacht langer dan een uur op de Hub. Zie Instellingen, AquaTech Hub in het beheer.',
         'achtergrondtaken' => 'De achtergrondtaken lopen niet meer.',
         'back-up' => 'De back-up van de afgelopen nacht is mislukt of niet gemaakt.',
         'back-up-kopie' => 'De kopie van de back-ups buiten de server is de afgelopen nacht niet aangekomen.',
@@ -32,8 +33,8 @@ final readonly class HealthReport
     public function of(array $problems): array
     {
         $checks = [];
-        // Without a database nobody knows whether mails are waiting.
-        foreach (in_array('database', $problems, true) ? array_diff(Health::NAMES, ['mail']) : Health::NAMES as $name) {
+        // Without a database nobody knows whether mails or requests are waiting.
+        foreach (in_array('database', $problems, true) ? array_diff(Health::NAMES, ['mail', 'hub']) : Health::NAMES as $name) {
             $checks[] = in_array($name, $problems, true)
                 ? ['name' => $name, 'status' => in_array($name, self::DOWN, true) ? 'down' : 'degraded', 'detail' => self::DETAILS[$name]]
                 : ['name' => $name, 'status' => 'ok'];
