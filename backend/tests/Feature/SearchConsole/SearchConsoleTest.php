@@ -212,7 +212,7 @@ final class SearchConsoleTest extends TestCase
         $row = static fn (string $name, int $clicks, int $impressions, float $position): array => ['keys' => [$name], 'clicks' => $clicks, 'impressions' => $impressions, 'ctr' => 0.1, 'position' => $position];
         $this->fakeGoogle([
             "{$site}/searchAnalytics/query" => static fn (Request $request): array => match ($request['dimensions'] ?? null) {
-                ['query'] => ['rows' => [$row('beregening', 5, 80, 6.04)]],
+                ['query'] => $request['endDate'] !== '2026-12-26' ? [] : ['rows' => [$row('beregening', 5, 80, 6.04)]],
                 ['page'] => ['rows' => [
                     $row('https://www.aquatechservice.nl/contact', 1, 10, 4),
                     $row('https://aquatechservice.nl/', 3, 20, 2),
@@ -233,7 +233,7 @@ final class SearchConsoleTest extends TestCase
                 ->where('report.from', '29-11-2026')->where('report.until', '26-12-2026')
                 ->where('report.now', ['clicks' => 12, 'impressions' => 340, 'position' => 7.3])
                 ->where('report.before.impressions', 0)
-                ->where('report.queries.0.name', 'beregening')->where('report.queries.0.page', null)->missing('report.searches')
+                ->where('report.queries.0.name', 'beregening')->where('report.queries.0.page', '/diensten/beregening-voor-tuin')->missing('report.searches')
                 ->where('report.pages', [
                     ['name' => '/contact', 'clicks' => 5, 'impressions' => 40, 'position' => 7],
                     ['name' => '/', 'clicks' => 3, 'impressions' => 20, 'position' => 2],
@@ -242,10 +242,10 @@ final class SearchConsoleTest extends TestCase
                 ->where('report.sitemaps.0.read', '28-12-2026')->where('report.sitemaps.0.warnings', 2)));
         // The period before ends the day before this one starts.
         Http::assertSent(static fn (Request $request): bool => ($request['startDate'] ?? null) === '2026-11-01' && $request['endDate'] === '2026-11-28');
-        Http::assertSentCount(7);
+        Http::assertSentCount(8);
 
         $this->get(FiguresController::PATH)->assertInertia(static fn (AssertableInertia $page) => $page->loadDeferredProps(static fn (AssertableInertia $page) => $page->has('report.now')));
-        Http::assertSentCount(7);
+        Http::assertSentCount(8);
     }
 
     /** @param  array<string, mixed>  $error */
@@ -260,7 +260,7 @@ final class SearchConsoleTest extends TestCase
             'oauth2.googleapis.com/*' => Http::response(['access_token' => 'token']),
             self::API.'*' => Http::response(['error' => $error], $status),
         ]);
-        foreach ([7, 14] as $sent) {
+        foreach ([8, 16] as $sent) {
             $this->get(FiguresController::PATH)->assertInertia(static fn (AssertableInertia $page) => $page->loadDeferredProps(
                 static fn (AssertableInertia $page) => $page->where('report.error', static fn (string $message): bool => str_contains($message, $text)),
             ));
