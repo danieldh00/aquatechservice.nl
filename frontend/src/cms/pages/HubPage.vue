@@ -67,7 +67,7 @@ async function turnOff(): Promise<void> {
   <Head title="AquaTech Hub" />
   <UiPageHeader
     title="AquaTech Hub"
-    subtitle="Aanvragen van bezoekers komen ook in de Hub, bij Aanvragen > Aquatechservice."
+    subtitle="Aanvragen van bezoekers komen ook in de Hub, bij Aanvragen > Aquatechservice. De bezoekcijfers staan daar bij Websitecijfers."
   />
   <UiAlert :tone="isOn ? 'success' : 'info'">{{
     isOn ? 'De koppeling staat aan.' : 'De koppeling staat uit.'

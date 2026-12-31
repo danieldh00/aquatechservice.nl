@@ -18,7 +18,7 @@ final readonly class HubController
 {
     public const string PATH = '/instellingen/hub';
 
-    public function __construct(private Settings $settings, private Hub $hub, private HubQueue $queue) {}
+    public function __construct(private Settings $settings, private Hub $hub, private HubQueue $queue, private HubFigures $figures) {}
 
     public function show(): Response
     {
@@ -53,6 +53,7 @@ final readonly class HubController
         // With another token, or on again, the requests that were waiting still go; a first connection starts with the next request.
         $this->settings->save([Settings::HUB_ADDRESS => $address, Settings::HUB_TOKEN => $token, Settings::HUB_SINCE => $since === '' ? now()->toIso8601String() : $since]);
         $this->queue->retryNow();
+        $this->figures->soon();
         if ($old !== $address) {
             $mails->hubConnected($user, (string) parse_url($address, PHP_URL_HOST));
         }
