@@ -17,6 +17,9 @@ final readonly class Hub
     /** The address of the Hub always ends with this. */
     public const string PATH = '/api/site-inquiries/aquatechservice';
 
+    /** Why a request stays here for good; the next attempt gives the same answer. */
+    public const string REFUSED = 'De Hub neemt deze aanvraag niet aan.';
+
     public function __construct(private Settings $settings) {}
 
     public function isOn(): bool
@@ -74,7 +77,7 @@ final readonly class Hub
     {
         return match (true) {
             $answer->status() === 401 => 'De Hub kent het token niet. Maak in de Hub een nieuw token.',
-            $answer->status() === 422 => 'De Hub neemt deze aanvraag niet aan.',
+            $answer->status() === 422 => self::REFUSED,
             $answer->status() === 429 => 'De Hub krijgt nu te veel aanvragen.',
             default => "De Hub geeft een fout ({$answer->status()}).",
         };

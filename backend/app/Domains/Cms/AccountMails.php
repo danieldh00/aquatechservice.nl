@@ -62,6 +62,14 @@ final readonly class AccountMails
         ]);
     }
 
+    public function hubDisconnected(User $by): void
+    {
+        $this->send($this->settings->recipients(), 'De aanvragen gaan niet meer naar de Hub', [
+            "{$by->name} heeft de koppeling met de Hub uitgezet. Aanvragen komen nog wel per mail en in het beheer van de website.",
+            self::NOT_AGREED,
+        ]);
+    }
+
     /** To who gets the requests, through the connection of now. At most one an hour: connecting can take a few tries. */
     public function connecting(User $by): void
     {

@@ -192,7 +192,8 @@ tries the address and the token before it saves them. `aanvragen:doorsturen` run
 on what the Hub does not have yet (`HubQueue`), with the photo. When the Hub is away or restarts, requests wait here and go later: after
 2, 5, 10 and 30 minutes and then every hour, for 45 days. The visitor notices nothing. Each request has its own key and the Hub takes a key
 only once, so an attempt that was cut off gives no second request there. The request in the admin shows its number in the Hub or why it
-is not there, and `/health` says `hub` when one waits for more than an hour. Requests from before the connection are not passed on.
+is not there, and `/health` says `hub` when one waits for more than an hour; one that the Hub refuses is left out there. Requests from before the first connection are not
+passed on, those from while it was turned off are, after a new connection.
 
 `ContactController` limits the forms per visitor and per hour, with a limit of their own for photos. An IPv6 connection counts as
 one visitor (`VisitorNetwork`). nginx only lets large requests through at the addresses with uploads: a new screen with images

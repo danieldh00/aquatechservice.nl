@@ -120,7 +120,10 @@ final class HubTest extends TestCase
         $this->status = 422;
         $this->forward();
         Http::assertSentCount(2);
-        $this->assertSame(2, ContactRequest::query()->where('hub_error', 'De Hub neemt deze aanvraag niet aan.')->count());
+        $this->assertSame(2, ContactRequest::query()->where('hub_error', Hub::REFUSED)->count());
+        // The monitor stays free for a Hub that is away.
+        $this->travel(2)->hours();
+        $this->assertSame(0, app(HubQueue::class)->late());
     }
 
     public function test_only_requests_since_the_connection_go(): void
@@ -133,11 +136,22 @@ final class HubTest extends TestCase
         $this->request()->delete();
         $this->forward();
         Http::assertNothingSent();
-        // Turning it off and on again starts anew.
-        $this->request();
-        app(Settings::class)->save([Settings::HUB_TOKEN => '']);
+    }
+
+    public function test_what_came_in_while_it_was_off_goes_after_a_new_connection(): void
+    {
+        $this->login();
+        $this->status = 422;
+        $this->save()->assertSessionHasNoErrors();
+        $this->delete(HubController::PATH)->assertRedirect();
+        $request = $this->request();
+        $this->travel(1)->hours();
         $this->forward();
-        Http::assertNothingSent();
+        $this->assertNull($request->refresh()->hub_key);
+        $this->save()->assertSessionHasNoErrors();
+        $this->status = 201;
+        $this->forward();
+        $this->assertSame('AV-0007', $request->refresh()->hub_number);
     }
 
     public function test_two_processes_never_take_the_same_request(): void
