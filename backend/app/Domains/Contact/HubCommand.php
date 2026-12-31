@@ -10,13 +10,13 @@ use Throwable;
 
 /** Runs every half a minute in the app container, apart from the mails: neither waits for the other. */
 #[Signature('aanvragen:doorsturen')]
-#[Description('Passes on the requests of the contact form to the Hub')]
+#[Description('Passes on the requests of the contact form and the figures to the Hub')]
 final class HubCommand extends Command
 {
     /** Seconds after which it leaves the rest to the next run. */
     private const int LIMIT = 300;
 
-    public function handle(HubQueue $queue, Hub $hub): int
+    public function handle(HubQueue $queue, Hub $hub, HubFigures $figures): int
     {
         $sent = 0;
         $end = now()->addSeconds(self::LIMIT);
@@ -38,6 +38,8 @@ final class HubCommand extends Command
 
             return self::FAILURE;
         }
+        // After the requests, and whatever goes wrong with the figures is no reason to stop those.
+        rescue($figures->sendWhenDue(...));
         if ($sent > 0) {
             $this->info("{$sent} doorgestuurd.");
         }

@@ -194,6 +194,9 @@ on what the Hub does not have yet (`HubQueue`), with the photo. When the Hub is 
 only once, so an attempt that was cut off gives no second request there. The request in the admin shows its number in the Hub or why it
 is not there, and `/health` says `hub` when one waits for more than an hour; one that the Hub refuses is left out there. Requests from before the first connection are not
 passed on, those from while it was turned off are, after a new connection.
+The same command sends the figures of the site once an hour (`HubFigures`, Melding: TAK-0628): the reports of `Kpis`, the clicks on phone and
+WhatsApp and those of Google, only totals. The Hub shows them and counts nothing itself. A new field goes in the Hub first: it refuses what it
+does not know. When it fails, the next hour sends everything again; the log says so and nothing else depends on it.
 
 `ContactController` limits the forms per visitor and per hour, with a limit of their own for photos. An IPv6 connection counts as
 one visitor (`VisitorNetwork`). nginx only lets large requests through at the addresses with uploads: a new screen with images

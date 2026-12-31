@@ -6,6 +6,7 @@ use App\Domains\Cms\User;
 use App\Domains\Contact\ContactRequest;
 use App\Domains\Contact\Hub;
 use App\Domains\Contact\HubController;
+use App\Domains\Contact\HubFigures;
 use App\Domains\Contact\HubQueue;
 use App\Domains\Settings\Setting;
 use App\Domains\Settings\Settings;
@@ -226,6 +227,8 @@ final class HubTest extends TestCase
 
     private function forward(): void
     {
+        // The figures go along with the same command and have their own test.
+        Cache::put(HubFigures::NEXT, true);
         $this->assertSame(0, Artisan::call('aanvragen:doorsturen'));
     }
 
