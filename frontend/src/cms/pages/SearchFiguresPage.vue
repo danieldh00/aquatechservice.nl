@@ -83,14 +83,20 @@ const promising = computed(() => chances(report.value?.queries ?? []))
           (positie 4 tot 20). Een betere tekst op de pagina erbij kan hier het meest opleveren. De
           grenzen zijn een vuistregel van ons.
         </p>
-        <FiguresTable label="Kansen" name="Zoekopdracht" :rows="promising" />
+        <FiguresTable label="Kansen" name="Zoekopdracht" :queries="promising" :pages="pages" />
       </UiCard>
       <UiCard title="Waarop ze je vinden">
         <p class="hint">
           Zoekopdrachten van maar een paar mensen laat Google weg. De optelsom is daarom lager dan
-          hierboven.
+          hierboven. Verbeteren opent de pagina over die plaats of dat onderwerp. Is die er niet,
+          dan de pagina die Google het vaakst toont.
         </p>
-        <FiguresTable label="Zoekopdrachten" name="Zoekopdracht" :rows="report.queries" />
+        <FiguresTable
+          label="Zoekopdrachten"
+          name="Zoekopdracht"
+          :queries="report.queries"
+          :pages="pages"
+        />
       </UiCard>
       <UiCard title="Pagina's in Google">
         <FiguresTable label="Pagina's" name="Pagina" :rows="report.pages" :pages="pages" />

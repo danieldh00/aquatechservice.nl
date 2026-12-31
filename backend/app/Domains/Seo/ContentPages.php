@@ -177,6 +177,7 @@ final readonly class ContentPages
             images: [...$ownImages, ...$images],
             onSitemap: $page['onSitemap'] ?? null,
             ownAddress: $page['ownAddress'] ?? null,
+            textFields: array_map(static fn (string $field): array => ['name' => $field, 'label' => $labels[$field]], $htmlFields),
         );
     }
 }

@@ -148,6 +148,8 @@ one photo. Only when the user clicks, one at a time, at most 100 times a day, an
 that one page goes to Anthropic, with its photos that need an alt text, never a contact request. The answer is untrusted text: it is cleaned, a
 proposal with a number that is not on the page is dropped, and nothing is saved until the user saves the form.
 
+For the searches of Google it does more, see below: then the searches and the texts of the services go along too.
+
 ## Google Search Console
 `App\Domains\SearchConsole` shows on `/google-cijfers` how the site does in Google: searches, pages, the state of the sitemap and
 which pages are in the index. The figures only need the scope `webmasters.readonly`. Google does not allow the sign-in with a code of
@@ -159,6 +161,13 @@ on the real site, and the file has to stay. When the owner did add the account t
 kept for six hours. Every fifteen minutes the app container runs `search-console:bijwerken` (`UpdateCommand`, only on the real
 site): it submits the sitemap when pages came or went, the only thing the site writes at Google, and asks per page whether it is in
 the index, twice a day and far within the limit of Google of 2000 questions a day. A new property is empty for the first days.
+
+Verbeteren at a search opens the form of the page about its place or subject (`PlaceMatch`), also when Google shows another one, so that the
+page that is there gets better instead of a new one; without such a page the one that Google shows most. There, and on the form of every page, service and
+project, `PageSearches` lists the searches that belong to that page, with the words that are nowhere on it. AI can write a title,
+a description and a new piece of text for them (`SeoSuggester::forSearches`), only with facts from that page and the services. Strangers
+typed those searches, so they are material and never an instruction, and the answer is put in the form as plain text. The browser cannot
+send searches of its own: only those that Google gave go to AI. A page from the page builder gets the text to copy.
 
 ## The contact form
 A sent form is kept in `contact_requests` first. Every half a minute the app container runs `aanvragen:mailen`, that mails what
