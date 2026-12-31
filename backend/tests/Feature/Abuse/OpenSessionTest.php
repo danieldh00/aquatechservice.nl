@@ -141,6 +141,14 @@ final class OpenSessionTest extends TestCase
         $this->assertSame(['ander@example.com'], $this->mailed()[1]);
     }
 
+    public function test_who_gets_the_requests_hears_that_the_hub_is_turned_off(): void
+    {
+        app(Settings::class)->save([Settings::HUB_ADDRESS => 'https://hub.example.com/api/site-inquiries/aquatechservice', Settings::HUB_TOKEN => str_repeat('a', 64)]);
+        $this->delete('/instellingen/hub')->assertRedirect();
+        $this->delete('/instellingen/hub')->assertRedirect();
+        $this->assertSame([['bedrijf@example.com']], $this->mailed());
+    }
+
     public function test_who_gets_the_requests_hears_about_another_connection_at_most_once_an_hour(): void
     {
         for ($i = 0; $i < 4; $i++) {

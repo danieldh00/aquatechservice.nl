@@ -50,7 +50,7 @@ final readonly class HubController
         }
         $old = $this->settings->get(Settings::HUB_ADDRESS);
         $since = $this->settings->get(Settings::HUB_SINCE);
-        // With another token the requests that were waiting still go; a first connection starts with the next request.
+        // With another token, or on again, the requests that were waiting still go; a first connection starts with the next request.
         $this->settings->save([Settings::HUB_ADDRESS => $address, Settings::HUB_TOKEN => $token, Settings::HUB_SINCE => $since === '' ? now()->toIso8601String() : $since]);
         $this->queue->retryNow();
         if ($old !== $address) {
@@ -60,9 +60,13 @@ final readonly class HubController
         return back()->with('status', 'De koppeling werkt en is opgeslagen. Nieuwe aanvragen gaan nu ook naar de Hub.');
     }
 
-    public function remove(): RedirectResponse
+    /** Stops nothing that matters for long: the mails go on, and what comes in meanwhile still goes after a new connection. */
+    public function remove(#[CurrentUser] User $user, AccountMails $mails): RedirectResponse
     {
-        $this->settings->save([Settings::HUB_ADDRESS => '', Settings::HUB_TOKEN => '', Settings::HUB_SINCE => '']);
+        if ($this->hub->isOn()) {
+            $mails->hubDisconnected($user);
+        }
+        $this->settings->save([Settings::HUB_ADDRESS => '', Settings::HUB_TOKEN => '']);
 
         return back()->with('status', 'De koppeling met de Hub is uit. Aanvragen komen nog wel per mail en in dit beheer.');
     }

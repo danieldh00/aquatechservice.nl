@@ -49,10 +49,11 @@ final readonly class HubQueue
         $this->waiting()->update(['hub_due_at' => null, 'hub_attempts' => 0]);
     }
 
-    /** How many requests have been waiting for more than an hour, so that somebody has to look. */
+    /** How many requests have been waiting for more than an hour, so that somebody has to look. A refused one says so itself and would hide the next problem. */
     public function late(): int
     {
-        return $this->hub->isOn() ? $this->waiting()->where('created_at', '<', now()->subHour())->count() : 0;
+        return $this->hub->isOn() ? $this->waiting()->where('created_at', '<', now()->subHour())
+            ->where(static fn (Builder $query) => $query->whereNull('hub_error')->orWhere('hub_error', '!=', Hub::REFUSED))->count() : 0;
     }
 
     /** @return Builder<ContactRequest> Not those in the archive, from the old site or from before the connection. */
