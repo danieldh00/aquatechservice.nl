@@ -88,8 +88,8 @@ const promising = computed(() => chances(report.value?.queries ?? []))
       <UiCard title="Waarop ze je vinden">
         <p class="hint">
           Zoekopdrachten van maar een paar mensen laat Google weg. De optelsom is daarom lager dan
-          hierboven. Met Verbeteren open je de pagina die Google bij een zoekopdracht het vaakst
-          toont.
+          hierboven. Verbeteren opent de pagina over die plaats of dat onderwerp. Is die er niet,
+          dan de pagina die Google het vaakst toont.
         </p>
         <FiguresTable
           label="Zoekopdrachten"
