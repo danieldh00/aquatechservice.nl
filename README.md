@@ -198,6 +198,11 @@ The same command sends the figures of the site once an hour (`HubFigures`, Meldi
 WhatsApp and those of Google, only totals. The Hub shows them and counts nothing itself. A new field goes in the Hub first: it refuses what it
 does not know. When it fails, the next hour sends everything again; the log says so and nothing else depends on it.
 
+The whole site moves into the Hub (Melding: TAK-0635, ADR 0196 there). `php artisan website:exporteren` (`App\Domains\Transfer`) writes the
+content, images, settings, keys and figures for `website:inlezen` of the Hub, with a checksum per table that the Hub compares afterwards. It
+only reads, and refuses a terminal because the keys are readable in it. Users and contact requests are not in it. A new table or column
+goes in `TransferExport` too (`TransferExportTest`).
+
 `ContactController` limits the forms per visitor and per hour, with a limit of their own for photos. An IPv6 connection counts as
 one visitor (`VisitorNetwork`). nginx only lets large requests through at the addresses with uploads: a new screen with images
 needs its address in `ops/docker/web/nginx.conf`, and `UploadAddressesTest` says so when it is missing.
