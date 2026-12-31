@@ -90,6 +90,8 @@ export interface ContactInfo {
   origin: string | null
   status: string
   error: string | null
+  /** The number in the Hub, or why it is not there yet. */
+  hub: string | null
   resendPath: string
 }
 

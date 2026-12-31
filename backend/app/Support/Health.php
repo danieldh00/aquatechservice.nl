@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Domains\Contact\HubQueue;
 use App\Domains\Contact\MailQueue;
 use Closure;
 use Illuminate\Support\Facades\Date;
@@ -14,7 +15,7 @@ use Throwable;
 final readonly class Health
 {
     /** All that is looked at. */
-    public const array NAMES = ['database', 'pagina-opbouw', 'mail', 'achtergrondtaken', 'back-up', 'back-up-kopie', 'schijf'];
+    public const array NAMES = ['database', 'pagina-opbouw', 'mail', 'hub', 'achtergrondtaken', 'back-up', 'back-up-kopie', 'schijf'];
 
     /** Bytes that have to be free: below this the database stops soon. */
     private const int FREE = 1_000_000_000;
@@ -25,7 +26,7 @@ final readonly class Health
     /** Hours. Both the back-up and the copy of it elsewhere come every night: a day, and room for a slow night or the change of the clock. */
     private const int NIGHTLY = 28;
 
-    public function __construct(private HttpGateway $renderer, private MailQueue $mails) {}
+    public function __construct(private HttpGateway $renderer, private MailQueue $mails, private HubQueue $hub) {}
 
     /** @return list<string> In Dutch, for the person who gets the message of the monitor; empty when all is well. */
     public function problems(): array
@@ -34,6 +35,7 @@ final readonly class Health
             'database' => static fn (): bool => DB::table('migrations')->exists(),
             'pagina-opbouw' => fn (): bool => ! config()->boolean('inertia.ssr.enabled') || $this->renderer->isHealthy(),
             'mail' => fn (): bool => ! $this->mails->isStuck(),
+            'hub' => fn (): bool => $this->hub->late() === 0,
             'achtergrondtaken' => $this->background(...),
             'back-up' => $this->backUp(...),
             'back-up-kopie' => $this->backUpCopy(...),
@@ -50,8 +52,8 @@ final readonly class Health
             }
         }));
 
-        // Without a database nobody knows whether mails are waiting.
-        return in_array('database', $problems, true) ? array_values(array_diff($problems, ['mail'])) : $problems;
+        // Without a database nobody knows whether mails or requests are waiting.
+        return in_array('database', $problems, true) ? array_values(array_diff($problems, ['mail', 'hub'])) : $problems;
     }
 
     /** Without the file, as in development, there are no rounds. */
