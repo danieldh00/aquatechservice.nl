@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
+import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import type { Editor } from 'tinymce'
 import { fetchImages, uploadImage } from '../builder/api'
 import ImageDialog from '../builder/ImageDialog.vue'
@@ -16,6 +16,8 @@ const box = useTemplateRef<HTMLTextAreaElement>('box')
 const loading = ref(true)
 let editor: Editor | undefined
 let gone = false
+/** What the editor itself gave last. */
+let own = model.value
 const isGone = (): boolean => gone
 
 /** Empty until somebody asks for a photo. */
@@ -59,6 +61,19 @@ function choose(use: (address: string) => void): void {
   )
 }
 
+function tell(text: string): void {
+  own = text
+  model.value = text
+}
+
+// The form can put text in too, such as a proposal of AI. While the editor is loading it reads that from the textarea.
+watch(model, (text) => {
+  if (text === own) return
+  own = text
+  editor?.setContent(text)
+  editor?.undoManager.add()
+})
+
 onMounted(async () => {
   const { default: tinymce } = await import('../tinymce')
   if (isGone() || !box.value) return
@@ -95,14 +110,15 @@ onMounted(async () => {
       choose(use)
     },
     init_instance_callback: (instance) => {
+      editor = instance
       // Not on "init": then the editor has only tidied the HTML.
       instance.on('change input undo redo', () => {
         const text = instance.getContent()
-        model.value = text
+        tell(text)
         // The address of the file comes after the upload.
         if (!/<img[^>]+src="(?:data|blob):/i.test(text)) return
         void instance.uploadImages().then(() => {
-          if (!isGone()) model.value = instance.getContent()
+          if (!isGone()) tell(instance.getContent())
         })
       })
     },

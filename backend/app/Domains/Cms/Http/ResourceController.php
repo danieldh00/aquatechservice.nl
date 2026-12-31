@@ -6,6 +6,7 @@ use App\Domains\Cms\Images;
 use App\Domains\Cms\NoPastedPhoto;
 use App\Domains\Cms\Resources\Field;
 use App\Domains\Cms\Resources\Resource;
+use App\Domains\SearchConsole\PageSearches;
 use App\Domains\Seo\SeoSuggester;
 use App\Domains\Seo\SeoTips;
 use Illuminate\Database\Eloquent\Model;
@@ -18,7 +19,7 @@ use Inertia\Response;
 /** The list, the form, saving and deleting for every Resource. Its class comes from the route. */
 final readonly class ResourceController
 {
-    public function __construct(private SeoTips $tips, private SeoSuggester $suggester) {}
+    public function __construct(private SeoTips $tips, private SeoSuggester $suggester, private PageSearches $searches) {}
 
     public function index(Request $request): Response|RedirectResponse
     {
@@ -165,6 +166,8 @@ final readonly class ResourceController
             // Measured again after every save, because that clears the cache.
             'seoTips' => $item === null ? null : $this->tips->for($item),
             'seoAi' => $item === null ? null : $this->suggester->offer($item),
+            // After the form itself: Google can take a few seconds.
+            'searches' => $item === null || ! $this->searches->isFor($item) ? null : Inertia::defer(fn (): ?array => $this->searches->card($item)),
             ...($item === null ? [] : $resource->extraProps($item)),
         ]);
     }

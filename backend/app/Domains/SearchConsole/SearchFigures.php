@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Cache;
  * has new figures once a day.
  *
  * @phpstan-type Figures array{clicks: int, impressions: int, position: float}
- * @phpstan-type Report array{from: string, until: string, now: Figures, before: Figures, queries: list<array{name: string, clicks: int, impressions: int, position: float}>, pages: list<array{name: string, clicks: int, impressions: int, position: float}>, sitemaps: list<array{path: string, read: string|null, pending: bool, errors: int, warnings: int}>}
+ * @phpstan-type Row array{name: string, clicks: int, impressions: int, position: float}
+ * @phpstan-type Report array{from: string, until: string, now: Figures, before: Figures, queries: list<Row>, pages: list<Row>, searches: array<string, list<Row>>, sitemaps: list<array{path: string, read: string|null, pending: bool, errors: int, warnings: int}>}
  */
 final readonly class SearchFigures
 {
@@ -41,7 +42,7 @@ final readonly class SearchFigures
 
     private function name(): string
     {
-        return 'search-console.figures.'.hash('xxh128', $this->google->email().$this->google->site());
+        return 'search-console.figures-2.'.hash('xxh128', $this->google->email().$this->google->site());
     }
 
     /** @return Report */
@@ -56,6 +57,8 @@ final readonly class SearchFigures
             'before' => ['startDate' => $from->subDays(self::DAYS)->toDateString(), 'endDate' => $from->subDay()->toDateString()],
             'queries' => [...$period, 'dimensions' => ['query'], 'rowLimit' => 1000],
             'pages' => [...$period, 'dimensions' => ['page'], 'rowLimit' => 1000],
+            // Google answers with the most clicks first; a row more or less at the end does not matter.
+            'pairs' => [...$period, 'dimensions' => ['page', 'query'], 'rowLimit' => 5000],
             'sitemaps' => null,
         ]);
 
@@ -64,8 +67,9 @@ final readonly class SearchFigures
             'until' => $until->format('d-m-Y'),
             'now' => $this->total($answers['now']),
             'before' => $this->total($answers['before']),
-            'queries' => $this->rows($answers['queries']),
+            'queries' => self::sorted($this->rows($answers['queries'])),
             'pages' => $this->byPath($this->rows($answers['pages'])),
+            'searches' => $this->searches($answers['pairs']),
             'sitemaps' => $this->sitemaps($answers['sitemaps']),
         ];
     }
@@ -84,14 +88,15 @@ final readonly class SearchFigures
 
     /**
      * @param  array<mixed>  $answer
-     * @return list<array{name: string, clicks: int, impressions: int, position: float}>
+     * @param  int  $dimension  Which of the asked dimensions is the name
+     * @return list<Row>
      */
-    private function rows(array $answer): array
+    private function rows(array $answer, int $dimension = 0): array
     {
         $rows = [];
         foreach (is_array($answer['rows'] ?? null) ? $answer['rows'] : [] as $row) {
             if (is_array($row)) {
-                $name = is_array($row['keys'] ?? null) ? ($row['keys'][0] ?? '') : '';
+                $name = is_array($row['keys'] ?? null) ? ($row['keys'][$dimension] ?? '') : '';
                 $rows[] = [
                     'name' => is_string($name) ? $name : '',
                     'clicks' => (int) $this->number($row['clicks'] ?? 0),
@@ -107,8 +112,8 @@ final readonly class SearchFigures
     /**
      * One row per page: Google can know a page with and without www, http or capitals. Other hosts of the domain are left out.
      *
-     * @param  list<array{name: string, clicks: int, impressions: int, position: float}>  $rows
-     * @return list<array{name: string, clicks: int, impressions: int, position: float}>
+     * @param  list<Row>  $rows
+     * @return list<Row>
      */
     private function byPath(array $rows): array
     {
@@ -118,18 +123,63 @@ final readonly class SearchFigures
                 continue;
             }
             $key = SearchPages::key((string) parse_url($row['name'], PHP_URL_PATH));
-            $page = $pages[$key] ?? ['name' => $key, 'clicks' => 0, 'impressions' => 0, 'position' => 0.0];
-            $seen = $page['impressions'] + $row['impressions'];
-            $pages[$key] = [
-                'name' => $key,
-                'clicks' => $page['clicks'] + $row['clicks'],
-                'impressions' => $seen,
-                'position' => $seen === 0 ? $row['position'] : round(($page['position'] * $page['impressions'] + $row['position'] * $row['impressions']) / $seen, 1),
-            ];
+            $pages[$key] = $this->together($pages[$key] ?? null, $key, $row);
         }
-        usort($pages, static fn (array $a, array $b): int => [$b['clicks'], $b['impressions']] <=> [$a['clicks'], $a['impressions']]);
 
-        return $pages;
+        return self::sorted(array_values($pages));
+    }
+
+    /**
+     * The searches of each page, by SearchPages::key(). For the same reason as in byPath() a search can come more than once.
+     *
+     * @param  array<mixed>  $answer
+     * @return array<string, list<Row>>
+     */
+    private function searches(array $answer): array
+    {
+        $searches = [];
+        $names = array_column($this->rows($answer, 1), 'name');
+        foreach ($this->rows($answer) as $number => $row) {
+            $search = $names[$number];
+            if ($search !== '' && in_array(parse_url($row['name'], PHP_URL_HOST), (array) config('site.hosts'), true)) {
+                $page = SearchPages::key((string) parse_url($row['name'], PHP_URL_PATH));
+                // The s keeps a search for a number a text.
+                $searches[$page]["s{$search}"] = $this->together($searches[$page]["s{$search}"] ?? null, $search, $row);
+            }
+        }
+
+        return array_map(fn (array $rows): array => self::sorted(array_values($rows)), $searches);
+    }
+
+    /**
+     * @param  Row|null  $known
+     * @param  Row  $row
+     * @return Row
+     */
+    private function together(?array $known, string $name, array $row): array
+    {
+        $known ??= ['name' => $name, 'clicks' => 0, 'impressions' => 0, 'position' => 0.0];
+        $seen = $known['impressions'] + $row['impressions'];
+
+        return [
+            'name' => $name,
+            'clicks' => $known['clicks'] + $row['clicks'],
+            'impressions' => $seen,
+            'position' => $seen === 0 ? $row['position'] : round(($known['position'] * $known['impressions'] + $row['position'] * $row['impressions']) / $seen, 1),
+        ];
+    }
+
+    /**
+     * @template T of Row
+     *
+     * @param  list<T>  $rows
+     * @return list<T> The most clicked first, then the most shown
+     */
+    public static function sorted(array $rows): array
+    {
+        usort($rows, static fn (array $a, array $b): int => [$b['clicks'], $b['impressions']] <=> [$a['clicks'], $a['impressions']]);
+
+        return $rows;
     }
 
     /**

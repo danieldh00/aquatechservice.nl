@@ -17,3 +17,14 @@ export function byCheck(tips: SeoFinding[]): [SeoFinding, ...SeoFinding[]][] {
   }
   return [...groups.values()]
 }
+
+const escaped = (text: string): string =>
+  text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+
+/** A proposal of AI as HTML for the text editor. It is plain text, so nothing in it can become a tag. */
+export function textHtml(heading: string, paragraphs: string[]): string {
+  return [
+    ...(heading === '' ? [] : [`<h2>${escaped(heading)}</h2>`]),
+    ...paragraphs.map((paragraph) => `<p>${escaped(paragraph)}</p>`),
+  ].join('')
+}

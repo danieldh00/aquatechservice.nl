@@ -12,9 +12,9 @@ final readonly class SearchPages
     public function __construct(private ContentPages $content, private PageContent $site) {}
 
     /**
-     * The pages in the sitemap that show their own content, by key(). `path` is as in the sitemap.
+     * The pages in the sitemap that show their own content, by key(). `path` is as in the sitemap, `item` the key in ContentPages.
      *
-     * @return array<string, array{label: string, path: string, editPath: string}>
+     * @return array<string, array{item: string, label: string, path: string, editPath: string}>
      */
     public function all(): array
     {
@@ -26,7 +26,7 @@ final readonly class SearchPages
         foreach ($this->content->all() as $page) {
             $key = $page->path === null || $page->shows !== null ? null : self::key($page->path);
             if ($key !== null && isset($paths[$key])) {
-                $pages[$key] = ['label' => $page->label, 'path' => $paths[$key], 'editPath' => $page->editPath];
+                $pages[$key] = ['item' => $page->key, 'label' => $page->label, 'path' => $paths[$key], 'editPath' => $page->editPath];
             }
         }
 

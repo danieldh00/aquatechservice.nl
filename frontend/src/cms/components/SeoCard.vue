@@ -32,7 +32,10 @@ const groups = computed(() => byCheck(tips))
         <Link href="/project/cms/images?toon=zwaar">Lichter maken bij Afbeeldingen</Link>
       </p>
     </SeoTip>
-    <SeoSuggest v-if="ai" :offer="ai" @fill="(field, text) => emit('fill', field, text)" />
+    <SeoSuggest v-if="ai" :offer="ai" @fill="(field, text) => emit('fill', field, text)"
+      >Stuurt de opgeslagen tekst van deze pagina, en de foto's zonder alt-tekst, naar
+      Anthropic.</SeoSuggest
+    >
   </UiCard>
 </template>
 

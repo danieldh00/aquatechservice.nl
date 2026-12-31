@@ -1,11 +1,20 @@
 import { expect, test } from 'vitest'
-import { chances, clickRate, figureRows, position } from './search'
+import {
+  chances,
+  clickRate,
+  figureRows,
+  improvePath,
+  position,
+  queryRows,
+  searchFrom,
+} from './search'
 
 const row = (name: string, impressions: number, at: number) => ({
   name,
   clicks: 1,
   impressions,
   position: at,
+  page: null as string | null,
 })
 
 test('a chance is shown often enough and stands just too low, the most shown first', () => {
@@ -31,4 +40,20 @@ test('a page of the site gets its name and form, another address stays as it is'
 
 test('without impressions there is no rate and no position', () => {
   expect([clickRate(0, 0), position(0)]).toEqual(['–', '–'])
+})
+
+test('a search leads to the form of the page that Google shows for it', () => {
+  const page = { key: '/contact', label: 'contact', editPath: '/page/edit/5', index: null }
+  const search = 'pomp & bron 100%'
+  const [known, unknown] = queryRows(
+    [{ ...row(search, 5, 40), page: '/contact' }, row('elders', 4, 9)],
+    [page],
+  )
+  expect(known).toMatchObject({
+    cells: { page: 'contact' },
+    editPath: improvePath(page.editPath, search),
+  })
+  expect(searchFrom(known?.editPath ?? '')).toBe(search)
+  expect(searchFrom('/page/edit/5')).toBe('')
+  expect(unknown).toMatchObject({ cells: { page: '–' }, editPath: null })
 })

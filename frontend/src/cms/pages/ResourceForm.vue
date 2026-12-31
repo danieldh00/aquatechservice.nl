@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { watch } from 'vue'
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
-import type { ContactInfo, FormField, Photo, SeoFinding, SeoOffer } from '../model'
+import { computed, watch } from 'vue'
+import { Deferred, Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
+import type { ContactInfo, FormField, PageSearches, Photo, SeoFinding, SeoOffer } from '../model'
 import { slugFrom } from '../slug'
+import { searchFrom } from '../search'
 import { showFirstError, valuesOf } from '../values'
 import { useUnsavedGuard } from '../unsaved'
 import { askArchive, askOnline } from '../components/ui/ask-confirm'
@@ -10,6 +11,7 @@ import ContactCard from '../components/ContactCard.vue'
 import FormSections from '../components/FormSections.vue'
 import ColleagueMfa from '../components/ColleagueMfa.vue'
 import ProjectPhotos from '../components/ProjectPhotos.vue'
+import SearchesCard from '../components/SearchesCard.vue'
 import SeoCard from '../components/SeoCard.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
 import UiButton from '../components/ui/UiButton.vue'
@@ -29,6 +31,8 @@ const props = defineProps<{
   seoTips: SeoFinding[] | null
   /** Null when AI has nothing to add to the tips. */
   seoAi: SeoOffer | null
+  /** Comes after the form; null when this kind of content or this site has no figures of Google. */
+  searches?: PageSearches | null
   contact?: ContactInfo
   /** For a colleague who has MFA: where to take it off. */
   mfaPath?: string
@@ -40,6 +44,8 @@ const props = defineProps<{
 }>()
 
 const page = usePage()
+/** The search that the user came for, from the figures of Google. */
+const search = computed(() => searchFrom(page.url))
 const form = useForm(valuesOf(props.fields))
 useUnsavedGuard(() => form.isDirty)
 
@@ -69,6 +75,12 @@ function save(): void {
 /** Puts a proposal of AI in its field; only Opslaan saves it. */
 function fill(field: string, text: string): void {
   form[field] = text
+}
+
+/** The same at the end of a text. */
+function add(field: string, html: string): void {
+  const text = form[field]
+  form[field] = (typeof text === 'string' ? text : '') + html
 }
 
 async function publish(): Promise<void> {
@@ -108,6 +120,12 @@ async function remove(): Promise<void> {
   >
 
   <ContactCard v-if="contact" v-bind="contact" />
+  <Deferred v-if="searches !== null" data="searches">
+    <template #fallback
+      ><p role="status" class="hint">Zoekopdrachten ophalen bij Google…</p></template
+    >
+    <SearchesCard v-if="searches" :searches="searches" :search="search" @fill="fill" @add="add" />
+  </Deferred>
   <SeoCard v-if="seoTips" :tips="seoTips" :ai="seoAi" @fill="fill" />
   <form class="stack" novalidate @submit.prevent="save">
     <FormSections :form="form" :fields="fields" />
