@@ -14,6 +14,7 @@ final readonly class ContentPage
      * @param  list<array{place: string, path: string}>  $images  Path inside /storage/
      * @param  bool|null  $onSitemap  What was chosen for a page that no list has by itself, see SitemapChoiceController
      * @param  string|null  $ownAddress  Where such a page can be seen already
+     * @param  list<array{name: string, label: string}>  $textFields  The fields of its form with a text that visitors see
      */
     public function __construct(
         public string $key,
@@ -29,5 +30,6 @@ final readonly class ContentPage
         public array $images,
         public ?bool $onSitemap = null,
         public ?string $ownAddress = null,
+        public array $textFields = [],
     ) {}
 }

@@ -213,8 +213,11 @@ export interface SeoOffer {
 export interface SeoSuggestion {
   title: string
   description: string
+  /** A new piece of text for the page, only in a proposal for searches. */
+  heading?: string
+  paragraphs?: string[]
   /** `number`: which image in that field, from 1. */
-  alts: { place: string; number: number; text: string }[]
+  alts?: { place: string; number: number; text: string }[]
   questions: string[]
   /** A text was left out, because it had a number or address that is not on the page. */
   dropped: boolean
@@ -232,13 +235,28 @@ export interface SearchRow extends SearchTotals {
   name: string
 }
 
+export interface SearchQuery extends SearchRow {
+  /** Key of the page to improve: the one about its place, or else the one that Google shows most for it. */
+  page: string | null
+}
+
+/** The searches of Google that belong to one page (backend/app/Domains/SearchConsole/PageSearches.php). */
+export interface PageSearches extends SeoOffer {
+  /** `elsewhere`: Google showed other pages for it. `missing`: the words that are nowhere on the page. */
+  rows: (SearchRow & { elsewhere: boolean; missing: string[] })[]
+  total: number
+  /** The fields that can take a new piece of text; none for a page from the page builder. */
+  fields: { name: string; label: string }[]
+  error?: string
+}
+
 /** Four weeks of Google Search Console (backend/app/Domains/SearchConsole/SearchFigures.php). */
 export interface SearchReport {
   from: string
   until: string
   now: SearchTotals
   before: SearchTotals
-  queries: SearchRow[]
+  queries: SearchQuery[]
   pages: SearchRow[]
   sitemaps: {
     path: string

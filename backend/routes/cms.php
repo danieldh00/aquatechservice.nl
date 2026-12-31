@@ -28,6 +28,7 @@ use App\Domains\Locations\Http\DraftsController;
 use App\Domains\Monitor\TokenController;
 use App\Domains\SearchConsole\ConnectionController;
 use App\Domains\SearchConsole\FiguresController;
+use App\Domains\SearchConsole\SuggestionController;
 use App\Domains\Seo\SeoController;
 use App\Domains\Seo\SeoSuggestionController;
 use App\Domains\Seo\SitemapChoiceController;
@@ -97,6 +98,7 @@ Route::middleware(['auth', RequireMfa::class])->group(function (): void {
     Route::delete(ConnectionController::PATH, [ConnectionController::class, 'destroy']);
     Route::get(FiguresController::PATH, [FiguresController::class, 'show']);
     Route::post(FiguresController::PATH.'/indexering', [FiguresController::class, 'index'])->middleware('throttle:60,10');
+    Route::post(SuggestionController::PATH.'/{key}', SuggestionController::class)->where('key', '(pages|services|projects):[0-9]{1,9}')->middleware('throttle:20,1,zoek-voorstel');
     Route::get(ClarityConnectionController::PATH, [ClarityConnectionController::class, 'show']);
     Route::post(ClarityConnectionController::PATH, [ClarityConnectionController::class, 'store'])->middleware('throttle:5,60');
     Route::delete(ClarityConnectionController::PATH, [ClarityConnectionController::class, 'destroy']);

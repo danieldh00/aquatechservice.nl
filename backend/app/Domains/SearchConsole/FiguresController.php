@@ -44,7 +44,21 @@ final readonly class FiguresController
     private function report(): array
     {
         try {
-            return $this->figures->report();
+            ['searches' => $searches] = $report = $this->figures->report();
+            // The page to improve for a search: the one about its place, or else the one that Google shows most for it.
+            $pages = $this->pages->all();
+            $places = new PlaceMatch(array_keys($pages));
+            $best = [];
+            foreach (array_intersect_key($searches, $pages) as $page => $rows) {
+                foreach ($rows as $row) {
+                    if ($row['impressions'] > ($best["s{$row['name']}"]['impressions'] ?? -1)) {
+                        $best["s{$row['name']}"] = ['page' => $page, 'impressions' => $row['impressions']];
+                    }
+                }
+            }
+            unset($report['searches']);
+
+            return [...$report, 'queries' => array_map(static fn (array $row): array => [...$row, 'page' => $places->page($row['name']) ?? $best["s{$row['name']}"]['page'] ?? null], $report['queries'])];
         } catch (SearchConsoleFailed $failed) {
             return ['error' => $failed->getMessage()];
         }
