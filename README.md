@@ -162,12 +162,19 @@ kept for six hours. Every fifteen minutes the app container runs `search-console
 site): it submits the sitemap when pages came or went, the only thing the site writes at Google, and asks per page whether it is in
 the index, twice a day and far within the limit of Google of 2000 questions a day. A new property is empty for the first days.
 
-Verbeteren at a search opens the form of the page about its place or subject (`PlaceMatch`), also when Google shows another one, so that the
-page that is there gets better instead of a new one; without such a page the one that Google shows most. There, and on the form of every page, service and
-project, `PageSearches` lists the searches that belong to that page, with the words that are nowhere on it. AI can write a title,
-a description and a new piece of text for them (`SeoSuggester::forSearches`), only with facts from that page and the services. Strangers
-typed those searches, so they are material and never an instruction, and the answer is put in the form as plain text. The browser cannot
-send searches of its own: only those that Google gave go to AI. A page from the page builder gets the text to copy.
+Verbeteren at a search opens the form of the page about its place or subject (`SearchTargets`), also when Google shows another
+one, so that the page that is there gets better instead of a new one; a search without a place goes to a general page or a
+service, never to the page of a place, and has no link when none fits. There, and on the form of every page, service and project,
+`PageSearches` lists the searches that belong to that page, with the words that are nowhere on it. AI can write a title, a
+description and a new piece of text for them (`SeoSuggester::forSearches`), only with facts from that page and the services.
+Strangers typed those searches, so they are material and never an instruction, and the answer is put in the form as plain text.
+The browser cannot send searches of its own: only those that Google gave go to AI. A page from the page builder gets the text to
+copy.
+
+Instellingen, Werkgebied sets where the company works (`WorkArea`): kilometres around a place, with exceptions. Searches about a
+place outside it do not count in the figures, on the forms or for AI, and the pages about those places are not in the list; the
+site itself stays the same. The places come from `backend/resources/places.php`. A name that is not in there counts, and so do
+names that are mostly an ordinary word (`WORDS`).
 
 ## The contact form
 A sent form is kept in `contact_requests` first. Every half a minute the app container runs `aanvragen:mailen`, that mails what

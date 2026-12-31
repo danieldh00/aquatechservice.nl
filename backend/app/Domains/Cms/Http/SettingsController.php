@@ -13,6 +13,7 @@ use App\Domains\Mail\GraphSetup;
 use App\Domains\Mail\LimitedConnection;
 use App\Domains\Mail\Mail;
 use App\Domains\Mail\MailFailed;
+use App\Domains\SearchConsole\WorkArea;
 use App\Domains\Seo\AiFailed;
 use App\Domains\Seo\AiModels;
 use App\Domains\Seo\ClaudeApi;
@@ -34,6 +35,8 @@ final readonly class SettingsController
     public const string MEASURING = self::PATH.'/metingen';
 
     public const string COMPANY = self::PATH.'/footer';
+
+    public const string WORK_AREA = self::PATH.'/werkgebied';
 
     public const string AI = self::PATH.'/ai';
 
@@ -102,6 +105,29 @@ final readonly class SettingsController
                     }
                 },
             ],
+        ]);
+    }
+
+    public function workArea(): Response
+    {
+        return $this->screen('Werkgebied', 'Zoekopdrachten over plaatsen buiten je werkgebied tellen niet mee in Google-cijfers. De website zelf verandert hier niet door.', self::WORK_AREA, $this->workAreaFields());
+    }
+
+    public function saveWorkArea(Request $request): RedirectResponse
+    {
+        $known = static function (string $name, string $value, Closure $fail): void {
+            foreach (WorkArea::split($value) as $place) {
+                if (! WorkArea::knows($place)) {
+                    $fail("{$place} staat niet in de lijst met Nederlandse woonplaatsen. Controleer de spelling.");
+                }
+            }
+        };
+
+        return $this->save($request, $this->workAreaFields(), [
+            Settings::WORK_FROM => ['required', $known],
+            Settings::WORK_KM => ['integer', 'between:1,'.WorkArea::FURTHEST],
+            Settings::WORK_ALSO => ['max:2000', $known],
+            Settings::WORK_NOT => ['max:2000'],
         ]);
     }
 
@@ -265,6 +291,17 @@ final readonly class SettingsController
         return [
             Field::password(Settings::AI_KEY, 'API-sleutel', hint: 'Maak hem op platform.claude.com onder API keys. Begint met sk-ant-. Laat leeg om de opgeslagen sleutel te houden.'),
             Field::choice(Settings::AI_MODEL, 'Model', AiModels::SELECTABLE, hint: 'Zonder keuze: '.AiModels::SELECTABLE[AiModels::DEFAULT].'.'),
+        ];
+    }
+
+    /** @return list<Field> */
+    private function workAreaFields(): array
+    {
+        return [
+            Field::text(Settings::WORK_FROM, 'Vanaf', required: true, section: 'Afstand', hint: 'De plaats in het midden van je werkgebied.'),
+            Field::text(Settings::WORK_KM, 'Aantal kilometers', section: 'Afstand', hint: 'Hemelsbreed, zonder "km" erachter. Leeg: alle plaatsen tellen mee.'),
+            Field::textarea(Settings::WORK_ALSO, 'Telt ook mee', section: 'Uitzonderingen', hint: 'Plaatsen die verder weg liggen, maar waar je wel werkt. Elk op een eigen regel.'),
+            Field::textarea(Settings::WORK_NOT, 'Telt niet mee', section: 'Uitzonderingen', hint: 'Plaatsen dichterbij waar je niet werkt, of een woord zoals een provincie. Elk op een eigen regel.'),
         ];
     }
 

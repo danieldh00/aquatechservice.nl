@@ -77,6 +77,15 @@ final class Settings
     /** Name of the file on the site that proves to Google that the account belongs to it. Not a secret. */
     public const string SEARCH_FILE = 'search_console_file';
 
+    /** Where the company works (App\Domains\SearchConsole\WorkArea): a place, the kilometres around it ('' for everywhere), and exceptions, one per line. */
+    public const string WORK_FROM = 'work_area_from';
+
+    public const string WORK_KM = 'work_area_km';
+
+    public const string WORK_ALSO = 'work_area_also';
+
+    public const string WORK_NOT = 'work_area_not';
+
     /** When the site updates by itself (App\Domains\Updates\UpdateWindow); the update script reads it from the database. */
     public const string UPDATE_WINDOW = 'update_window';
 
@@ -120,6 +129,7 @@ final class Settings
         self::POSTCODE => '8072 GP',
         self::CITY => 'Nunspeet',
         self::KVK => '88438252',
+        self::WORK_FROM => 'Nunspeet',
         self::INSTAGRAM => 'https://www.instagram.com/hvtberegening/',
         self::FOOTER_PAGES => "Home | /\nOver ons | /over-ons\nDiensten | /diensten\nContact | /contact\nSitemap | /sitemap",
         self::FOOTER_DOCUMENTS => "Algemene voorwaarden | /pdf/algemene-voorwaarden-aquatech-service.pdf\nPrivacyverklaring | /pdf/privacyverklaring-aquatech-service.pdf",

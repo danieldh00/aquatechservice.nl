@@ -236,7 +236,7 @@ export interface SearchRow extends SearchTotals {
 }
 
 export interface SearchQuery extends SearchRow {
-  /** Key of the page to improve: the one about its place, or else the one that Google shows most for it. */
+  /** Key of the page to improve (SearchTargets); null when none fits. */
   page: string | null
 }
 
@@ -265,6 +265,10 @@ export interface SearchReport {
     errors: number
     warnings: number
   }[]
+  /** "tot 60 km van Nunspeet"; null when every place counts. */
+  area: string | null
+  /** The searches that do not count because they are about a place outside it. */
+  outside: string[]
 }
 
 /** A page of the site; `index` is null as long as nobody asked Google about it. */
