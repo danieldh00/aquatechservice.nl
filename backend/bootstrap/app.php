@@ -8,6 +8,7 @@ use App\Domains\Contact\MailCommand;
 use App\Domains\SearchConsole\UpdateCommand;
 use App\Domains\Settings\Settings;
 use App\Domains\Site\PageCache;
+use App\Domains\Transfer\ContactExportCommand;
 use App\Domains\Transfer\TransferCommand;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RemoveTrailingSlash;
@@ -41,7 +42,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo('/dashboard');
         $middleware->web(append: [HandleInertiaRequests::class]);
     })
-    ->withCommands([MakeUserCommand::class, UpdateCommand::class, ClarityUpdateCommand::class, PruneCacheCommand::class, HubCommand::class, MailCommand::class, TransferCommand::class])
+    ->withCommands([MakeUserCommand::class, UpdateCommand::class, ClarityUpdateCommand::class, PruneCacheCommand::class, HubCommand::class, MailCommand::class, TransferCommand::class, ContactExportCommand::class])
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
