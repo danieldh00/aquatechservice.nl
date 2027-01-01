@@ -201,7 +201,9 @@ does not know. When it fails, the next hour sends everything again; the log says
 The whole site moves into the Hub (Melding: TAK-0635, ADR 0196 there). `php artisan website:exporteren` (`App\Domains\Transfer`) writes the
 content, images, settings, keys and figures for `website:inlezen` of the Hub, with a checksum per table that the Hub compares afterwards. It
 only reads, and refuses a terminal because the keys are readable in it. Users and contact requests are not in it. A new table or column
-goes in `TransferExport` too (`TransferExportTest`).
+goes in `TransferExport` too (`TransferExportTest`). The contact requests, archive and photos included, go in a step of their own:
+`php artisan website:aanvragen-exporteren` for `website:aanvragen-inlezen` of the Hub. It gives a request without a key of the Hub one, so that
+the Hub takes each request once, also when `aanvragen:doorsturen` sends it as well.
 
 `ContactController` limits the forms per visitor and per hour, with a limit of their own for photos. An IPv6 connection counts as
 one visitor (`VisitorNetwork`). nginx only lets large requests through at the addresses with uploads: a new screen with images
