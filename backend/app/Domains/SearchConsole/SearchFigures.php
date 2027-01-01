@@ -7,11 +7,12 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * How the site did in Google in the last four weeks, next to the four weeks before. Kept for six hours: Google itself
- * has new figures once a day.
+ * has new figures once a day. Searches about places outside the WorkArea are taken out after that, so a change of the area shows at once.
  *
  * @phpstan-type Figures array{clicks: int, impressions: int, position: float}
  * @phpstan-type Row array{name: string, clicks: int, impressions: int, position: float}
- * @phpstan-type Report array{from: string, until: string, now: Figures, before: Figures, queries: list<Row>, pages: list<Row>, searches: array<string, list<Row>>, sitemaps: list<array{path: string, read: string|null, pending: bool, errors: int, warnings: int}>}
+ * @phpstan-type Report array{from: string, until: string, now: Figures, before: Figures, queries: list<Row>, pages: list<Row>, searches: array<string, list<Row>>, sitemaps: list<array{path: string, read: string|null, pending: bool, errors: int, warnings: int}>, area: string|null, outside: list<string>}
+ * @phpstan-type Measured array{from: string, until: string, now: Figures, before: Figures, queries: list<Row>, queriesBefore: list<Row>, pages: list<Row>, searches: array<string, list<Row>>, sitemaps: list<array{path: string, read: string|null, pending: bool, errors: int, warnings: int}>}
  */
 final readonly class SearchFigures
 {
@@ -22,7 +23,7 @@ final readonly class SearchFigures
 
     private const int SECONDS = 21600;
 
-    public function __construct(private SearchConsoleApi $google) {}
+    public function __construct(private SearchConsoleApi $google, private WorkArea $area) {}
 
     /**
      * @return Report
@@ -31,7 +32,7 @@ final readonly class SearchFigures
      */
     public function report(): array
     {
-        return Cache::remember($this->name(), self::SECONDS, $this->measure(...));
+        return $this->inside(Cache::remember($this->name(), self::SECONDS, $this->measure(...)));
     }
 
     /** The next report asks Google again. */
@@ -42,20 +43,84 @@ final readonly class SearchFigures
 
     private function name(): string
     {
-        return 'search-console.figures-2.'.hash('xxh128', $this->google->email().$this->google->site());
+        return 'search-console.figures-3.'.hash('xxh128', $this->google->email().$this->google->site());
     }
 
-    /** @return Report */
+    /**
+     * Without the searches about places outside the area, and without the pages about those places. Google does not tell every search, so what it
+     * keeps to itself stays in the totals.
+     *
+     * @param  Measured  $report
+     * @return Report
+     */
+    private function inside(array $report): array
+    {
+        ['queries' => $queries, 'queriesBefore' => $before] = $report;
+        unset($report['queriesBefore']);
+        $known = [];
+        $isOutside = function (array $row) use (&$known): bool {
+            /** @var Row $row */
+            return $known["s{$row['name']}"] ??= $this->area->isOutside($row['name']);
+        };
+        $isInside = static fn (array $row): bool => ! $isOutside($row);
+        $outside = array_values(array_filter($queries, $isOutside));
+
+        $pages = [];
+        foreach ($report['pages'] as $row) {
+            if (! $this->area->isOutside(basename($row['name']))) {
+                $figures = $this->without($row, array_filter($report['searches'][$row['name']] ?? [], $isOutside));
+                if ($figures['impressions'] > 0) {
+                    $pages[] = ['name' => $row['name'], ...$figures];
+                }
+            }
+        }
+
+        return [
+            ...$report,
+            'now' => $this->without($report['now'], $outside),
+            'before' => $this->without($report['before'], array_filter($before, $isOutside)),
+            'queries' => array_values(array_filter($queries, $isInside)),
+            'pages' => self::sorted($pages),
+            'searches' => array_map(static fn (array $rows): array => array_values(array_filter($rows, $isInside)), $report['searches']),
+            'area' => $this->area->label(),
+            'outside' => array_column($outside, 'name'),
+        ];
+    }
+
+    /**
+     * @param  Figures  $all
+     * @param  array<Row>  $rows
+     * @return Figures
+     */
+    private function without(array $all, array $rows): array
+    {
+        if ($rows === []) {
+            return ['clicks' => $all['clicks'], 'impressions' => $all['impressions'], 'position' => $all['position']];
+        }
+        $left = max(0, $all['impressions'] - array_sum(array_column($rows, 'impressions')));
+        $sum = $all['position'] * $all['impressions'] - array_sum(array_map(static fn (array $row): float => $row['position'] * $row['impressions'], $rows));
+
+        return [
+            'clicks' => max(0, $all['clicks'] - array_sum(array_column($rows, 'clicks'))),
+            'impressions' => $left,
+            // The first place is 1; rounded figures can come out just below it.
+            'position' => $left === 0 ? 0.0 : max(1.0, round($sum / $left, 1)),
+        ];
+    }
+
+    /** @return Measured */
     private function measure(): array
     {
         // The days of Google are those of California.
         $until = CarbonImmutable::now('America/Los_Angeles')->subDays(self::DELAY);
         $from = $until->subDays(self::DAYS - 1);
         $period = ['startDate' => $from->toDateString(), 'endDate' => $until->toDateString()];
+        $before = ['startDate' => $from->subDays(self::DAYS)->toDateString(), 'endDate' => $from->subDay()->toDateString()];
         $answers = $this->google->ask([
             'now' => $period,
-            'before' => ['startDate' => $from->subDays(self::DAYS)->toDateString(), 'endDate' => $from->subDay()->toDateString()],
+            'before' => $before,
             'queries' => [...$period, 'dimensions' => ['query'], 'rowLimit' => 1000],
+            'queriesBefore' => [...$before, 'dimensions' => ['query'], 'rowLimit' => 1000],
             'pages' => [...$period, 'dimensions' => ['page'], 'rowLimit' => 1000],
             // Google answers with the most clicks first; a row more or less at the end does not matter.
             'pairs' => [...$period, 'dimensions' => ['page', 'query'], 'rowLimit' => 5000],
@@ -68,6 +133,7 @@ final readonly class SearchFigures
             'now' => $this->total($answers['now']),
             'before' => $this->total($answers['before']),
             'queries' => self::sorted($this->rows($answers['queries'])),
+            'queriesBefore' => $this->rows($answers['queriesBefore']),
             'pages' => $this->byPath($this->rows($answers['pages'])),
             'searches' => $this->searches($answers['pairs']),
             'sitemaps' => $this->sitemaps($answers['sitemaps']),

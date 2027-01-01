@@ -70,6 +70,8 @@ Route::middleware(['auth', RequireMfa::class])->group(function (): void {
     Route::post(SettingsController::COMPANY, [SettingsController::class, 'saveCompany']);
     Route::get(SettingsController::MEASURING, [SettingsController::class, 'measuring']);
     Route::post(SettingsController::MEASURING, [SettingsController::class, 'saveMeasuring']);
+    Route::get(SettingsController::WORK_AREA, [SettingsController::class, 'workArea']);
+    Route::post(SettingsController::WORK_AREA, [SettingsController::class, 'saveWorkArea']);
     Route::get(TurnstileController::PATH, [TurnstileController::class, 'show']);
     Route::post(TurnstileController::PATH, [TurnstileController::class, 'save'])->middleware('throttle:10,10');
     Route::delete(TurnstileController::PATH, [TurnstileController::class, 'remove']);

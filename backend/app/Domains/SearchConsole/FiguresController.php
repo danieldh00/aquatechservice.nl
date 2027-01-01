@@ -2,6 +2,7 @@
 
 namespace App\Domains\SearchConsole;
 
+use App\Domains\Cms\Http\SettingsController;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Inertia\Inertia;
@@ -20,6 +21,7 @@ final readonly class FiguresController
 
         return Inertia::render('SearchFiguresPage', [
             'connectPath' => ConnectionController::PATH,
+            'areaPath' => SettingsController::WORK_AREA,
             'indexPath' => self::PATH.'/indexering',
             'connected' => $isConnected,
             'site' => $this->google->site(),
@@ -45,20 +47,10 @@ final readonly class FiguresController
     {
         try {
             ['searches' => $searches] = $report = $this->figures->report();
-            // The page to improve for a search: the one about its place, or else the one that Google shows most for it.
-            $pages = $this->pages->all();
-            $places = new PlaceMatch(array_keys($pages));
-            $best = [];
-            foreach (array_intersect_key($searches, $pages) as $page => $rows) {
-                foreach ($rows as $row) {
-                    if ($row['impressions'] > ($best["s{$row['name']}"]['impressions'] ?? -1)) {
-                        $best["s{$row['name']}"] = ['page' => $page, 'impressions' => $row['impressions']];
-                    }
-                }
-            }
+            $targets = new SearchTargets($this->pages->all(), $searches);
             unset($report['searches']);
 
-            return [...$report, 'queries' => array_map(static fn (array $row): array => [...$row, 'page' => $places->page($row['name']) ?? $best["s{$row['name']}"]['page'] ?? null], $report['queries'])];
+            return [...$report, 'queries' => array_map(static fn (array $row): array => [...$row, 'page' => $targets->page($row['name'])], $report['queries'])];
         } catch (SearchConsoleFailed $failed) {
             return ['error' => $failed->getMessage()];
         }

@@ -128,6 +128,7 @@ export const SETTINGS_MENU: SettingsGroup[] = [
       { label: 'Contactformulier', path: '/instellingen' },
       { label: 'Footer en bedrijfsgegevens', path: '/instellingen/footer' },
       { label: 'Statistieken', path: '/instellingen/metingen' },
+      { label: 'Werkgebied', path: '/instellingen/werkgebied' },
     ],
   },
   {

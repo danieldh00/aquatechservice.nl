@@ -13,6 +13,8 @@ import UiPageHeader from '../components/ui/UiPageHeader.vue'
 const props = defineProps<{
   connectPath: string
   indexPath: string
+  /** Where the area is set. */
+  areaPath: string
   connected: boolean
   /** The property at Google, "sc-domain:aquatechservice.nl" for example. */
   site: string
@@ -70,6 +72,26 @@ const promising = computed(() => chances(report.value?.queries ?? []))
       Google een paar dagen. Je hoeft niets te doen: ze komen hier vanzelf.</UiAlert
     >
     <template v-if="report && !empty">
+      <div class="area">
+        <p v-if="report.area">
+          Werkgebied: {{ report.area }}. Zoekopdrachten over plaatsen daarbuiten tellen niet mee.
+          <Link :href="areaPath">Aanpassen</Link>
+        </p>
+        <p v-else>
+          Alle plaatsen tellen mee, ook waar je niet werkt.
+          <Link :href="areaPath">Werkgebied instellen</Link>
+        </p>
+        <details v-if="report.outside.length > 0">
+          <summary>
+            {{ count(report.outside.length) }}
+            {{ report.outside.length === 1 ? 'zoekopdracht telt' : 'zoekopdrachten tellen' }} niet
+            mee
+          </summary>
+          <ul>
+            <li v-for="search in report.outside" :key="search">{{ search }}</li>
+          </ul>
+        </details>
+      </div>
       <dl class="tiles">
         <div v-for="tile in tiles" :key="tile.label" class="tile">
           <dt>{{ tile.label }}</dt>
@@ -88,8 +110,8 @@ const promising = computed(() => chances(report.value?.queries ?? []))
       <UiCard title="Waarop ze je vinden">
         <p class="hint">
           Zoekopdrachten van maar een paar mensen laat Google weg. De optelsom is daarom lager dan
-          hierboven. Verbeteren opent de pagina over die plaats of dat onderwerp. Is die er niet,
-          dan de pagina die Google het vaakst toont.
+          hierboven. Verbeteren opent de pagina van die plaats, en bij een zoekopdracht zonder
+          plaats een algemene pagina of dienst. Een streepje betekent dat er geen pagina bij past.
         </p>
         <FiguresTable
           label="Zoekopdrachten"
@@ -127,6 +149,23 @@ const promising = computed(() => chances(report.value?.queries ?? []))
 </template>
 
 <style scoped>
+.area p {
+  margin: 0;
+}
+
+.area summary {
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.area ul {
+  max-height: 240px;
+  margin: 0;
+  padding-left: 18px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

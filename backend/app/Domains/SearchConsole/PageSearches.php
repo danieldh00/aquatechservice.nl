@@ -77,7 +77,8 @@ final readonly class PageSearches
     }
 
     /**
-     * What Google showed the page for, and every search about its place. A search about the place of another page is for that page.
+     * Every search that belongs to the page, see SearchTargets. A general page also has what else Google showed it for, unless that is about
+     * the place of another page.
      *
      * @return list<Found>
      *
@@ -91,10 +92,15 @@ final readonly class PageSearches
             return [];
         }
         ['queries' => $queries, 'searches' => $searches] = $this->figures->report();
-        $places = new PlaceMatch(array_keys($pages));
-        $own = array_filter($searches[$address] ?? [], static fn (array $row): bool => in_array($places->page($row['name']), [null, $address], true));
+        $targets = new SearchTargets($pages, $searches);
+        $isGeneral = $targets->isGeneral($address);
+        $own = array_filter($searches[$address] ?? [], static function (array $row) use ($targets, $address, $isGeneral): bool {
+            $target = $targets->page($row['name']);
+
+            return $target === $address || ($isGeneral && ($target === null || $targets->isGeneral($target)));
+        });
         $shown = array_column($own, 'name');
-        $more = array_filter($queries, static fn (array $row): bool => $places->page($row['name']) === $address && ! in_array($row['name'], $shown, true));
+        $more = array_filter($queries, static fn (array $row): bool => $targets->page($row['name']) === $address && ! in_array($row['name'], $shown, true));
 
         return SearchFigures::sorted([
             ...array_map(static fn (array $row): array => [...$row, 'elsewhere' => false], array_values($own)),

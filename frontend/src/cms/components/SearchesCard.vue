@@ -41,9 +41,8 @@ const rows = computed<Row[]>(() => {
     <UiAlert v-if="searches.error" tone="error">{{ searches.error }}</UiAlert>
     <template v-else>
       <p class="hint">
-        Zoekopdrachten van de laatste vier weken waarbij Google deze pagina liet zien, of die over
-        deze plaats of dit onderwerp gaan. Een woord dat nog niet op de pagina staat hoort er alleen
-        op als het klopt.
+        Zoekopdrachten van de laatste vier weken die bij deze pagina horen. Een woord dat nog niet
+        op de pagina staat hoort er alleen op als het klopt.
         <template v-if="searches.total > rows.length"
           >Je ziet de {{ rows.length }} meest vertoonde.</template
         >

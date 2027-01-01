@@ -23,7 +23,7 @@ final class LoginTest extends TestCase
             ['GET', '/projecten/beheren'], ['DELETE', '/projecten/destroy/1/destroy'], ['GET', '/works/beheren'],
             ['POST', '/works/1/photos'], ['POST', '/workImage/update/1'], ['DELETE', '/workImage/destroy/1'],
             ['GET', '/step/beheren'], ['GET', '/review/beheren'], ['GET', '/project/cms/images'],
-            ['GET', '/instellingen'], ['GET', '/instellingen/metingen'], ['POST', '/instellingen/metingen'], ['GET', '/instellingen/microsoft'],
+            ['GET', '/instellingen'], ['GET', '/instellingen/metingen'], ['GET', '/instellingen/werkgebied'], ['POST', '/instellingen/werkgebied'], ['POST', '/instellingen/metingen'], ['GET', '/instellingen/microsoft'],
             ['GET', '/updates'], ['GET', '/updates/status'], ['POST', '/updates'],
             ['GET', '/gebruikers'], ['POST', '/gebruikers'], ['POST', '/gebruikers/1'], ['DELETE', '/gebruikers/1'],
             ['GET', '/archief'], ['POST', '/archief/terugzetten'], ['POST', '/archief/verwijderen'],
