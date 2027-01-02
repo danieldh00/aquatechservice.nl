@@ -38,6 +38,7 @@ final class OpenSessionTest extends TestCase
             'login.microsoftonline.com/*/devicecode' => Http::response(['device_code' => 'geheim', 'user_code' => 'ABCD', 'verification_uri' => 'https://microsoft.com/devicelogin', 'expires_in' => 900, 'interval' => 5]),
             'login.microsoftonline.com/*' => Http::response(['access_token' => 'token']),
             'graph.microsoft.com/*' => Http::response(null, 202),
+            'hub.example.com/*' => Http::response([], 422),
         ]);
         app(Settings::class)->save([
             Settings::RECIPIENTS => 'bedrijf@example.com', Settings::SENDER => 'info@example.com',
@@ -68,6 +69,11 @@ final class OpenSessionTest extends TestCase
                 '/instellingen/microsoft',
                 static fn (): array => ['sender' => 'ander@example.com', 'reach' => 'all'],
                 static fn (): bool => Http::recorded(static fn (Request $sent): bool => str_ends_with($sent->url(), '/devicecode'))->isNotEmpty(),
+            ],
+            'the requests go to another Hub too' => [
+                '/instellingen/hub',
+                static fn (): array => [Settings::HUB_ADDRESS => 'https://hub.example.com/api/site-inquiries/aquatechservice', Settings::HUB_TOKEN => str_repeat('a', 64)],
+                static fn (): bool => app(Settings::class)->get(Settings::HUB_ADDRESS) !== '',
             ],
             'a request is deleted for good' => [
                 '/archief/verwijderen',
@@ -133,6 +139,14 @@ final class OpenSessionTest extends TestCase
         $change('geen-adres')->assertJsonValidationErrors([Settings::RECIPIENTS]);
         $this->assertLessThan(400, $change('weer@example.com')->status());
         $this->assertSame(['ander@example.com'], $this->mailed()[1]);
+    }
+
+    public function test_who_gets_the_requests_hears_that_the_hub_is_turned_off(): void
+    {
+        app(Settings::class)->save([Settings::HUB_ADDRESS => 'https://hub.example.com/api/site-inquiries/aquatechservice', Settings::HUB_TOKEN => str_repeat('a', 64)]);
+        $this->delete('/instellingen/hub')->assertRedirect();
+        $this->delete('/instellingen/hub')->assertRedirect();
+        $this->assertSame([['bedrijf@example.com']], $this->mailed());
     }
 
     public function test_who_gets_the_requests_hears_about_another_connection_at_most_once_an_hour(): void

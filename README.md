@@ -187,6 +187,24 @@ one waits for more than an hour. The photo is
 on the private disk, only the admin shows it, and it goes away when the request is deleted for good. The visitor gets a
 confirmation with only the text of the settings: anyone can fill in any address, so nothing of the form goes there.
 
+The AquaTech Hub gets every request too, once it is connected under Instellingen, AquaTech Hub (`App\Domains\Contact\Hub`). That screen
+tries the address and the token before it saves them. `aanvragen:doorsturen` runs every half a minute, apart from the mails, and passes
+on what the Hub does not have yet (`HubQueue`), with the photo. When the Hub is away or restarts, requests wait here and go later: after
+2, 5, 10 and 30 minutes and then every hour, for 45 days. The visitor notices nothing. Each request has its own key and the Hub takes a key
+only once, so an attempt that was cut off gives no second request there. The request in the admin shows its number in the Hub or why it
+is not there, and `/health` says `hub` when one waits for more than an hour; one that the Hub refuses is left out there. Requests from before the first connection are not
+passed on, those from while it was turned off are, after a new connection.
+The same command sends the figures of the site once an hour (`HubFigures`, Melding: TAK-0628): the reports of `Kpis`, the clicks on phone and
+WhatsApp and those of Google, only totals. The Hub shows them and counts nothing itself. A new field goes in the Hub first: it refuses what it
+does not know. When it fails, the next hour sends everything again; the log says so and nothing else depends on it.
+
+The whole site moves into the Hub (Melding: TAK-0635, ADR 0196 there). `php artisan website:exporteren` (`App\Domains\Transfer`) writes the
+content, images, settings, keys and figures for `website:inlezen` of the Hub, with a checksum per table that the Hub compares afterwards. It
+only reads, and refuses a terminal because the keys are readable in it. Users and contact requests are not in it. A new table or column
+goes in `TransferExport` too (`TransferExportTest`). The contact requests, archive and photos included, go in a step of their own:
+`php artisan website:aanvragen-exporteren` for `website:aanvragen-inlezen` of the Hub. It gives a request without a key of the Hub one, so that
+the Hub takes each request once, also when `aanvragen:doorsturen` sends it as well.
+
 `ContactController` limits the forms per visitor and per hour, with a limit of their own for photos. An IPv6 connection counts as
 one visitor (`VisitorNetwork`). nginx only lets large requests through at the addresses with uploads: a new screen with images
 needs its address in `ops/docker/web/nginx.conf`, and `UploadAddressesTest` says so when it is missing.

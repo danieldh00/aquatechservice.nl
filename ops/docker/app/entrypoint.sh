@@ -42,6 +42,10 @@ if [ "${1:-app}" = app ]; then
   while sleep 30; do
     php artisan aanvragen:mailen || true
   done &
+  # The same requests to the AquaTech Hub, once it is connected.
+  while sleep 30; do
+    php artisan aanvragen:doorsturen || true
+  done &
   exec php-fpm --nodaemonize
 fi
 exec "$@"

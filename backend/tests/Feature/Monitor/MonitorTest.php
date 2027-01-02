@@ -45,7 +45,7 @@ final class MonitorTest extends TestCase
         $this->withToken($this->token())->get('/health')->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertHeaderMissing('Set-Cookie')
             ->assertExactJson(['contract' => 1, 'status' => 'ok', 'version' => '1.0.52', 'checks' => array_map(
                 static fn (string $name): array => ['name' => $name, 'status' => 'ok'],
-                ['database', 'pagina-opbouw', 'mail', 'achtergrondtaken', 'back-up', 'back-up-kopie', 'schijf'],
+                ['database', 'pagina-opbouw', 'mail', 'hub', 'achtergrondtaken', 'back-up', 'back-up-kopie', 'schijf'],
             )]);
     }
 
@@ -54,14 +54,16 @@ final class MonitorTest extends TestCase
         $token = $this->token();
         touch("{$this->storage}/framework/background-round", time() - 7200);
         $this->withToken($token)->get('/health')->assertOk()->assertJsonPath('status', 'degraded')
-            ->assertJsonPath('checks.3', ['name' => 'achtergrondtaken', 'status' => 'degraded', 'detail' => 'De achtergrondtaken lopen niet meer.']);
+            ->assertJsonPath('checks.4', ['name' => 'achtergrondtaken', 'status' => 'degraded', 'detail' => 'De achtergrondtaken lopen niet meer.']);
 
         config(['database.connections.gone' => [...config()->array('database.connections.pgsql'), 'port' => '1']]);
         DB::setDefaultConnection('gone');
         try {
             $answer = $this->withToken($token)->get('/health')->assertOk()->assertJsonPath('status', 'down')->assertJsonPath('checks.0.status', 'down');
-            // Nobody knows whether mails are waiting.
-            $this->assertNotContains('mail', array_column((array) $answer->json('checks'), 'name'));
+            // Nobody knows whether mails or requests are waiting.
+            $names = array_column((array) $answer->json('checks'), 'name');
+            $this->assertNotContains('mail', $names);
+            $this->assertNotContains('hub', $names);
             $this->withToken($token)->get('/health/logs?min_level=error')->assertOk()->assertJsonPath('entries.0.context.exception', 'QueryException');
         } finally {
             DB::setDefaultConnection('pgsql');
@@ -75,8 +77,8 @@ final class MonitorTest extends TestCase
             'nightlyAt' => now()->subDay()->toIso8601ZuluString(), 'failedAt' => now()->toIso8601ZuluString(), 'offsiteAt' => now()->subHours(29)->toIso8601ZuluString(),
         ]));
         $this->withToken($token)->get('/health')->assertOk()->assertJsonPath('status', 'degraded')
-            ->assertJsonPath('checks.4', ['name' => 'back-up', 'status' => 'degraded', 'detail' => 'De back-up van de afgelopen nacht is mislukt of niet gemaakt.'])
-            ->assertJsonPath('checks.5', ['name' => 'back-up-kopie', 'status' => 'degraded', 'detail' => 'De kopie van de back-ups buiten de server is de afgelopen nacht niet aangekomen.']);
+            ->assertJsonPath('checks.5', ['name' => 'back-up', 'status' => 'degraded', 'detail' => 'De back-up van de afgelopen nacht is mislukt of niet gemaakt.'])
+            ->assertJsonPath('checks.6', ['name' => 'back-up-kopie', 'status' => 'degraded', 'detail' => 'De kopie van de back-ups buiten de server is de afgelopen nacht niet aangekomen.']);
     }
 
     public function test_only_the_right_token_gets_an_answer(): void

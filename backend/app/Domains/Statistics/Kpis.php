@@ -7,7 +7,11 @@ use App\Domains\Site\LocationAddress;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
-/** The figures on /bezoekcijfers, with the totals also on the dashboard: new requests and visits, next to the same number of days before. */
+/**
+ * The figures on /bezoekcijfers, with the totals also on the dashboard: new requests and visits, next to the same number of days before.
+ *
+ * @phpstan-type Totals array{requests: int, visits: int, views: int, rate: float|null}
+ */
 final class Kpis
 {
     /** Days of a period and how many of them share a bar. Whole weeks, so that both periods have as many weekends. */
@@ -17,7 +21,9 @@ final class Kpis
 
     private const int TOP = 10;
 
-    /** @return array<string, mixed> */
+    /**
+     * @return array{days: int, from: string, until: string, since: string|null, now: Totals, before: array{requests: int, visits: int, views: int, rate: float|null, hasRequests: bool, hasVisits: bool}, bars: list<array{from: string, until: string, requests: int|null, visits: int|null}>, pages: list<array{path: string, views: int, visits: int}>, sources: list<array{label: string, visits: int, requests: int}>}
+     */
     public function report(int $days): array
     {
         $today = CarbonImmutable::now(PageView::ZONE)->startOfDay();
@@ -85,7 +91,7 @@ final class Kpis
     /**
      * @param  array<string, int>  $requests
      * @param  array<string, array{views: int, visits: int}>  $views
-     * @return array{requests: int, visits: int, views: int, rate: float|null}
+     * @return Totals
      */
     private function totals(array $requests, array $views, CarbonImmutable $from, CarbonImmutable $until, ?string $since): array
     {

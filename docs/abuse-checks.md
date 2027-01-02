@@ -30,7 +30,8 @@ Claude does these steps itself (Daniël 2026-12-29). A step that was not done or
 accounts (`cms:gebruiker`) and test data of its own, and a headless browser. Never with real accounts, keys or requests of customers.
 Start Chromium with `--no-proxy-server` and an address on localhost: through the proxy of a cloud session the name of the site is the live site.
 1. Every changed screen, on a phone and on a wide screen, also with wrong and with empty input.
-2. The contact form, with a photo. It arrives in the admin, and the mails are right, with an imitation of Microsoft that keeps them.
+2. The contact form, with a photo. It arrives in the admin and in an imitation of the Hub, also when that was away at first,
+   and the mails are right, with an imitation of Microsoft that keeps them.
 3. When signing in changed: a browser that was signed in before the update, one with "Ingelogd blijven", a wrong code, a recovery code.
    So start with the version that is live now, and update.
 4. Saving a page in the admin, and seeing it on the site.
